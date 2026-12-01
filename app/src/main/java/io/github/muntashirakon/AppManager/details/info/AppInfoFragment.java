@@ -286,6 +286,8 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     private Future<?> mTagCloudFuture;
     private Future<?> mActionsFuture;
     private Future<?> mListFuture;
+    // Accessed on the main thread, including when delivering a completed list.
+    private int mListGeneration;
     private Future<?> mMenuPreparationResult;
 
     private boolean mIsExternalApk;
@@ -1485,10 +1487,21 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     }
 
     @Override
+    public void onDestroyView() {
+        ++mListGeneration;
+        if (mListFuture != null) {
+            mListFuture.cancel(true);
+            mListFuture = null;
+        }
+        mLastAppInfo = null;
+        mAdapter = null;
+        super.onDestroyView();
+    }
+
+    @Override
     public void onDetach() {
         if (mTagCloudFuture != null) mTagCloudFuture.cancel(true);
         if (mActionsFuture != null) mActionsFuture.cancel(true);
-        if (mListFuture != null) mListFuture.cancel(true);
         super.onDetach();
     }
 
@@ -4144,10 +4157,10 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     }
 
     @MainThread
-    @GuardedBy("mListItems")
     private void setupVerticalView(AppInfoViewModel.AppInfo appInfo) {
         mLastAppInfo = appInfo;
         Context appContext = requireContext().getApplicationContext();
+        int generation = ++mListGeneration;
         if (mListFuture != null) mListFuture.cancel(true);
         mListFuture = ThreadUtils.postOnBackgroundThread(() -> {
             synchronized (mListItems) {
@@ -4166,16 +4179,22 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                 addMediaCapture(appContext);
                 addPendingJobInfo(appContext, appInfo);
                 addExitHistoryInfo(appContext, appInfo);
-                ThreadUtils.postOnMainThread(() -> {
-                    if (!isAdded()) return;
-                    ++mLoadedItemCount;
-                    if (mLoadedItemCount >= 4) {
-                        showProgressIndicator(false);
-                    }
-                    if (!isAdded()) return;
-                    mAdapter.setAdapterList(mListItems);
-                });
+                postVerticalListUpdate(generation);
             }
+        });
+    }
+
+    @GuardedBy("mListItems")
+    private void postVerticalListUpdate(int generation) {
+        // DiffUtil must see a stable list even if another refresh clears the builder.
+        List<ListItem> snapshot = new ArrayList<>(mListItems);
+        ThreadUtils.postOnMainThread(() -> {
+            if (generation != mListGeneration || mAdapter == null) return;
+            ++mLoadedItemCount;
+            if (mLoadedItemCount >= 4) {
+                showProgressIndicator(false);
+            }
+            mAdapter.setAdapterList(snapshot);
         });
     }
 
