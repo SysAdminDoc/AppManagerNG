@@ -17,7 +17,6 @@ import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.BufferedInputStream;
 import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -91,27 +90,26 @@ public class UriManager {
             }
         }
 
-        FileOutputStream fos = null;
         try {
-            fos = mGrantFile.startWrite();
-            TypedXmlSerializer out = Xml.resolveSerializer(fos);
-            out.startDocument(null, true);
-            out.startTag(null, TAG_URI_GRANTS);
-            for (UriGrant perm : persist) {
-                out.startTag(null, TAG_URI_GRANT);
-                out.attributeInt(null, ATTR_SOURCE_USER_ID, perm.sourceUserId);
-                out.attributeInt(null, ATTR_TARGET_USER_ID, perm.targetUserId);
-                out.attributeInterned(null, ATTR_SOURCE_PKG, perm.sourcePkg);
-                out.attributeInterned(null, ATTR_TARGET_PKG, perm.targetPkg);
-                out.attribute(null, ATTR_URI, String.valueOf(perm.uri));
-                out.attributeBoolean(null, ATTR_PREFIX, perm.prefix);
-                out.attributeInt(null, ATTR_MODE_FLAGS, perm.modeFlags);
-                out.attributeLong(null, ATTR_CREATED_TIME, perm.createdTime);
-                out.endTag(null, TAG_URI_GRANT);
-            }
-            out.endTag(null, TAG_URI_GRANTS);
-            out.endDocument();
-            mGrantFile.finishWrite(fos);
+            mGrantFile.write(fos -> {
+                TypedXmlSerializer out = Xml.resolveSerializer(fos);
+                out.startDocument(null, true);
+                out.startTag(null, TAG_URI_GRANTS);
+                for (UriGrant perm : persist) {
+                    out.startTag(null, TAG_URI_GRANT);
+                    out.attributeInt(null, ATTR_SOURCE_USER_ID, perm.sourceUserId);
+                    out.attributeInt(null, ATTR_TARGET_USER_ID, perm.targetUserId);
+                    out.attributeInterned(null, ATTR_SOURCE_PKG, perm.sourcePkg);
+                    out.attributeInterned(null, ATTR_TARGET_PKG, perm.targetPkg);
+                    out.attribute(null, ATTR_URI, String.valueOf(perm.uri));
+                    out.attributeBoolean(null, ATTR_PREFIX, perm.prefix);
+                    out.attributeInt(null, ATTR_MODE_FLAGS, perm.modeFlags);
+                    out.attributeLong(null, ATTR_CREATED_TIME, perm.createdTime);
+                    out.endTag(null, TAG_URI_GRANT);
+                }
+                out.endTag(null, TAG_URI_GRANTS);
+                out.endDocument();
+            });
             ExtendedFile file = mGrantFile.getBaseFile();
             file.setMode(0600);
             file.setUidGid(1000, 1000);
@@ -120,7 +118,6 @@ public class UriManager {
             Log.e(TAG, "Failed to change file permissions.", e);
         } catch (IOException e) {
             Log.e(TAG, "Failed writing Uri grants", e);
-            mGrantFile.failWrite(fos);
         }
     }
 

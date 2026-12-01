@@ -17,7 +17,6 @@ import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -627,42 +626,40 @@ public final class SettingsStateV26 implements SettingsState {
             }
 
             AtomicExtendedFile destination = new AtomicExtendedFile(mStatePersistFile.getFile());
-            FileOutputStream out = null;
             try {
-                out = destination.startWrite();
+                destination.write(out -> {
+                    TypedXmlSerializer serializer = Xml.resolveSerializer(out);
+                    serializer.startDocument(null, true);
+                    serializer.startTag(null, TAG_SETTINGS);
+                    serializer.attributeInt(null, ATTR_VERSION, version);
 
-                TypedXmlSerializer serializer = Xml.resolveSerializer(out);
-                serializer.startDocument(null, true);
-                serializer.startTag(null, TAG_SETTINGS);
-                serializer.attributeInt(null, ATTR_VERSION, version);
+                    final int settingCount = settings.size();
+                    for (int i = 0; i < settingCount; i++) {
+                        Setting setting = settings.valueAt(i);
 
-                final int settingCount = settings.size();
-                for (int i = 0; i < settingCount; i++) {
-                    Setting setting = settings.valueAt(i);
-
-                    if (writeSingleSetting(version, serializer, setting.getId(), setting.getName(),
-                            setting.getValue(), setting.getDefaultValue(), setting.getPackageName(),
-                            setting.getTag(), setting.isDefaultFromSystem(),
-                            setting.isValuePreservedInRestore())) {
-                        if (DEBUG_PERSISTENCE) {
-                            Log.i(LOG_TAG, "[PERSISTED] %s=%s", setting.getName(), setting.getValue());
+                        if (writeSingleSetting(version, serializer, setting.getId(), setting.getName(),
+                                setting.getValue(), setting.getDefaultValue(), setting.getPackageName(),
+                                setting.getTag(), setting.isDefaultFromSystem(),
+                                setting.isValuePreservedInRestore())) {
+                            if (DEBUG_PERSISTENCE) {
+                                Log.i(LOG_TAG, "[PERSISTED] %s=%s", setting.getName(), setting.getValue());
+                            }
                         }
                     }
-                }
-                serializer.startTag(null, TAG_NAMESPACE_HASHES);
-                for (int i = 0; i < namespaceBannedHashes.size(); i++) {
-                    String namespace = namespaceBannedHashes.keyAt(i);
-                    String bannedHash = namespaceBannedHashes.get(namespace);
-                    if (writeSingleNamespaceHash(serializer, namespace, bannedHash)) {
-                        if (DEBUG_PERSISTENCE) {
-                            Log.i(LOG_TAG, "[PERSISTED] namespace=%s, bannedHash=%s", namespace, bannedHash);
+                    serializer.startTag(null, TAG_NAMESPACE_HASHES);
+                    for (int i = 0; i < namespaceBannedHashes.size(); i++) {
+                        String namespace = namespaceBannedHashes.keyAt(i);
+                        String bannedHash = namespaceBannedHashes.get(namespace);
+                        if (writeSingleNamespaceHash(serializer, namespace, bannedHash)) {
+                            if (DEBUG_PERSISTENCE) {
+                                Log.i(LOG_TAG, "[PERSISTED] namespace=%s, bannedHash=%s", namespace, bannedHash);
+                            }
                         }
                     }
-                }
-                serializer.endTag(null, TAG_NAMESPACE_HASHES);
-                serializer.endTag(null, TAG_SETTINGS);
-                serializer.endDocument();
-                destination.finishWrite(out);
+                    serializer.endTag(null, TAG_NAMESPACE_HASHES);
+                    serializer.endTag(null, TAG_SETTINGS);
+                    serializer.endDocument();
+                });
 
                 wroteState = true;
 
@@ -686,9 +683,6 @@ public final class SettingsStateV26 implements SettingsState {
                         }
                     }
                 }
-                destination.failWrite(out);
-            } finally {
-                IoUtils.closeQuietly(out);
             }
         }
 

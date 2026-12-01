@@ -24,7 +24,6 @@ import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -365,18 +364,14 @@ public final class ComponentsBlocker extends RulesStorageManager {
                 ((receivers.length() == 0) ? "" : "<broadcast block=\"true\" log=\"false\">\n" + receivers + "</broadcast>\n") +
                 "</rules>";
         // Save rules
-        FileOutputStream rulesStream = null;
         try {
-            rulesStream = mRulesFile.startWrite();
             Log.d(TAG, "Rules: %s", rules);
-            rulesStream.write(rules.getBytes(StandardCharsets.UTF_8));
-            mRulesFile.finishWrite(rulesStream);
+            mRulesFile.write(stream -> stream.write(rules.getBytes(StandardCharsets.UTF_8)));
             //noinspection OctalInteger
             mRulesFile.getBaseFile().setMode(0666);
             return true;
         } catch (IOException e) {
             Log.e(TAG, "Failed to write rules for package %s", e, packageName);
-            mRulesFile.failWrite(rulesStream);
             return false;
         } catch (ErrnoException e) {
             Log.w(TAG, "Failed to alter permission of IFW for package %s", e, packageName);
