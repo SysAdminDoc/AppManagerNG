@@ -47,7 +47,7 @@ interface IFileSystemService {
     /* (err, int) */ IOResult openChannel(String path, int mode, String fifo);
     /* (err) */ IOResult openReadStream(String path, in ParcelFileDescriptor fd);
     /* (err) */ IOResult openWriteStream(String path, in ParcelFileDescriptor fd, boolean append);
-    oneway void close(int handle);
+    /* (err) */ IOResult close(int handle);
     /* (err, int) */ IOResult pread(int handle, int len, long offset);
     /* (err) */ IOResult pwrite(int handle, int len, long offset);
     /* (err, long) */ IOResult lseek(int handle, long offset, int whence);

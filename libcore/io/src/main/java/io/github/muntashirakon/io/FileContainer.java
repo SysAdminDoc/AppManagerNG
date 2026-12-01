@@ -3,6 +3,7 @@
 package io.github.muntashirakon.io;
 
 import android.os.Binder;
+import android.system.ErrnoException;
 import android.util.SparseArray;
 
 import androidx.annotation.NonNull;
@@ -42,7 +43,7 @@ class FileContainer {
         return handle;
     }
 
-    synchronized void remove(int handle) {
+    synchronized void remove(int handle) throws ErrnoException {
         int pid = Binder.getCallingPid();
         SparseArray<OpenFile> pidFiles = files.get(pid);
         if (pidFiles == null)
@@ -51,7 +52,7 @@ class FileContainer {
         if (h == null)
             return;
         pidFiles.remove(handle);
-        h.close();
+        h.closeChecked();
     }
 
     synchronized void pidDied(int pid) {

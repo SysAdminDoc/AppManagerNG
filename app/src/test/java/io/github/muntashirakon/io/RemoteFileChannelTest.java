@@ -97,6 +97,7 @@ public class RemoteFileChannelTest {
                         case "pwrite":
                             return pwrite((int) args[1], (long) args[2]);
                         case "close":
+                            return new IOResult();
                         case "asBinder":
                             return null;
                         default:
