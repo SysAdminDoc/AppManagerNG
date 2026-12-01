@@ -177,7 +177,9 @@ public final class ComponentUtils {
                         for (Map.Entry<String, RuleType> entry : components.entrySet()) {
                             cb.addComponent(entry.getKey(), entry.getValue());
                         }
-                        cb.applyRules(true);
+                        if (!cb.applyRules(true)) {
+                            throw new IOException("Could not apply component rules for " + pair);
+                        }
                     }
                 });
     }
@@ -209,7 +211,9 @@ public final class ComponentUtils {
                         for (String componentName : components.keySet()) {
                             cb.removeComponent(componentName);
                         }
-                        cb.applyRules(true);
+                        if (!cb.applyRules(true)) {
+                            throw new IOException("Could not apply component rules for " + pair);
+                        }
                     }
                 });
     }
@@ -234,7 +238,9 @@ public final class ComponentUtils {
                         for (Map.Entry<String, RuleType> entry : components.entrySet()) {
                             cb.addComponent(entry.getKey(), entry.getValue());
                         }
-                        cb.applyRules(true);
+                        if (!cb.applyRules(true)) {
+                            throw new IOException("Could not apply component rules for " + pair);
+                        }
                     }
                 });
     }
@@ -260,7 +266,9 @@ public final class ComponentUtils {
                         for (String componentName : components.keySet()) {
                             cb.removeComponent(componentName);
                         }
-                        cb.applyRules(true);
+                        if (!cb.applyRules(true)) {
+                            throw new IOException("Could not apply component rules for " + pair);
+                        }
                     }
                 });
     }
