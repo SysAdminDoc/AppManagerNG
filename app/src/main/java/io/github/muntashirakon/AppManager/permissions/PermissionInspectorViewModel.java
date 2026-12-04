@@ -11,6 +11,7 @@ import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.MutableLiveData;
@@ -20,6 +21,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -83,12 +85,44 @@ public class PermissionInspectorViewModel extends AndroidViewModel {
         }
     }
 
-    private final ExecutorService mExecutor = Executors.newSingleThreadExecutor();
+    /**
+     * Reads the rows a load shows.
+     */
+    interface Source {
+        @WorkerThread
+        @NonNull
+        List<Row> runtimeRows();
+
+        /**
+         * Reads special app access, which costs a system call per app.
+         */
+        @WorkerThread
+        @NonNull
+        List<Row> specialRows();
+    }
+
+    @NonNull
+    private final Executor mExecutor;
+    @NonNull
+    private final Source mSource;
     private final MutableLiveData<List<Row>> mRows = new MutableLiveData<>();
     private final MutableLiveData<Boolean> mLoading = new MutableLiveData<>(false);
+    // The special access rows of the last load. Only the load thread reads or writes it.
+    @NonNull
+    private List<Row> mLastSpecialRows = Collections.emptyList();
 
     public PermissionInspectorViewModel(@NonNull Application application) {
         super(application);
+        mExecutor = Executors.newSingleThreadExecutor();
+        mSource = new DeviceSource(application);
+    }
+
+    @VisibleForTesting
+    PermissionInspectorViewModel(@NonNull Application application, @NonNull Executor executor,
+                                 @NonNull Source source) {
+        super(application);
+        mExecutor = executor;
+        mSource = source;
     }
 
     public MutableLiveData<List<Row>> getRows() { return mRows; }
@@ -96,23 +130,55 @@ public class PermissionInspectorViewModel extends AndroidViewModel {
 
     public void load() {
         mLoading.postValue(true);
-        mExecutor.submit(this::loadInternal);
+        mExecutor.execute(this::loadInternal);
     }
 
     @WorkerThread
     private void loadInternal() {
         try {
-            int userId = UserHandleHidden.myUserId();
-            List<Row> rows = runtimeRows(installedPackages(PackageManager.GET_PERMISSIONS, userId));
-            // Show the permission groups right away, special access follows
-            mRows.postValue(rows);
-            List<SpecialAccessCatalog.Entry> entries = SpecialAccessCatalog.available();
-            if (entries.isEmpty()) return;
+            List<Row> rows = mSource.runtimeRows();
+            // Show the permission groups right away, special access follows. Until it does, the last load's special
+            // access rows stay: the screen reloads each time it comes back, and a list cut to the permission groups
+            // dropped whoever had scrolled down to the top (#62).
+            List<Row> shown = new ArrayList<>(rows);
+            shown.addAll(mLastSpecialRows);
+            mRows.postValue(shown);
+            List<Row> special = mSource.specialRows();
+            mLastSpecialRows = special;
             List<Row> all = new ArrayList<>(rows);
-            all.addAll(specialRows(entries, installedPackages(SpecialAccessCatalog.packageFlags(entries), userId)));
+            all.addAll(special);
             mRows.postValue(all);
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Could not read the permission counts.", e);
         } finally {
             mLoading.postValue(false);
+        }
+    }
+
+    private static final class DeviceSource implements Source {
+        @NonNull
+        private final Application mApplication;
+
+        DeviceSource(@NonNull Application application) {
+            mApplication = application;
+        }
+
+        @WorkerThread
+        @NonNull
+        @Override
+        public List<Row> runtimeRows() {
+            return PermissionInspectorViewModel.runtimeRows(installedPackages(PackageManager.GET_PERMISSIONS,
+                    UserHandleHidden.myUserId()));
+        }
+
+        @WorkerThread
+        @NonNull
+        @Override
+        public List<Row> specialRows() {
+            List<SpecialAccessCatalog.Entry> entries = SpecialAccessCatalog.available();
+            if (entries.isEmpty()) return Collections.emptyList();
+            return PermissionInspectorViewModel.specialRows(mApplication, entries,
+                    installedPackages(SpecialAccessCatalog.packageFlags(entries), UserHandleHidden.myUserId()));
         }
     }
 
@@ -167,9 +233,10 @@ public class PermissionInspectorViewModel extends AndroidViewModel {
 
     @WorkerThread
     @NonNull
-    private List<Row> specialRows(@NonNull List<SpecialAccessCatalog.Entry> entries,
-                                  @NonNull List<PackageInfo> packages) {
-        SpecialAccessSnapshot snapshot = SpecialAccessSnapshot.take(getApplication(), new AppOpsManagerCompat());
+    private static List<Row> specialRows(@NonNull Application application,
+                                         @NonNull List<SpecialAccessCatalog.Entry> entries,
+                                         @NonNull List<PackageInfo> packages) {
+        SpecialAccessSnapshot snapshot = SpecialAccessSnapshot.take(application, new AppOpsManagerCompat());
         List<Row> rows = new ArrayList<>(entries.size());
         for (SpecialAccessCatalog.Entry entry : entries) {
             int applicable = 0;
@@ -190,6 +257,8 @@ public class PermissionInspectorViewModel extends AndroidViewModel {
     @Override
     protected void onCleared() {
         super.onCleared();
-        mExecutor.shutdownNow();
+        if (mExecutor instanceof ExecutorService) {
+            ((ExecutorService) mExecutor).shutdownNow();
+        }
     }
 }

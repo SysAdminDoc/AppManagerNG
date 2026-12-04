@@ -30,6 +30,7 @@ import io.github.muntashirakon.AppManager.compat.AppOpsManagerCompat;
 import io.github.muntashirakon.AppManager.compat.DeviceIdleManagerCompat;
 import io.github.muntashirakon.AppManager.compat.NetworkPolicyManagerCompat;
 import io.github.muntashirakon.AppManager.logs.Log;
+import io.github.muntashirakon.AppManager.utils.HuaweiUtils;
 import io.github.muntashirakon.AppManager.utils.IntentUtils;
 
 /**
@@ -462,10 +463,25 @@ public final class SpecialAccessCatalog {
         @NonNull
         @Override
         List<Intent> settings(@NonNull PackageInfo pi, @NonNull SpecialAccessSnapshot s) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                return Collections.singletonList(IntentUtils.getBatteryOptSettings(pi.packageName));
+            List<Intent> intents = new ArrayList<>(4);
+            if (HuaweiUtils.isHuaweiDevice()) {
+                // EMUI controls apps starting and running in the background from System Manager, and the gear opened
+                // nothing there (#62). Its page moved between EMUI versions, newest first.
+                intents.add(huaweiSystemManagerPage("com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"));
+                intents.add(huaweiSystemManagerPage("com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"));
+                intents.add(huaweiSystemManagerPage("com.huawei.systemmanager.optimize.process.ProtectActivity"));
             }
-            return Collections.emptyList();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                intents.add(IntentUtils.getBatteryOptSettings(pi.packageName));
+            }
+            return intents;
+        }
+
+        @NonNull
+        private static Intent huaweiSystemManagerPage(@NonNull String activity) {
+            return new Intent()
+                    .setComponent(new ComponentName("com.huawei.systemmanager", activity))
+                    .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
         }
     }
 
@@ -631,9 +647,17 @@ public final class SpecialAccessCatalog {
         @Override
         List<Intent> settings(@NonNull PackageInfo pi, @NonNull SpecialAccessSnapshot s) {
             List<Intent> intents = new ArrayList<>(2);
-            intents.add(IntentUtils.getSettings("android.settings.NOTIFICATION_POLICY_ACCESS_DETAIL_SETTINGS",
-                    pi.packageName));
-            intents.add(IntentUtils.getSettings("android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS", null));
+            Intent appPage = IntentUtils.getSettings("android.settings.NOTIFICATION_POLICY_ACCESS_DETAIL_SETTINGS",
+                    pi.packageName);
+            Intent list = IntentUtils.getSettings("android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS", null);
+            if (HuaweiUtils.isHuaweiDevice()) {
+                // The one-app page is hidden API, and on EMUI the gear opened nothing (#62). The list is public API.
+                intents.add(list);
+                intents.add(appPage);
+            } else {
+                intents.add(appPage);
+                intents.add(list);
+            }
             return intents;
         }
     }

@@ -10,6 +10,8 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
 import android.app.Application;
+import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ResolveInfo;
@@ -22,6 +24,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -76,6 +79,27 @@ public class PermissionSettingsLauncherTest {
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started.getAction());
         // Started from outside an activity, so it needs its own task or Android refuses it
         assertTrue((started.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0);
+    }
+
+    @Test
+    public void aPageThatThrowsItsOwnErrorStillFallsBackToAppInfo() {
+        // A vendor build can throw its own error for a page it changed, and the gear did nothing (#62)
+        Application app = ApplicationProvider.getApplicationContext();
+        List<Intent> started = new ArrayList<>();
+        Context vendor = new ContextWrapper(app) {
+            @Override
+            public void startActivity(Intent intent) {
+                if (Settings.ACTION_APP_NOTIFICATION_SETTINGS.equals(intent.getAction())) {
+                    throw new IllegalStateException("vendor page refused");
+                }
+                started.add(intent);
+            }
+        };
+
+        assertTrue(PermissionSettingsLauncher.launch(vendor, PermissionSettingsLauncher.candidates(PKG,
+                Collections.singletonList(Manifest.permission.POST_NOTIFICATIONS))));
+        assertEquals(1, started.size());
+        assertAppInfo(started.get(0));
     }
 
     @Test

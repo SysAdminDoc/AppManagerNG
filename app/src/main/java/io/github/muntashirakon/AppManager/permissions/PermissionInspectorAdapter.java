@@ -9,6 +9,7 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.textview.MaterialTextView;
@@ -35,18 +36,64 @@ class PermissionInspectorAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
     }
 
     void submit(List<PermissionInspectorViewModel.Row> rows) {
-        mItems.clear();
+        List<Object> items = new ArrayList<>();
         if (rows != null) {
             int section = 0;
             for (PermissionInspectorViewModel.Row row : rows) {
                 if (row.sectionRes != section) {
                     section = row.sectionRes;
-                    mItems.add(section);
+                    items.add(section);
                 }
-                mItems.add(row);
+                items.add(row);
             }
         }
-        notifyDataSetChanged();
+        // The screen reloads its counts each time it comes back. Rows that stay are updated where they are, so the
+        // list keeps its place (#62).
+        List<Object> old = new ArrayList<>(mItems);
+        DiffUtil.DiffResult diff = DiffUtil.calculateDiff(new DiffUtil.Callback() {
+            @Override
+            public int getOldListSize() {
+                return old.size();
+            }
+
+            @Override
+            public int getNewListSize() {
+                return items.size();
+            }
+
+            @Override
+            public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
+                return key(old.get(oldItemPosition)).equals(key(items.get(newItemPosition)));
+            }
+
+            @Override
+            public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
+                Object before = old.get(oldItemPosition);
+                Object after = items.get(newItemPosition);
+                if (before instanceof Integer || after instanceof Integer) {
+                    return before.equals(after);
+                }
+                PermissionInspectorViewModel.Row a = (PermissionInspectorViewModel.Row) before;
+                PermissionInspectorViewModel.Row b = (PermissionInspectorViewModel.Row) after;
+                return a.requestedCount == b.requestedCount && a.grantedCount == b.grantedCount
+                        && a.stateKnown == b.stateKnown;
+            }
+        });
+        mItems.clear();
+        mItems.addAll(items);
+        diff.dispatchUpdatesTo(this);
+    }
+
+    @NonNull
+    private static Object key(@NonNull Object item) {
+        if (item instanceof Integer) {
+            return item;
+        }
+        PermissionInspectorViewModel.Row row = (PermissionInspectorViewModel.Row) item;
+        if (row.group != null) {
+            return "group:" + row.group.id;
+        }
+        return "special:" + (row.special != null ? row.special.id : row.labelRes);
     }
 
     @Override

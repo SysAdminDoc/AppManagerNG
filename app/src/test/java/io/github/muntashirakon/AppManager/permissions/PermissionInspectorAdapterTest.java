@@ -4,6 +4,8 @@ package io.github.muntashirakon.AppManager.permissions;
 
 import static org.junit.Assert.assertEquals;
 
+import androidx.recyclerview.widget.RecyclerView;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -47,6 +49,75 @@ public class PermissionInspectorAdapterTest {
         assertEquals(2, adapter.getItemCount());
         adapter.submit(new ArrayList<>());
         assertEquals(0, adapter.getItemCount());
+    }
+
+    @Test
+    public void aReloadWithNewCountsUpdatesOnlyThoseRowsInPlace() {
+        // Coming back to the screen reloads it, and a full reset of the list lost the user's place (#62)
+        PermissionInspectorAdapter adapter = new PermissionInspectorAdapter(row -> {
+        });
+        adapter.submit(catalog(5, 2));
+        Changes changes = new Changes();
+        adapter.registerAdapterDataObserver(changes);
+
+        adapter.submit(catalog(5, 3));
+
+        assertEquals(0, changes.resets);
+        assertEquals(0, changes.inserted);
+        assertEquals(0, changes.removed);
+        assertEquals(1, changes.changed);
+        assertEquals(8, adapter.getItemCount());
+
+        adapter.submit(catalog(5, 3));
+        assertEquals("nothing changed, nothing redrawn", 1, changes.changed);
+    }
+
+    private static List<PermissionInspectorViewModel.Row> catalog(int overlayRequested, int overlayGranted) {
+        List<PermissionInspectorViewModel.Row> rows = new ArrayList<>();
+        rows.add(new PermissionInspectorViewModel.Row(PermissionGroupCatalog.all().get(0), 4, 1));
+        rows.add(new PermissionInspectorViewModel.Row(PermissionGroupCatalog.all().get(1), 3, 3));
+        rows.add(special("overlay", overlayRequested, overlayGranted, true));
+        rows.add(special("write_settings", 2, 0, true));
+        rows.add(special("unrestricted_data", 9, 0, false));
+        return rows;
+    }
+
+    private static final class Changes extends RecyclerView.AdapterDataObserver {
+        int resets;
+        int changed;
+        int inserted;
+        int removed;
+
+        @Override
+        public void onChanged() {
+            ++resets;
+        }
+
+        @Override
+        public void onItemRangeChanged(int positionStart, int itemCount) {
+            changed += itemCount;
+        }
+
+        @Override
+        public void onItemRangeChanged(int positionStart, int itemCount, Object payload) {
+            changed += itemCount;
+        }
+
+        @Override
+        public void onItemRangeInserted(int positionStart, int itemCount) {
+            inserted += itemCount;
+        }
+
+        @Override
+        public void onItemRangeRemoved(int positionStart, int itemCount) {
+            removed += itemCount;
+        }
+
+        @Override
+        public void onItemRangeMoved(int fromPosition, int toPosition, int itemCount) {
+            inserted += itemCount;
+            removed += itemCount;
+        }
     }
 
     private static PermissionInspectorViewModel.Row special(String id, int requested, int granted, boolean known) {

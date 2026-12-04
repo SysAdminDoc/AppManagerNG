@@ -34,6 +34,7 @@ import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.widget.AppCompatEditText;
 import androidx.appcompat.widget.AppCompatTextView;
 
@@ -68,7 +69,10 @@ import io.github.muntashirakon.AppManager.utils.UIUtils;
 
 public class TermActivity extends BaseActivity {
     public static final String TAG = TermActivity.class.getSimpleName();
-    private static final String[] SHELL_COMMAND = new String[]{"sh", "-i"};
+    // Interactive, without job control (+m): the shell runs on pipes, not a terminal, so job control has no tty to
+    // take. The tty warning mksh still prints at startup is dropped by ShellStartupFilter (#62).
+    @VisibleForTesting
+    static final String[] SHELL_COMMAND = new String[]{"sh", "-i", "+m"};
     private static final String[] SHELL_ENV = new String[]{"TERM=xterm-256color", "HOME=/"};
 
     private final Object mLock = new Object();
@@ -487,13 +491,16 @@ public class TermActivity extends BaseActivity {
                     }
                 });
                 mExecutor.submit(() -> {
+                    ShellStartupFilter startupFilter = new ShellStartupFilter();
                     try (InputStream in = mProc.getErrorStream()) {
                         byte[] buffer = new byte[1024];
                         int len;
                         while ((len = in.read(buffer)) != -1) {
                             synchronized (mLock) {
-                                String chunk = new String(buffer, 0, len, StandardCharsets.UTF_8);
-                                runOnUiThread(() -> processChunk(chunk, mAnsiState));
+                                String chunk = startupFilter.filter(new String(buffer, 0, len, StandardCharsets.UTF_8));
+                                if (!chunk.isEmpty()) {
+                                    runOnUiThread(() -> processChunk(chunk, mAnsiState));
+                                }
                             }
                         }
                     } catch (Exception e) {

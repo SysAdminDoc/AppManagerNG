@@ -4,6 +4,7 @@ package io.github.muntashirakon.AppManager.permissions;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 
@@ -72,9 +73,19 @@ public final class PermissionSettingsLauncher {
                 context.startActivity(intent);
                 return true;
             } catch (ActivityNotFoundException | SecurityException e) {
-                Log.w(TAG, "Settings page %s is not available.", e, intent.getAction());
+                Log.w(TAG, "Settings page %s is not available.", e, describe(intent));
+            } catch (RuntimeException e) {
+                // Vendor builds throw their own errors for pages they changed or removed. The next page still gets
+                // its turn, so the chain reaches App info (#62).
+                Log.e(TAG, "Settings page %s failed to open.", e, describe(intent));
             }
         }
         return false;
+    }
+
+    @NonNull
+    private static String describe(@NonNull Intent intent) {
+        ComponentName component = intent.getComponent();
+        return component != null ? component.flattenToShortString() : String.valueOf(intent.getAction());
     }
 }

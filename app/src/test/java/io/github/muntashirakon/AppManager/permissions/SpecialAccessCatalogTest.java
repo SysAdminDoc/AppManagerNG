@@ -20,6 +20,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowBuild;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -134,6 +135,28 @@ public class SpecialAccessCatalogTest {
             List<Intent> intents = entry.settings(app(), null);
             assertEquals(entry.id, Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     intents.get(intents.size() - 1).getAction());
+        }
+    }
+
+    @Test
+    public void onHuaweiTheGearTriesEmuisOwnPagesBeforeAppInfo() {
+        // EMUI controls background starts from System Manager, and the stock pages opened nothing there (#62)
+        ShadowBuild.setManufacturer("HUAWEI");
+        try {
+            List<Intent> background = SpecialAccessCatalog.findById("background_activity").settings(app(), null);
+            assertEquals("com.huawei.systemmanager", background.get(0).getComponent().getPackageName());
+            assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    background.get(background.size() - 1).getAction());
+
+            List<Intent> dnd = SpecialAccessCatalog.findById("dnd_access").settings(app(), null);
+            assertEquals(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS, dnd.get(0).getAction());
+            assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, dnd.get(dnd.size() - 1).getAction());
+        } finally {
+            ShadowBuild.setManufacturer("unknown");
+        }
+        List<Intent> background = SpecialAccessCatalog.findById("background_activity").settings(app(), null);
+        for (Intent intent : background) {
+            assertNull("other phones keep the stock pages", intent.getComponent());
         }
     }
 
