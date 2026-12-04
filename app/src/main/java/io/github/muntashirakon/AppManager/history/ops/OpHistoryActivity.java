@@ -3,6 +3,7 @@
 package io.github.muntashirakon.AppManager.history.ops;
 
 import android.app.Application;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -23,6 +24,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
+import androidx.annotation.WorkerThread;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.AndroidViewModel;
@@ -40,12 +42,17 @@ import com.google.android.material.textfield.TextInputEditText;
 
 import org.json.JSONException;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Future;
 
 import io.github.muntashirakon.AppManager.BaseActivity;
@@ -53,11 +60,14 @@ import io.github.muntashirakon.AppManager.BuildConfig;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.batchops.BatchOpsService;
 import io.github.muntashirakon.AppManager.db.entity.OpHistory;
+import io.github.muntashirakon.AppManager.fm.FmProvider;
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.misc.TextQuery;
 import io.github.muntashirakon.AppManager.settings.Prefs;
 import io.github.muntashirakon.AppManager.utils.ClipboardUtils;
+import io.github.muntashirakon.AppManager.utils.ContextUtils;
 import io.github.muntashirakon.AppManager.utils.DateUtils;
+import io.github.muntashirakon.AppManager.utils.FileUtils;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.AppManager.utils.appearance.ColorCodes;
@@ -883,24 +893,86 @@ public class OpHistoryActivity extends BaseActivity {
     }
 
     private void shareHistory(@NonNull List<OpHistoryItem> histories, @NonNull String subject) {
-        Intent shareIntent = buildHistoryShareIntent(subject, OperationHistoryExporter.toText(this, histories));
-        try {
-            startActivity(Intent.createChooser(shareIntent, getString(R.string.op_history_share_title)));
-        } catch (Exception e) {
-            UIUtils.displayLongToast(R.string.error);
-        }
+        List<OpHistoryItem> snapshot = new ArrayList<>(histories);
+        ThreadUtils.postOnBackgroundThread(() -> {
+            Intent shareIntent;
+            try {
+                shareIntent = buildHistoryShareIntent(subject, OperationHistoryExporter.toText(this, snapshot));
+            } catch (IOException | RuntimeException e) {
+                Log.e(TAG, "Could not prepare the operation history for sharing.", e);
+                ThreadUtils.postOnMainThread(() -> UIUtils.displayLongToast(R.string.share_failed));
+                return;
+            }
+            ThreadUtils.postOnMainThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                try {
+                    startActivity(Intent.createChooser(shareIntent, getString(R.string.op_history_share_title)));
+                } catch (RuntimeException e) {
+                    Log.e(TAG, "Could not open the share sheet for the operation history.", e);
+                    UIUtils.displayLongToast(R.string.share_failed);
+                }
+            });
+        });
     }
 
+    /**
+     * Longest summary, in characters, sent as text. Android hands the share sheet the whole intent in one binder call
+     * of about 1 MB, the text travels as UTF-16, and the chooser copies it into its clip data too, so a long history
+     * failed with TransactionTooLargeException (#94). Anything longer goes as a text file.
+     */
     @VisibleForTesting
+    static final int INLINE_SHARE_LIMIT = 32 * 1024;
+
+    @VisibleForTesting
+    @WorkerThread
     @NonNull
-    static Intent buildHistoryShareIntent(@NonNull CharSequence subject, @NonNull String body) {
+    static Intent buildHistoryShareIntent(@NonNull CharSequence subject, @NonNull String body) throws IOException {
         if (body.isEmpty()) {
             throw new IllegalArgumentException("No operation history text to share");
         }
-        return new Intent(Intent.ACTION_SEND)
+        Intent intent = new Intent(Intent.ACTION_SEND)
                 .setType("text/plain")
-                .putExtra(Intent.EXTRA_SUBJECT, subject)
-                .putExtra(Intent.EXTRA_TEXT, body);
+                .putExtra(Intent.EXTRA_SUBJECT, subject);
+        if (body.length() <= INLINE_SHARE_LIMIT) {
+            return intent.putExtra(Intent.EXTRA_TEXT, body);
+        }
+        File file = writeHistoryShareFile(body);
+        Uri uri = FmProvider.getContentUri(file);
+        intent.putExtra(Intent.EXTRA_STREAM, uri)
+                .putExtra(Intent.EXTRA_TITLE, file.getName())
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        // The grant reaches the app picked in the chooser only through the clip data
+        intent.setClipData(ClipData.newRawUri("", uri));
+        return intent;
+    }
+
+    /**
+     * Writes the summary to the app's private cache, replacing the one shared before, so the shares don't pile up.
+     */
+    @WorkerThread
+    @NonNull
+    private static File writeHistoryShareFile(@NonNull String body) throws IOException {
+        File dir = new File(ContextUtils.getContext().getCacheDir(), "history_share");
+        if (!dir.mkdirs() && !dir.isDirectory()) {
+            throw new IOException("Could not create " + dir);
+        }
+        File[] previous = dir.listFiles();
+        if (previous != null) {
+            for (File file : previous) {
+                FileUtils.deleteSilently(file);
+            }
+        }
+        String timestamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
+        File file = new File(dir, "operation_history_" + timestamp + ".txt");
+        try (OutputStream os = new FileOutputStream(file)) {
+            os.write(body.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            FileUtils.deleteSilently(file);
+            throw e;
+        }
+        return file;
     }
 
     private void showHistoryCleanupDialog() {
