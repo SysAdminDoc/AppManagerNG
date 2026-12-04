@@ -1898,7 +1898,12 @@
         <service
             android:name=".apk.behavior.FreezeUnfreezeService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse"
+            tools:targetApi="30">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Wait, for as long as it takes, until the user locks the phone, then freeze the apps the user unfroze for now" />
+        </service>
         <service
             android:name=".accessibility.NoRootAccessibilityService"
             android:exported="false"
@@ -1923,7 +1928,12 @@
         <service
             android:name=".session.SessionMonitoringService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse"
+            tools:targetApi="30">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keep the user-unlocked app session alive while the user wants it, with a Lock app button and optional lock when the screen turns off" />
+        </service>
         <service
             android:name=".servermanager.WifiWaitService"
             android:exported="false"

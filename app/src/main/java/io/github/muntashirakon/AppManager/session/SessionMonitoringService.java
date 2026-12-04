@@ -103,8 +103,10 @@ public class SessionMonitoringService extends Service {
                 .setContentIntent(defaultIntent)
                 .addAction(stopServiceAction);
         boolean autoLock = screenLockEnabled && Prefs.Privacy.isAutoLockEnabled();
+        // Special use, not dataSync: the session runs for as long as the user keeps it, and Android 15 stops a
+        // dataSync service after six hours a day (#85)
         if (!ForegroundService.start(this, NotificationUtils.nextNotificationId(null), builder.build(),
-                ForegroundService.FOREGROUND_SERVICE_TYPE_DATA_SYNC)) {
+                ForegroundService.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)) {
             // With the app lock on, its notification holds the Lock app button, and auto-lock needs the service too.
             // Without it, the service is only the "Run AppManagerNG in the background" setting.
             if (autoLock) {
@@ -132,6 +134,25 @@ public class SessionMonitoringService extends Service {
     @Override
     public IBinder onBind(Intent intent) {
         return null;
+    }
+
+    /**
+     * Android ran out the time it allows this service. A special use service has no daily limit, so this only comes
+     * from a platform that limits it anyway. Stopping within a few seconds is required, or Android ends the app with
+     * {@code ForegroundServiceDidNotStopInTimeException}.
+     */
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        Log.w(TAG, "Android's time limit for the session monitor ran out (type %d).", fgsType);
+        if (Prefs.Privacy.isScreenLockEnabled()) {
+            // Nothing would hold the unlocked session any more, so lock it, as the Lock app button does
+            lockScreen();
+            return;
+        }
+        mIsWorking = false;
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+        stopSelf();
+        ForegroundService.tellRefused(R.string.persistent_session_refused);
     }
 
     @Override

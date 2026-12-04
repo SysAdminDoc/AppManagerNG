@@ -133,8 +133,10 @@ public class FreezeUnfreezeService extends Service {
                 .setSubText(getText(R.string.freeze_unfreeze))
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .addAction(stopServiceAction);
+        // Special use, not dataSync: it waits for the phone to lock for as long as that takes, and Android 15 stops a
+        // dataSync service after six hours a day (#85)
         if (!ForegroundService.start(this, NotificationUtils.nextNotificationId(null), builder.build(),
-                ForegroundService.FOREGROUND_SERVICE_TYPE_DATA_SYNC)) {
+                ForegroundService.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)) {
             // Each app's "Tap to freeze" notification stays, so freezing it by hand still works
             ForegroundService.tellRefused(R.string.freeze_on_lock_refused);
             // A start already on its way tries again rather than landing in a service that's stopping
@@ -148,6 +150,19 @@ public class FreezeUnfreezeService extends Service {
         ContextCompat.registerReceiver(this, mScreenLockedReceiver, filter, ContextCompat.RECEIVER_EXPORTED);
         mScreenLockedReceiverRegistered = true;
         return START_NOT_STICKY;
+    }
+
+    /**
+     * Android ran out the time it allows this service, and it has to stop within a few seconds or Android ends the
+     * app. Each app's "Tap to freeze" notification stays, so the user can still freeze them by hand.
+     */
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        Log.w(TAG, "Android's time limit for freeze on lock ran out (type %d).", fgsType);
+        mIsWorking = false;
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+        stopSelf();
+        ForegroundService.tellRefused(R.string.freeze_on_lock_refused);
     }
 
     @Override

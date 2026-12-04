@@ -204,6 +204,20 @@ public abstract class ForegroundService extends Service {
     }
 
     /**
+     * Android 15 caps how long dataSync services may run each day (six hours, shared by all of them) and calls this
+     * when the cap is reached. A service still running a few seconds later ends the app with
+     * {@code ForegroundServiceDidNotStopInTimeException}, so stop outright: the running job may not finish, queued
+     * ones are dropped, and {@link #onStoppedUnfinished(boolean)} tells the user, as for any other early stop.
+     */
+    @CallSuper
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        Log.w(TAG, "Android's daily time limit for %s ran out, stopping it.", getClass().getSimpleName());
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+        stopSelf();
+    }
+
+    /**
      * A queued start that never began because the service was stopped first. Release anything the caller handed over
      * with it. Called once per dropped start, before {@link #onStoppedUnfinished(boolean)}.
      */

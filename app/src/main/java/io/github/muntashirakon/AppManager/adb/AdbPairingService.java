@@ -211,6 +211,18 @@ public class AdbPairingService extends Service {
         return null;
     }
 
+    /**
+     * Android 15 caps how long dataSync services may run each day and calls this when the cap is reached. The service
+     * has a few seconds to stop or Android ends the app, so stop outright, even with a start still on its way.
+     */
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        Log.w(TAG, "Android's daily time limit for pairing ran out, stopping it.");
+        stopPairingService();
+        stopSelf();
+        ForegroundService.tellRefused(R.string.adb_pairing_refused);
+    }
+
     @Override
     public void onDestroy() {
         super.onDestroy();
