@@ -14,7 +14,6 @@ import androidx.annotation.WorkerThread;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -449,16 +448,7 @@ public class RulesStorageManager implements Closeable {
             ExtendedFile localFile = tsvRulesFile.getFile();
             if (localFile != null) {
                 AtomicExtendedFile atomicFile = new AtomicExtendedFile(localFile);
-                FileOutputStream outputStream = null;
-                try {
-                    outputStream = atomicFile.startWrite();
-                    outputStream.write(data);
-                    atomicFile.finishWrite(outputStream);
-                    outputStream = null;
-                } catch (IOException e) {
-                    atomicFile.failWrite(outputStream);
-                    throw e;
-                }
+                atomicFile.write(outputStream -> outputStream.write(data));
             } else {
                 try (OutputStream TSVFile = tsvRulesFile.openOutputStream()) {
                     TSVFile.write(data);

@@ -2,19 +2,23 @@
 
 package io.github.muntashirakon.io;
 
+import android.os.Build;
 import android.os.RemoteException;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 
-import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Static library support version of the framework's {@link android.util.AtomicFile}, a helper class
@@ -27,25 +31,24 @@ import java.util.Objects;
  * file is created for the first time. This class will also handle the backup file created by the
  * old implementation properly.
  * <p>
- * Atomic file does not confer any file locking semantics. Do not use this class when the file may
- * be accessed or modified concurrently by multiple threads or processes. The caller is responsible
- * for ensuring appropriate mutual exclusion invariants whenever it accesses the file.
+ * Each write uses its own staging file. Concurrent writes publish whole versions in commit
+ * order. Callers must coordinate read-modify-write operations and deletion themselves.
  */
 public class AtomicExtendedFile {
     private static final String TAG = "AtomicExtendedFile";
 
     private final ExtendedFile mBaseName;
-    private final ExtendedFile mNewName;
+    private final ExtendedFile mLegacyNewName;
     private final ExtendedFile mLegacyBackupName;
 
     /**
      * Create a new AtomicFile for a file located at the given File path.
-     * The new file created when writing will be the same file path with ".new" appended.
      */
     public AtomicExtendedFile(@NonNull ExtendedFile baseName) {
         mBaseName = baseName;
-        mNewName = Objects.requireNonNull(baseName.getParentFile()).getChildFile(baseName.getName() + ".new");
-        mLegacyBackupName = baseName.getParentFile().getChildFile(baseName.getName() + ".bak");
+        ExtendedFile parent = Objects.requireNonNull(baseName.getParentFile());
+        mLegacyNewName = parent.getChildFile(baseName.getName() + ".new");
+        mLegacyBackupName = parent.getChildFile(baseName.getName() + ".bak");
     }
 
     /**
@@ -58,95 +61,57 @@ public class AtomicExtendedFile {
     }
 
     /**
-     * Delete the atomic file.  This deletes both the base and new files.
+     * Delete the base file and any legacy staging or backup file.
      */
     public void delete() {
         mBaseName.delete();
-        mNewName.delete();
+        mLegacyNewName.delete();
         mLegacyBackupName.delete();
     }
 
+    @FunctionalInterface
+    public interface Writer {
+        void write(@NonNull OutputStream stream) throws IOException;
+    }
+
     /**
-     * Start a new write operation on the file.  This returns a FileOutputStream
-     * to which you can write the new file data.  The existing file is replaced
-     * with the new data.  You <em>must not</em> directly close the given
-     * FileOutputStream; instead call either {@link #finishWrite(FileOutputStream)}
-     * or {@link #failWrite(FileOutputStream)}.
-     *
-     * <p>Note that if another thread is currently performing
-     * a write, this will simply replace whatever that thread is writing
-     * with the new file being written by this thread, and when the other
-     * thread finishes the write the new write operation will no longer be
-     * safe (or will be lost).  You must do your own threading protection for
-     * access to AtomicFile.
+     * Write a replacement, synchronize it, and atomically publish it. The callback
+     * must flush any buffering it adds and leave the supplied stream open.
      */
     @WorkerThread
-    @NonNull
-    public FileOutputStream startWrite() throws IOException {
+    public void write(@NonNull Writer writer) throws IOException {
         if (mLegacyBackupName.exists()) {
             rename(mLegacyBackupName, mBaseName);
         }
 
+        ExtendedFile parent = Objects.requireNonNull(mBaseName.getParentFile());
+        if (!parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) {
+            throw new IOException("Failed to create directory for " + mBaseName);
+        }
+        // A distinct sibling isolates each write. The IFW watcher only loads .xml files.
+        ExtendedFile pending = parent.getChildFile(".atomic-" + UUID.randomUUID() + ".new");
+        if (!pending.createNewFile()) {
+            throw new IOException("Failed to create staging file " + pending);
+        }
+        boolean committed = false;
         try {
-            return mNewName.newOutputStream();
-        } catch (FileNotFoundException e) {
-            File parent = mNewName.getParentFile();
-            if (!parent.mkdirs()) {
-                throw new IOException("Failed to create directory for " + mNewName, e);
+            if (pending instanceof RemoteFile) {
+                try (FileChannel channel = ((RemoteFile) pending).openWriteChannel()) {
+                    writer.write(Channels.newOutputStream(channel));
+                    channel.force(true);
+                }
+            } else {
+                try (FileOutputStream stream = pending.newOutputStream()) {
+                    writer.write(stream);
+                    stream.getFD().sync();
+                }
             }
-            try {
-                return mNewName.newOutputStream();
-            } catch (FileNotFoundException e2) {
-                throw new IOException("Failed to create new file " + mNewName, e2);
+            rename(pending, mBaseName);
+            committed = true;
+        } finally {
+            if (!committed && !pending.delete()) {
+                Log.e(TAG, "Failed to delete staging file " + pending);
             }
-        }
-    }
-
-    /**
-     * Call when you have successfully finished writing to the stream
-     * returned by {@link #startWrite()}.  This will close, sync, and
-     * commit the new data.  The next attempt to read the atomic file
-     * will return the new file stream.
-     *
-     * @throws IOException if the data could not be synced to disk or the replacement failed. The
-     *                     previous content of the base file is left in place in that case, so the
-     *                     caller can treat the write as not having happened.
-     */
-    public void finishWrite(@Nullable FileOutputStream str) throws IOException {
-        if (str == null) {
-            return;
-        }
-        boolean synced = sync(str);
-        try {
-            str.close();
-        } catch (IOException e) {
-            Log.e(TAG, "Failed to close file output stream", e);
-            synced = false;
-        }
-        if (!synced) {
-            //noinspection ResultOfMethodCallIgnored
-            mNewName.delete();
-            throw new IOException("Failed to sync " + mNewName);
-        }
-        rename(mNewName, mBaseName);
-    }
-
-    /**
-     * Call when you have failed for some reason at writing to the stream
-     * returned by {@link #startWrite()}.  This will close the current
-     * write stream, and delete the new file.
-     */
-    public void failWrite(@Nullable FileOutputStream str) {
-        if (str == null) {
-            return;
-        }
-        try {
-            str.close();
-        } catch (IOException e) {
-            Log.e(TAG, "Failed to close file output stream", e);
-        }
-        if (!mNewName.delete()) {
-            Log.e(TAG, "Failed to delete new file " + mNewName);
         }
     }
 
@@ -163,16 +128,11 @@ public class AtomicExtendedFile {
             rename(mLegacyBackupName, mBaseName);
         }
 
-        // It was okay to call openRead() between startWrite() and finishWrite() for the first time
-        // (because there is no backup file), where openRead() would open the file being written,
-        // which makes no sense, but finishWrite() would still persist the write properly. For all
-        // subsequent writes, if openRead() was called in between, it would see a backup file and
-        // delete the file being written, the same behavior as our new implementation. So we only
-        // need a special case for the first write, and don't delete the new file in this case so
-        // that finishWrite() can still work.
-        if (mNewName.exists() && mBaseName.exists()) {
-            if (!mNewName.delete()) {
-                Log.e(TAG, "Failed to delete outdated new file " + mNewName);
+        // Clean up a staging file left by the old fixed-name implementation.
+        // Current writers use their own sibling files and can proceed alongside reads.
+        if (mLegacyNewName.exists() && mBaseName.exists()) {
+            if (!mLegacyNewName.delete()) {
+                Log.e(TAG, "Failed to delete outdated new file " + mLegacyNewName);
             }
         }
         return mBaseName.newInputStream();
@@ -216,17 +176,7 @@ public class AtomicExtendedFile {
         }
     }
 
-    private static boolean sync(@NonNull FileOutputStream stream) {
-        try {
-            stream.getFD().sync();
-            return true;
-        } catch (IOException e) {
-            Log.e(TAG, "Failed to sync file output stream", e);
-            return false;
-        }
-    }
-
-    private static void rename(@NonNull File source, @NonNull File target) throws IOException {
+    private static void rename(@NonNull ExtendedFile source, @NonNull ExtendedFile target) throws IOException {
         // We used to delete the target file before rename, but that isn't atomic, and the rename()
         // syscall should atomically replace the target file. However in the case where the target
         // file is a directory, a simple rename() won't work. We need to delete the file in this
@@ -236,23 +186,11 @@ public class AtomicExtendedFile {
         if (target.isDirectory() && !target.delete()) {
             throw new IOException("Failed to delete file which is a directory " + target);
         }
-        if (source.renameTo(target)) {
-            return;
+        if (source instanceof LocalFile && Build.VERSION.SDK_INT >= 26) {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+        } else if (!source.renameTo(target)) {
+            throw new IOException("Failed to rename " + source + " to " + target);
         }
-        // The replacing rename failed. Never delete the target to make room for a retry: if that
-        // retry fails too the only good copy is gone. Move it to the legacy backup name instead,
-        // which both startWrite() and openRead() restore, so a crash here still leaves valid data.
-        File legacyBackup = new File(target.getPath() + ".bak");
-        if (!source.equals(legacyBackup) && target.exists() && target.renameTo(legacyBackup)) {
-            if (source.renameTo(target)) {
-                //noinspection ResultOfMethodCallIgnored
-                legacyBackup.delete();
-                return;
-            }
-            if (!legacyBackup.renameTo(target)) {
-                Log.e(TAG, "Failed to restore " + target + " from " + legacyBackup);
-            }
-        }
-        throw new IOException("Failed to rename " + source + " to " + target);
     }
 }

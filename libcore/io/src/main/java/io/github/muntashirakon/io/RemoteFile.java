@@ -14,6 +14,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.channels.FileChannel;
 
 import aosp.android.content.pm.StringParceledListSlice;
 
@@ -434,6 +435,12 @@ class RemoteFile extends FileImpl<RemoteFile> {
             pipe[1].close();
         }
         return new ParcelFileDescriptor.AutoCloseInputStream(pipe[0]);
+    }
+
+    @NonNull
+    FileChannel openWriteChannel() throws IOException {
+        return new RemoteFileChannel(fs, this, ParcelFileDescriptor.MODE_WRITE_ONLY
+                | ParcelFileDescriptor.MODE_TRUNCATE);
     }
 
     @NonNull

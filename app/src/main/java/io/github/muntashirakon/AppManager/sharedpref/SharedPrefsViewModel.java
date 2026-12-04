@@ -14,7 +14,6 @@ import androidx.lifecycle.MutableLiveData;
 
 import org.xmlpull.v1.XmlPullParserException;
 
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -141,23 +140,9 @@ public class SharedPrefsViewModel extends AndroidViewModel {
         }
         AtomicExtendedFile atomicFile = new AtomicExtendedFile(baseFile);
         FileMetadata originalMetadata = FileMetadata.from(sharedPrefsFile);
-        ExtendedFile pendingFile = Objects.requireNonNull(baseFile.getParentFile())
-                .getChildFile(baseFile.getName() + ".new");
-        FileOutputStream outputStream = null;
-        try {
-            outputStream = atomicFile.startWrite();
-            writer.write(outputStream);
-            atomicFile.finishWrite(outputStream);
-            outputStream = null;
-            if (pendingFile.exists()) {
-                throw new IOException("Failed to commit atomic SharedPreferences write.");
-            }
-            if (originalMetadata != null) {
-                originalMetadata.applyTo(sharedPrefsFile);
-            }
-        } catch (IOException | RuntimeException e) {
-            atomicFile.failWrite(outputStream);
-            throw e;
+        atomicFile.write(writer::write);
+        if (originalMetadata != null) {
+            originalMetadata.applyTo(sharedPrefsFile);
         }
     }
 
