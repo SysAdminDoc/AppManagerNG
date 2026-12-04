@@ -9,6 +9,16 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Component rules and tracker blocking work in root mode again (issues #98 and #102). Saving the rule file synced the pipe to the server instead of the file itself, so the write failed before the rule was published. Each save now goes through its own staging file that's synced and then swapped in. From [citrine](https://github.com/ci-r) in PR #117.
 - Block trackers, Unblock and batch rule operations say Failed when the rules couldn't be applied, instead of Done, and Operation history records the real result (issue #102). From [citrine](https://github.com/ci-r) in PR #117.
 - App Info no longer crashes with an index error when a refresh lands while the list is still being built (issue #98). From [citrine](https://github.com/ci-r) in PR #117.
+- Crash reports keep AppManagerNG's own frames readable. The scrubber that hides other apps' package names was also eating R8's short class names, line numbers and framework classes, which left release traces as a column of `<package>` (issues #60, #96, #98, #100 and #122).
+- Batch operations, ADB pairing, Freeze on lock and the session monitor stop cleanly when Android 15's foreground service time limit runs out, and tell you, instead of crashing (issue #85).
+- Deleting a profile no longer crashes the Profiles list (issue #96).
+- Share visible summary and Share full summary in Operation history work for long histories. They go out as a text file once the text is too big to share directly (issue #94).
+- No-root mode doesn't show a LocalServer bootstrap failure anymore, since there's no server to start in that mode (issue #79).
+- Removing or freezing system apps in the Debloater no longer hangs for minutes or stops the main list from loading. App list refreshes run one at a time, reads don't wait on them, and the Debloater re-reads only the apps that changed (issue #93).
+- The file manager shows its create button in root-only folders again, and Permission Inspector reads Usage access in Root mode instead of showing Unknown (issue #110).
+- Permission Inspector keeps its scroll position when it reloads, the terminal no longer prints a tty warning when it starts, and Huawei EMUI phones get their own background activity and Do Not Disturb settings pages (issue #62).
+- Uninstall in App Info works the same way as on the main list, keep data option included, and offers Android's own uninstaller if it fails (issue #81).
+- Operation history's sort menu picks one order at a time, the new profile name hint is up to date, language templates show how much is translated, and the Debloater marks frozen apps and names its freeze action to match (issue #95).
 
 ## v0.9.0, 2026-11-22
 
