@@ -81,6 +81,7 @@ import io.github.muntashirakon.AppManager.compat.PackageManagerCompat;
 import io.github.muntashirakon.AppManager.db.entity.App;
 import io.github.muntashirakon.AppManager.db.entity.Backup;
 import io.github.muntashirakon.AppManager.db.utils.AppDb;
+import io.github.muntashirakon.AppManager.db.utils.AppDbRefreshQueue;
 import io.github.muntashirakon.AppManager.ipc.ProxyBinder;
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.main.ApplicationItem;
@@ -180,27 +181,29 @@ public final class PackageUtils {
             item.generateOtherInfo();
         }
         if (loadInBackground) {
-            // Update list of apps safely in the background.
-            // We need to do this here to avoid locks in AppDb
-            ThreadUtils.postOnBackgroundThread(() -> {
-                PowerManager.WakeLock wakeLock = CpuUtils.getPartialWakeLock("appDbUpdater");
-                try {
-                    wakeLock.acquire();
-                    PackageManagerCompat.PackageEnumerationWarning warning;
-                    if (loadBackups) {
-                        warning = appDb.loadInstalledOrBackedUpApplications(context);
-                    } else {
-                        warning = appDb.updateApplications(context);
-                    }
-                    if (enumerationCallback != null) {
-                        enumerationCallback.onPackageEnumerationComplete(warning);
-                    }
-                } finally {
-                    CpuUtils.releaseWakeLock(wakeLock);
-                }
-            });
+            // Update list of apps safely in the background. A refresh already running covers this load's request
+            // through the one queued after it, so loads never stack up full refreshes (#93).
+            AppDbRefreshHolder.QUEUE.request(loadBackups, enumerationCallback);
         }
         return new ArrayList<>(applicationItems.values());
+    }
+
+    private static final class AppDbRefreshHolder {
+        static final AppDbRefreshQueue QUEUE = new AppDbRefreshQueue(ThreadUtils::postOnBackgroundThread,
+                loadBackups -> {
+                    Context context = ContextUtils.getContext();
+                    PowerManager.WakeLock wakeLock = CpuUtils.getPartialWakeLock("appDbUpdater");
+                    try {
+                        wakeLock.acquire();
+                        AppDb appDb = new AppDb();
+                        if (loadBackups) {
+                            return appDb.loadInstalledOrBackedUpApplications(context);
+                        }
+                        return appDb.updateApplications(context);
+                    } finally {
+                        CpuUtils.releaseWakeLock(wakeLock);
+                    }
+                });
     }
 
     /**

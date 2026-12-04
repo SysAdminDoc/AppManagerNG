@@ -95,10 +95,10 @@ public class DebloaterActivity extends BaseActivity implements MultiSelectionVie
             if (mProgressIndicator != null) {
                 mProgressIndicator.hide();
             }
-            // A batch op (uninstall/freeze) just changed install/frozen state — reload it so
-            // the rows, filters, and "Put back" affordance no longer act on stale data.
+            // A batch op (uninstall/freeze) just changed install/frozen state — read those packages
+            // again and reload, so the rows, filters, and "Put back" affordance no longer act on stale data.
             if (viewModel != null) {
-                viewModel.loadPackages(true);
+                viewModel.onPackagesChanged(intent.getStringArrayExtra(BatchOpsService.EXTRA_OP_PKG));
             }
         }
     };

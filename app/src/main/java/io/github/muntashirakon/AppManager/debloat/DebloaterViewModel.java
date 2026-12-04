@@ -30,6 +30,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import io.github.muntashirakon.AppManager.StaticDataset;
+import io.github.muntashirakon.AppManager.db.utils.AppDb;
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.misc.AdvancedSearchView;
 import io.github.muntashirakon.AppManager.types.UserPackagePair;
@@ -45,6 +46,14 @@ public class DebloaterViewModel extends AndroidViewModel {
         @WorkerThread
         @NonNull
         List<DebloatObject> load();
+    }
+
+    /**
+     * Reads the given packages from the system into the app database, which the list reads its install state from.
+     */
+    interface PackageRefresher {
+        @WorkerThread
+        void refresh(@NonNull String[] packageNames);
     }
 
     /**
@@ -96,6 +105,8 @@ public class DebloaterViewModel extends AndroidViewModel {
     private final Source mSource;
     @NonNull
     private final Executor mExecutor;
+    @NonNull
+    private final PackageRefresher mRefresher;
 
     public DebloaterViewModel(@NonNull Application application) {
         this(application, () -> StaticDataset.getDebloatObjectsWithInstalledInfo(application),
@@ -104,9 +115,16 @@ public class DebloaterViewModel extends AndroidViewModel {
 
     @VisibleForTesting
     DebloaterViewModel(@NonNull Application application, @NonNull Source source, @NonNull Executor executor) {
+        this(application, source, executor, packageNames -> new AppDb().updateApplications(application, packageNames));
+    }
+
+    @VisibleForTesting
+    DebloaterViewModel(@NonNull Application application, @NonNull Source source, @NonNull Executor executor,
+                       @NonNull PackageRefresher refresher) {
         super(application);
         mSource = source;
         mExecutor = executor;
+        mRefresher = refresher;
         mFilterFlags = AppPref.getInt(AppPref.PrefKey.PREF_DEBLOATER_FILTER_FLAGS_INT);
     }
 
@@ -317,6 +335,37 @@ public class DebloaterViewModel extends AndroidViewModel {
             // Queued under the lock, so onCleared() can't shut the executor down between the
             // check above and this. Queueing never blocks.
             mExecutor.execute(() -> runLoad(request));
+        }
+    }
+
+    /**
+     * Shows what a batch operation did to {@code packageNames}. The list reads install and frozen state from the app
+     * database, and nothing else updates it while this screen is open (the main list updates it only for the
+     * operations it runs itself, and from Android's package broadcasts, which can come after this reload), so an
+     * uninstalled app still showed as installed (#93). The packages are read again first, on the load thread, so the
+     * reload queued after them sees the change.
+     */
+    @AnyThread
+    public void onPackagesChanged(@Nullable String[] packageNames) {
+        if (packageNames != null && packageNames.length > 0) {
+            String[] packages = packageNames.clone();
+            synchronized (mLock) {
+                if (mCleared) {
+                    return;
+                }
+                mExecutor.execute(() -> refreshPackages(packages));
+            }
+        }
+        loadPackages(true);
+    }
+
+    @WorkerThread
+    private void refreshPackages(@NonNull String[] packageNames) {
+        try {
+            mRefresher.refresh(packageNames);
+        } catch (RuntimeException e) {
+            // The reload still runs and shows what the database holds
+            Log.e(TAG, "Couldn't read the changed packages %s", e, Arrays.toString(packageNames));
         }
     }
 

@@ -164,8 +164,8 @@ public final class BackupUtils {
             }
             backupMetadata.put(latestBackup.packageName, latestBackup);
         }
-        appDb.deleteAllBackups();
-        appDb.insertBackups(backups);
+        // In one transaction, so the list never reads the table empty while it is filled again
+        appDb.replaceAllBackups(backups);
         return backupMetadata;
     }
 

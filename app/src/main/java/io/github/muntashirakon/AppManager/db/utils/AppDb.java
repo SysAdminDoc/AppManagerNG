@@ -18,6 +18,7 @@ import android.os.UserHandleHidden;
 import android.text.TextUtils;
 import android.util.ArrayMap;
 
+import androidx.annotation.GuardedBy;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
@@ -74,40 +75,33 @@ public class AppDb {
         mBackupDao = AppsDb.getInstance().backupDao();
     }
 
+    // Reads don't take sLock. It only keeps one writer's read-compare-write from interleaving with another's, and a
+    // full refresh holds it for minutes while it reads every package over IPC. Readers waiting on it left the
+    // Debloater on "Loading recommendations" and the main list on "Failed to load apps" (#93). Each write that
+    // removes rows lands in one transaction with its inserts, so a read sees the table before or after, never between.
+
     public List<App> getAllApplications() {
-        synchronized (sLock) {
-            return mAppDao.getAll();
-        }
+        return mAppDao.getAll();
     }
 
     public List<App> getAllInstalledApplications() {
-        synchronized (sLock) {
-            return mAppDao.getAllInstalled();
-        }
+        return mAppDao.getAllInstalled();
     }
 
     public List<App> getAllApplications(String packageName) {
-        synchronized (sLock) {
-            return mAppDao.getAll(packageName);
-        }
+        return mAppDao.getAll(packageName);
     }
 
     public List<App> getAllApplications(String packageName, @UserIdInt int userId) {
-        synchronized (sLock) {
-            return mAppDao.getAll(packageName, userId);
-        }
+        return mAppDao.getAll(packageName, userId);
     }
 
     public List<Backup> getAllBackups() {
-        synchronized (sLock) {
-            return mBackupDao.getAll();
-        }
+        return mBackupDao.getAll();
     }
 
     public List<Backup> getAllBackups(String packageName) {
-        synchronized (sLock) {
-            return mBackupDao.get(packageName);
-        }
+        return mBackupDao.get(packageName);
     }
 
     /**
@@ -156,6 +150,21 @@ public class AppDb {
         }
     }
 
+    /**
+     * Replaces every backup row with {@code backups} in one transaction, so a read never finds the table empty
+     * halfway through.
+     */
+    public void replaceAllBackups(@NonNull List<Backup> backups) {
+        synchronized (sLock) {
+            // As in deleteAllBackups(): the encrypted modes are kept before the rows are read again
+            BackupCryptoRecord.keepEncryptedModes(mBackupDao.getAll());
+            AppsDb.getInstance().runInTransaction(() -> {
+                mBackupDao.deleteAll();
+                mBackupDao.insert(backups);
+            });
+        }
+    }
+
     public void deleteBackup(Backup backup) {
         synchronized (sLock) {
             mBackupDao.delete(backup);
@@ -173,12 +182,13 @@ public class AppDb {
     public List<App> updateApplications(@NonNull Context context, @NonNull String[] packageNames) {
         synchronized (sLock) {
             List<App> appList = new ArrayList<>();
+            List<App> removed = new ArrayList<>();
             for (String packageName : packageNames) {
-                appList.addAll(updateApplicationInternal(context, packageName));
+                appList.addAll(updateApplicationInternal(context, packageName, removed));
             }
             // Update usage and others
             updateVariableData(context, appList);
-            mAppDao.insert(appList);
+            replaceApplications(removed, appList);
             return appList;
         }
     }
@@ -186,17 +196,19 @@ public class AppDb {
     @WorkerThread
     public List<App> updateApplication(@NonNull Context context, @NonNull String packageName) {
         synchronized (sLock) {
-            List<App> appList = updateApplicationInternal(context, packageName);
+            List<App> removed = new ArrayList<>();
+            List<App> appList = updateApplicationInternal(context, packageName, removed);
             // Update usage and others
             updateVariableData(context, appList);
-            mAppDao.insert(appList);
+            replaceApplications(removed, appList);
             return appList;
         }
     }
 
     @WorkerThread
     @NonNull
-    private List<App> updateApplicationInternal(@NonNull Context context, @NonNull String packageName) {
+    private List<App> updateApplicationInternal(@NonNull Context context, @NonNull String packageName,
+                                                @NonNull List<App> removed) {
         int[] userIds = Users.getUsersIds();
         List<App> oldApps = new ArrayList<>(mAppDao.getAll(packageName));
         List<App> appList = new ArrayList<>(userIds.length);
@@ -230,14 +242,14 @@ public class AppDb {
                 // Neither backup nor package exist
                 if (oldAppIndex >= 0) {
                     // Delete existing backup
-                    mAppDao.delete(oldApps.get(oldAppIndex));
+                    removed.add(oldApps.get(oldAppIndex));
                 }
                 continue;
             }
             if (oldAppIndex >= 0) {
                 // There's already existing app
                 App oldApp = oldApps.get(oldAppIndex);
-                mAppDao.delete(oldApp);
+                removed.add(oldApp);
                 // The package wins over its backup, as in the full update: a row read from the backup
                 // while the app was gone must not outlive its reinstall
                 if (packageInfo != null ? isUpToDate(oldApp, packageInfo) : isUpToDate(oldApp, backup)) {
@@ -354,8 +366,7 @@ public class AppDb {
                 modifiedApps.add(app);
             }
             // Add new data
-            mAppDao.delete(oldApps);
-            mAppDao.insert(modifiedApps);
+            replaceApplications(oldApps, modifiedApps);
             if (!oldApps.isEmpty()) {
                 // Delete broadcast
                 BroadcastUtils.sendDbPackageRemoved(context, getPackageNamesFromApps(oldApps));
@@ -370,6 +381,18 @@ public class AppDb {
             }
             return enumerationWarning;
         }
+    }
+
+    /**
+     * Removes {@code removed} and stores {@code apps} in one transaction. A row in both is stored again, the stored
+     * copy replacing the old one by package and user.
+     */
+    @GuardedBy("sLock")
+    private void replaceApplications(@NonNull List<App> removed, @NonNull List<App> apps) {
+        AppsDb.getInstance().runInTransaction(() -> {
+            mAppDao.delete(removed);
+            mAppDao.insert(apps);
+        });
     }
 
     @WorkerThread
