@@ -1631,21 +1631,22 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
             if (mMainModel == null || !isAdded()) return;
             showProgressIndicator(true);
             ThreadUtils.postOnBackgroundThread(() -> {
-                if (allBlocked) {
-                    mMainModel.removeRules(tagCloud.trackerComponents, true);
-                } else {
-                    mMainModel.addRules(tagCloud.trackerComponents, true);
-                }
-                ThreadUtils.postOnMainThread(() -> {
-                    if (!isAdded()) return;
-                    showProgressIndicator(false);
-                    displayShortToast(R.string.done);
-                    refreshDetails();
-                });
+                boolean success = allBlocked
+                        ? mMainModel.removeRules(tagCloud.trackerComponents, true)
+                        : mMainModel.addRules(tagCloud.trackerComponents, true);
+                ThreadUtils.postOnMainThread(() -> finishTrackerAction(success));
             });
         };
         mTrackerCtaAction.setOnClickListener(clickHandler);
         mTrackerCtaCard.setOnClickListener(clickHandler);
+    }
+
+    @UiThread
+    private void finishTrackerAction(boolean success) {
+        if (!isAdded()) return;
+        showProgressIndicator(false);
+        displayShortToast(success ? R.string.done : R.string.failed);
+        refreshDetails();
     }
 
     /**
@@ -1813,25 +1814,15 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                                     .setPositiveButton(R.string.block, (dialog, which, selectedItems) -> {
                                         showProgressIndicator(true);
                                         ThreadUtils.postOnBackgroundThread(() -> {
-                                            mMainModel.addRules(selectedItems, true);
-                                            ThreadUtils.postOnMainThread(() -> {
-                                                if (isAdded()) {
-                                                    showProgressIndicator(false);
-                                                }
-                                                displayShortToast(R.string.done);
-                                            });
+                                            boolean success = mMainModel.addRules(selectedItems, true);
+                                            ThreadUtils.postOnMainThread(() -> finishTrackerAction(success));
                                         });
                                     })
                                     .setNeutralButton(R.string.unblock, (dialog, which, selectedItems) -> {
                                         showProgressIndicator(true);
                                         ThreadUtils.postOnBackgroundThread(() -> {
-                                            mMainModel.removeRules(selectedItems, true);
-                                            ThreadUtils.postOnMainThread(() -> {
-                                                if (isAdded()) {
-                                                    showProgressIndicator(false);
-                                                }
-                                                displayShortToast(R.string.done);
-                                            });
+                                            boolean success = mMainModel.removeRules(selectedItems, true);
+                                            ThreadUtils.postOnMainThread(() -> finishTrackerAction(success));
                                         });
                                     })
                                     .show();

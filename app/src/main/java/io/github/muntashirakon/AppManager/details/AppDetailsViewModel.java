@@ -919,6 +919,16 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 null);
     }
 
+    @WorkerThread
+    @GuardedBy("blockerLocker")
+    private boolean applyComponentRules(boolean apply) {
+        boolean applied = mBlocker.applyRules(apply);
+        if (!applied) {
+            ThreadUtils.postOnMainThread(() -> UIUtils.displayShortToast(R.string.failed));
+        }
+        return applied;
+    }
+
     public static final int RULE_APPLIED = 0;
     public static final int RULE_NOT_APPLIED = 1;
     public static final int RULE_NO_RULE = 2;
@@ -970,12 +980,12 @@ public class AppDetailsViewModel extends AndroidViewModel {
                     mBlocker.addComponent(componentName, type, componentStatus);
                     // Direct edits should take effect immediately. The saved rule
                     // list and the actual component state should not drift apart.
-                    mBlocker.applyRules(true);
+                    boolean applied = applyComponentRules(true);
                     // Set new status
                     setRuleApplicationStatus();
                     // Commit changes
                     mBlocker.commit();
-                    recordComponentRuleHistory(componentName, type, componentStatus, true, null);
+                    recordComponentRuleHistory(componentName, type, componentStatus, applied, null);
                     mBlocker.setReadOnly();
                 } finally {
                     // Always resume the watcher and wake waiters, even if applyRules/commit
@@ -1008,11 +1018,11 @@ public class AppDetailsViewModel extends AndroidViewModel {
                         }
                         mBlocker.addComponent(componentName, type, componentStatus);
                     }
-                    mBlocker.applyRules(true);
+                    boolean applied = applyComponentRules(true);
                     setRuleApplicationStatus();
                     mBlocker.commit();
                     for (AppDetailsComponentItem componentItem : componentItems) {
-                        recordComponentRuleHistory(componentItem.name, type, componentStatus, true, null);
+                        recordComponentRuleHistory(componentItem.name, type, componentStatus, applied, null);
                     }
                     mBlocker.setReadOnly();
                 } finally {
@@ -1036,8 +1046,8 @@ public class AppDetailsViewModel extends AndroidViewModel {
 
     @WorkerThread
     @GuardedBy("blockerLocker")
-    public void addRules(List<? extends RuleEntry> entries, boolean forceApply) {
-        if (mExternalApk) return;
+    public boolean addRules(List<? extends RuleEntry> entries, boolean forceApply) {
+        if (mExternalApk) return false;
         synchronized (mBlockerLocker) {
             waitForBlockerOrExit();
             mBlocker.setMutable();
@@ -1051,28 +1061,28 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 mBlocker.addComponent(componentName, entry.type);
             }
             // Apply rules if global blocking enable or already applied
-            if (forceApply || Prefs.Blocking.globalBlockingEnabled()
-                    || (mRuleApplicationStatus.getValue() != null && RULE_APPLIED == mRuleApplicationStatus.getValue())) {
-                mBlocker.applyRules(true);
-            }
+            boolean shouldApply = forceApply || Prefs.Blocking.globalBlockingEnabled()
+                    || (mRuleApplicationStatus.getValue() != null && RULE_APPLIED == mRuleApplicationStatus.getValue());
+            boolean success = !shouldApply || mBlocker.applyRules(true);
             // Set new status
             setRuleApplicationStatus();
             // Commit changes
             mBlocker.commit();
             for (RuleEntry entry : entries) {
                 recordComponentRuleHistory(entry.name, entry.type, ComponentRule.COMPONENT_TO_BE_BLOCKED_IFW_DISABLE,
-                        true, null);
+                        success, null);
             }
             mBlocker.setReadOnly();
             // Update UI
             reloadComponents();
+            return success;
         }
     }
 
     @WorkerThread
     @GuardedBy("blockerLocker")
-    public void removeRules(List<? extends RuleEntry> entries, boolean forceApply) {
-        if (mExternalApk) return;
+    public boolean removeRules(List<? extends RuleEntry> entries, boolean forceApply) {
+        if (mExternalApk) return false;
         synchronized (mBlockerLocker) {
             waitForBlockerOrExit();
             mBlocker.setMutable();
@@ -1084,20 +1094,20 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 }
             }
             // Apply rules if global blocking enable or already applied
-            if (forceApply || Prefs.Blocking.globalBlockingEnabled()
-                    || (mRuleApplicationStatus.getValue() != null && RULE_APPLIED == mRuleApplicationStatus.getValue())) {
-                mBlocker.applyRules(true);
-            }
+            boolean shouldApply = forceApply || Prefs.Blocking.globalBlockingEnabled()
+                    || (mRuleApplicationStatus.getValue() != null && RULE_APPLIED == mRuleApplicationStatus.getValue());
+            boolean success = !shouldApply || mBlocker.applyRules(true);
             // Set new status
             setRuleApplicationStatus();
             // Commit changes
             mBlocker.commit();
             for (RuleEntry entry : entries) {
-                recordComponentRuleHistory(entry.name, entry.type, ComponentRule.COMPONENT_TO_BE_DEFAULTED, true, null);
+                recordComponentRuleHistory(entry.name, entry.type, ComponentRule.COMPONENT_TO_BE_DEFAULTED, success, null);
             }
             mBlocker.setReadOnly();
             // Update UI
             reloadComponents();
+            return success;
         }
     }
 
@@ -1596,7 +1606,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 waitForBlockerOrExit();
                 boolean oldIsRulesApplied = mBlocker.isRulesApplied();
                 mBlocker.setMutable();
-                mBlocker.applyRules(!oldIsRulesApplied);
+                applyComponentRules(!oldIsRulesApplied);
                 mBlocker.commit();
                 mBlocker.setReadOnly();
                 reloadComponents();
