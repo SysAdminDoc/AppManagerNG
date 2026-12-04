@@ -59,6 +59,30 @@ public final class SupportInfoBundle {
             "\\b[a-zA-Z][a-zA-Z0-9_$]*(?:\\.[a-zA-Z_$][a-zA-Z0-9_$]*){1,}\\b");
 
     /**
+     * A source file as a stack frame names it: {@code View.java}, {@code Hook.kt}. It is the name of
+     * a class file, so it can't name an installed package even when the class beside it does.
+     */
+    private static final Pattern FRAME_SOURCE_FILE = Pattern.compile("[\\w$]+\\.(?:java|kt)");
+
+    /**
+     * A class renamed by R8. AGP 9 release builds move these into the unnamed package, so a frame
+     * reads {@code x81.d(SourceFile:58)} or {@code sg$a.onLayoutChild(SourceFile:142)}: a one to
+     * three character class, optional inner classes, and a method. It is kept only when a frame
+     * location follows, so a short package name in a log line ({@code ru.ok}) is still masked.
+     */
+    private static final Pattern R8_FRAME_METHOD = Pattern.compile(
+            "[a-z][a-z0-9]{0,2}(?:\\$[\\w$]+)*\\.[\\w$]+");
+
+    /**
+     * The location part of a stack frame as ART prints it for release and platform code.
+     */
+    private static final Pattern FRAME_LOCATION = Pattern.compile("\\((?:Native Method"
+            + "|Unknown Source(?::\\d+)?"
+            + "|SourceFile(?::\\d+)?"
+            + "|[\\w$]+\\.(?:java|kt)(?::\\d+)?"
+            + "|(?:dex|r8-map)-id-[0-9a-f]+(?::\\d+)?)\\)");
+
+    /**
      * Namespaces that cannot name an app the user installed. This fork's source namespace
      * ({@code io.github.muntashirakon.}) and its install identity ({@code io.github.sysadmindoc.})
      * are different strings, and a debug build appends a suffix to the latter, so the vendor
@@ -75,9 +99,17 @@ public final class SupportInfoBundle {
             "j$.",
             "java.",
             "javax.",
+            "jdk.",
             "kotlin.",
             "kotlinx.",
             "libcore.",
+            // Platform APIs outside java and android: a manifest or JSON failure names these
+            "org.apache.http.",
+            "org.json.",
+            "org.w3c.dom.",
+            "org.xml.sax.",
+            "org.xmlpull.v1.",
+            "sun.",
     };
 
     public static final class SectionOptions {
@@ -316,11 +348,34 @@ public final class SupportInfoBundle {
         StringBuffer out = new StringBuffer(input.length());
         while (matcher.find()) {
             String identifier = matcher.group();
-            String replacement = isNonSensitiveIdentifier(identifier) ? identifier : "<package>";
+            String replacement = isNonSensitiveIdentifier(identifier)
+                    || isStackFrameToken(input, matcher.start(), matcher.end(), identifier)
+                    ? identifier : "<package>";
             matcher.appendReplacement(out, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(out);
         return out.toString();
+    }
+
+    /**
+     * Whether a dotted token is part of a stack frame rather than a name the user might have
+     * installed: the source file inside a frame's parentheses, or an R8-renamed class and method
+     * directly followed by a frame location. Release traces are mostly made of these, and masking
+     * them leaves nothing to read.
+     */
+    private static boolean isStackFrameToken(@NonNull String input, int start, int end,
+                                             @NonNull String identifier) {
+        if (start > 0 && input.charAt(start - 1) == '(' && end < input.length()
+                && (input.charAt(end) == ':' || input.charAt(end) == ')')
+                && FRAME_SOURCE_FILE.matcher(identifier).matches()) {
+            return true;
+        }
+        if (!R8_FRAME_METHOD.matcher(identifier).matches()) {
+            return false;
+        }
+        Matcher location = FRAME_LOCATION.matcher(input);
+        location.region(end, input.length());
+        return location.lookingAt();
     }
 
     private static boolean isNonSensitiveIdentifier(@NonNull String identifier) {

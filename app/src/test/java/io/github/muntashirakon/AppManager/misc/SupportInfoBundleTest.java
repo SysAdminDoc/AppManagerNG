@@ -98,9 +98,8 @@ public class SupportInfoBundleTest {
         assertTrue(scrubbed.contains("dalvik.system.VMStack"));
         assertTrue(scrubbed.contains("io.github.muntashirakon.AppManager.editor.CodeEditorWidget"));
         assertTrue(scrubbed.contains("io.github.sysadmindoc.AppManagerNG:layout/fragment_code_editor"));
-        // A line number is not an identifier. The source file name beside it is still masked,
-        // which is fine: the class, the method and the line all survive.
-        assertTrue(scrubbed.contains(":12345"));
+        // A line number is not an identifier, and neither is the source file beside it.
+        assertTrue(scrubbed.contains("(ZoneId.java:12345)"));
 
         // Everything that could name something the user installed is still masked.
         assertFalse(scrubbed.contains("com.acme.injector"));
@@ -108,6 +107,128 @@ public class SupportInfoBundleTest {
         assertFalse(scrubbed.contains("reporter@example.com"));
         assertTrue(scrubbed.contains("<package>"));
         assertTrue(scrubbed.contains("<email>"));
+    }
+
+    /**
+     * Release builds (R8 in AGP 9.3.3) move renamed classes, androidx ones included, into the
+     * unnamed package, so most frames read {@code vd.<init>(SourceFile:653)}, and platform frames end
+     * in {@code (Handler.java:958)}. Both used to come out as {@code <package>}, which left the
+     * traces posted in #60, #96, #98, #100 and #122 unreadable. These fixtures are those traces as
+     * the device printed them: the frames the threads kept are copied as posted, and each masked
+     * one is filled in with a class name from the 0.9.0 mapping and the line number the thread
+     * kept. Nothing in them can name an installed app, so they must come back unchanged.
+     */
+    @Test
+    public void scrubForPublicIssue_leavesReleaseTracesFromTheTrackerUnchanged() {
+        // #122: the one frame that survived the old scrubber was vd.<init>, because "<init>" isn't
+        // an identifier the pattern matches
+        assertUnchanged("java.nio.charset.CoderMalfunctionError: java.lang.IllegalArgumentException: "
+                + "newPosition > limit: (22 > 12)\n"
+                + "    at java.nio.charset.CharsetDecoder.decode(CharsetDecoder.java:624)\n"
+                + "    at java.nio.charset.CharsetDecoder.decode(CharsetDecoder.java:850)\n"
+                + "    at je4.a(SourceFile:45)\n"
+                + "    at pe4.b(SourceFile:70)\n"
+                + "    at r10.e(SourceFile:110)\n"
+                + "    at sb.n(SourceFile:19)\n"
+                + "    at vd.<init>(SourceFile:653)\n"
+                + "    at nl5.run(SourceFile:55)\n"
+                + "    at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1156)\n"
+                + "    at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:651)\n"
+                + "    at java.lang.Thread.run(Thread.java:1126)\n"
+                + "Caused by: java.lang.IllegalArgumentException: newPosition > limit: (22 > 12)\n"
+                + "   at java.nio.Buffer.createPositionException(Buffer.java:353)\n"
+                + "   at java.nio.ByteBuffer.position(ByteBuffer.java:1651)\n"
+                + "   at com.android.icu.charset.CharsetDecoderICU.setPosition(CharsetDecoderICU.java:214)\n"
+                + "   at com.android.icu.charset.CharsetDecoderICU.decodeLoop(CharsetDecoderICU.java:161)\n");
+        // #96: ART prints a dex-id location for a method R8 encoded by instruction offset
+        assertUnchanged("java.lang.IndexOutOfBoundsException: Inconsistency detected. Invalid item "
+                + "position 4(offset:-1).state:5 io.github.muntashirakon.widget.RecyclerView{286f98c "
+                + "VFED..... .F....ID 0,0-1080,2087 #102000a android:id/list aid=1073741831}, "
+                + "adapter:d54@b876f63, layout:io.github.muntashirakon.view.AutoFitGridLayoutManager@14ec6c3, "
+                + "context:io.github.muntashirakon.AppManager.profiles.ProfilesActivity@a35a21e\n"
+                + "    at ra4.l(dex-id-aa2ea44111c6fdc33f41146120314b0c9a9629cf:1089)\n"
+                + "    at dx2.b(dex-id-aa2ea44111c6fdc33f41146120314b0c9a9629cf:6)\n"
+                + "    at i72.a(SourceFile:58)\n"
+                + "    at androidx.recyclerview.widget.GridLayoutManager.Y0(SourceFile:99)\n"
+                + "    at io.github.muntashirakon.view.AutoFitGridLayoutManager.d0(SourceFile:52)\n"
+                + "    at android.view.View.layout(View.java:24581)\n"
+                + "    at android.widget.FrameLayout.layoutChildren(FrameLayout.java:332)\n"
+                + "    at ga4.onLayoutChild(SourceFile:142)\n"
+                + "    at androidx.coordinatorlayout.widget.CoordinatorLayout.onLayout(SourceFile:41)\n");
+        // #98: jdk.internal frames come first in every ArrayList bounds failure
+        assertUnchanged("java.lang.IndexOutOfBoundsException: Index 32 out of bounds for length 0\n"
+                + "    at jdk.internal.util.Preconditions.outOfBounds(Preconditions.java:100)\n"
+                + "    at jdk.internal.util.Preconditions.outOfBoundsCheckIndex(Preconditions.java:106)\n"
+                + "    at jdk.internal.util.Preconditions.checkIndex(Preconditions.java:302)\n"
+                + "    at java.util.Objects.checkIndex(Objects.java:371)\n"
+                + "    at java.util.ArrayList.get(ArrayList.java:435)\n"
+                + "    at zk.L(SourceFile:22)\n"
+                + "    at zk.c0(SourceFile:399)\n"
+                + "    at android.os.Handler.handleCallback(Handler.java:958)\n"
+                + "    at java.lang.reflect.Method.invoke(Native Method)\n"
+                + "    at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:573)\n"
+                + "    at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1058)\n");
+        // #60 and #100 posted the same trace
+        assertUnchanged("java.lang.IllegalStateException: FragmentManager is already executing transactions\n"
+                + "    at d02.B(SourceFile:1)\n"
+                + "    at d02.D(SourceFile:81)\n"
+                + "    at androidx.activity.a.c(SourceFile:42)\n"
+                + "    at androidx.fragment.app.a.f(SourceFile:257)\n"
+                + "    at ow.k(SourceFile:1010)\n"
+                + "    at wz1.run(Unknown Source:4)\n"
+                + "    at android.os.Looper.loopOnce(Looper.java:205)\n"
+                + "    at android.app.ActivityThread.main(ActivityThread.java:8228)\n");
+        // LocalCrashSink scrubs each StackTraceElement on its own, without the "at "
+        assertUnchanged("vd.<init>(SourceFile:653)");
+        assertUnchanged("d02.B(SourceFile:1)");
+        assertUnchanged("android.os.Handler.handleCallback(Handler.java:958)");
+    }
+
+    @Test
+    public void scrubForPublicIssue_keepsPlatformClassesOutsideJavaAndAndroid() {
+        assertUnchanged("org.xmlpull.v1.XmlPullParserException: Unexpected token (position:TEXT @1:2)\n"
+                + "    at org.json.JSONObject.getString(JSONObject.java:668)\n"
+                + "    at org.xml.sax.helpers.DefaultHandler.fatalError(DefaultHandler.java:410)\n"
+                + "    at sun.nio.cs.StreamDecoder.read(StreamDecoder.java:270)\n");
+    }
+
+    @Test
+    public void scrubForPublicIssue_stillMasksOtherAppsBesideReleaseFrames() {
+        String raw = "    at d02.B(SourceFile:1)\n"
+                + "    at com.acme.injector.Hook.before(Hook.java:7)\n"
+                + "    at com.acme.injector.a.b(SourceFile:3)\n"
+                + "11-25 08:55:22.123  1000  1234  1250 I ActivityManager: Start proc 4321:"
+                + "com.example.secretbank/u0a245 for service {com.example.secretbank/.SyncService}\n"
+                + "11-25 08:55:22.150  1000  1234  1250 W PackageManager: ru.ok removed, ru.ok(x) kept\n";
+
+        String scrubbed = SupportInfoBundle.scrubForPublicIssue(raw);
+
+        assertTrue(scrubbed, scrubbed.contains("at d02.B(SourceFile:1)"));
+        // A third-party class keeps its file name, which can't name an app, but not its package
+        assertTrue(scrubbed, scrubbed.contains("at <package>(Hook.java:7)"));
+        assertTrue(scrubbed, scrubbed.contains("at <package>(SourceFile:3)"));
+        assertFalse(scrubbed, scrubbed.contains("com.acme"));
+        assertFalse(scrubbed, scrubbed.contains("com.example.secretbank"));
+        // A two-part package name is as short as an R8 frame; without a frame location after it,
+        // it stays masked
+        assertFalse(scrubbed, scrubbed.contains("ru.ok"));
+    }
+
+    @Test
+    public void crashShareText_keepsReleaseFrames() {
+        String report = "java.lang.IllegalStateException: FragmentManager is already executing transactions\n"
+                + "    at d02.B(SourceFile:1)\n"
+                + "    at android.os.Handler.handleCallback(Handler.java:958)\n"
+                + "\nDevice Info:\nApp version: 0.9.0\n";
+
+        String shared = AMExceptionHandler.formatCrashReportForShare(report);
+
+        assertTrue(shared, shared.contains("at d02.B(SourceFile:1)"));
+        assertTrue(shared, shared.contains("at android.os.Handler.handleCallback(Handler.java:958)"));
+    }
+
+    private static void assertUnchanged(String trace) {
+        assertEquals(trace, SupportInfoBundle.scrubForPublicIssue(trace));
     }
 
     @Test
