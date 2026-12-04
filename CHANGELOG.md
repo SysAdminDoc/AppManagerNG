@@ -3,6 +3,13 @@
 All notable changes to AppManagerNG are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+- Component rules and tracker blocking work in root mode again (issues #98 and #102). Saving the rule file synced the pipe to the server instead of the file itself, so the write failed before the rule was published. Each save now goes through its own staging file that's synced and then swapped in. From [citrine](https://github.com/ci-r) in PR #117.
+- Block trackers, Unblock and batch rule operations say Failed when the rules couldn't be applied, instead of Done, and Operation history records the real result (issue #102). From [citrine](https://github.com/ci-r) in PR #117.
+- App Info no longer crashes with an index error when a refresh lands while the list is still being built (issue #98). From [citrine](https://github.com/ci-r) in PR #117.
+
 ## v0.9.0, 2026-11-22
 
 ### Added
