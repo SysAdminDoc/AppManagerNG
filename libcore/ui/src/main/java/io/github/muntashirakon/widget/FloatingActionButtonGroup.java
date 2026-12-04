@@ -47,6 +47,20 @@ public class FloatingActionButtonGroup extends SpeedDialView {
         setMainFabClosedIconColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSecondaryContainer));
     }
 
+    /**
+     * Shows or hides the button. Decide with this rather than {@link #isShown()}: the group stays visible while a
+     * hide animates and only goes invisible when it ends, so "show it unless it's shown" did nothing right after a
+     * hide and the button then disappeared for good. The button's own show and hide take over a running animation
+     * and do nothing when it's already where they'd take it.
+     */
+    public void setShown(boolean shown) {
+        if (shown) {
+            show();
+        } else {
+            hide();
+        }
+    }
+
     @SuppressLint("RestrictedApi")
     @Override
     protected void onAttachedToWindow() {

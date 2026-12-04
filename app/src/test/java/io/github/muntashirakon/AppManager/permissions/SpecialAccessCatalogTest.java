@@ -4,6 +4,7 @@ package io.github.muntashirakon.AppManager.permissions;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -24,6 +25,8 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+
+import io.github.muntashirakon.AppManager.compat.AppOpsManagerCompat;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
@@ -131,6 +134,26 @@ public class SpecialAccessCatalogTest {
             List<Intent> intents = entry.settings(app(), null);
             assertEquals(entry.id, Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     intents.get(intents.size() - 1).getAction());
+        }
+    }
+
+    @Test
+    public void usageAccessReadsItsOwnAppOp() {
+        // Android maps PACKAGE_USAGE_STATS to no op, so every app read Unknown and the count "?" (#110)
+        SpecialAccessCatalog.AppOpPermissionProbe usage =
+                (SpecialAccessCatalog.AppOpPermissionProbe) SpecialAccessCatalog.findById("usage_access").probe;
+        // AppOpsManager.OP_GET_USAGE_STATS, hidden from apps
+        assertEquals(43, usage.op());
+    }
+
+    @Test
+    public void everyAppOpEntryFindsItsOp() {
+        // Only the entries this Android version shows; an op newer than it has no code yet
+        for (SpecialAccessCatalog.Entry entry : SpecialAccessCatalog.available()) {
+            if (entry.probe instanceof SpecialAccessCatalog.AppOpPermissionProbe) {
+                assertNotEquals(entry.id, AppOpsManagerCompat.OP_NONE,
+                        ((SpecialAccessCatalog.AppOpPermissionProbe) entry.probe).op());
+            }
         }
     }
 

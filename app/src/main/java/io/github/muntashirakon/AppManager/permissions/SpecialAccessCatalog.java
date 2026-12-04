@@ -4,6 +4,7 @@ package io.github.muntashirakon.AppManager.permissions;
 
 import android.Manifest;
 import android.app.AppOpsManager;
+import android.app.AppOpsManagerHidden;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -204,9 +205,7 @@ public final class SpecialAccessCatalog {
         e.add(new Entry("usage_access", R.string.usage_access, R.string.special_access_usage_summary,
                 files, R.drawable.ic_list_status, R.string.perm_app_status_allowed,
                 R.string.perm_app_status_not_allowed, Build.VERSION_CODES.LOLLIPOP,
-                // Settings denies usage access with "ignore", not "error"
-                new AppOpPermissionProbe("android.permission.PACKAGE_USAGE_STATS",
-                        Settings.ACTION_USAGE_ACCESS_SETTINGS, AppOpsManager.MODE_IGNORED)));
+                new UsageAccessProbe()));
 
         int system = R.string.perm_section_system;
         e.add(new Entry("dnd_access", R.string.special_access_dnd, R.string.special_access_dnd_summary, system,
@@ -333,6 +332,21 @@ public final class SpecialAccessCatalog {
             intents.add(IntentUtils.getSettings(settingsAction, pi.packageName));
             intents.add(IntentUtils.getSettings(settingsAction, null));
             return intents;
+        }
+    }
+
+    static final class UsageAccessProbe extends AppOpPermissionProbe {
+        UsageAccessProbe() {
+            // Settings denies usage access with "ignore", not "error"
+            super("android.permission.PACKAGE_USAGE_STATS", Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                    AppOpsManager.MODE_IGNORED);
+        }
+
+        @Override
+        int op() {
+            // Android maps only runtime permissions and a short list of app op permissions to their ops, and
+            // PACKAGE_USAGE_STATS isn't on it, so the lookup answered "no op" and every app read Unknown (#110)
+            return AppOpsManagerHidden.OP_GET_USAGE_STATS;
         }
     }
 

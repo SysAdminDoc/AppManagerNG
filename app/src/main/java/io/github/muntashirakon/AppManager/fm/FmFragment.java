@@ -309,10 +309,10 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
                 if (mFolderShortInfo == null) {
                     return;
                 }
-                if (dy < 0 && mFolderShortInfo.canWrite && !mFabGroup.isShown()) {
-                    mFabGroup.show();
-                } else if (dy > 0 && mFabGroup.isShown()) {
-                    mFabGroup.hide();
+                if (dy < 0 && mFolderShortInfo.canWrite) {
+                    mFabGroup.setShown(true);
+                } else if (dy > 0) {
+                    mFabGroup.setShown(false);
                 }
             }
         });
@@ -426,15 +426,9 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
                     subtitle.append("W");
                 }
             }
-            if (!folderShortInfo.canWrite) {
-                if (mFabGroup.isShown()) {
-                    mFabGroup.hide();
-                }
-            } else {
-                if (!mFabGroup.isShown()) {
-                    mFabGroup.show();
-                }
-            }
+            // isShown() stays true while a hide animates, so a writable folder that loaded during one (a scroll, or
+            // the folder before it) kept the create button hidden (#110)
+            mFabGroup.setShown(folderShortInfo.canWrite);
             Optional.ofNullable(mActivity.getSupportActionBar()).ifPresent(actionBar ->
                     actionBar.setSubtitle(subtitle)
             );
