@@ -624,7 +624,6 @@
     <string name="new_profile">Nieuw profiel</string>
     <string name="am_crashed">App Manager is zojuist gecrasht</string>
     <string name="input_profile_name">Naam profiel</string>
-    <string name="input_profile_name_description">De profielnaam mag geen spaties bevatten.</string>
     <string name="in_progress">In uitvoering</string>
     <string name="input_permissions_description">Invoermachtigingen met spaties, b.v. <tt>com.permission.GET_ACCOUNTS android.permission.ACCESS_MEDIA_LOCATION</tt> etc. Gebruik <tt>*</tt> om alle rechten aan te vragen.</string>
     <string name="choose">Kies</string>

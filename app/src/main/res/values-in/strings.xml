@@ -538,7 +538,6 @@
     <string name="failed_to_duplicate_profile">Tidak dapat menduplikasi profil</string>
     <string name="duplicate">Duplikat</string>
     <string name="new_profile">Profil baru</string>
-    <string name="input_profile_name_description">Nama profil tidak dapat berisi spasi apa pun.</string>
     <string name="input_profile_name">Nama profil</string>
     <string name="un_apkm">UNAPKM</string>
     <string name="in_progress">Sedang berlangsung</string>

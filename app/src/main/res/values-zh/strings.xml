@@ -574,7 +574,6 @@
     <string name="input_profile_name">配置文件名称</string>
     <string name="duplicate">重复</string>
     <string name="new_profile">新配置文件</string>
-    <string name="input_profile_name_description">配置文件名不能包含任何空格。</string>
     <string name="ecc">椭圆曲线加密法</string>
     <string name="rsa">RSA</string>
     <string name="aes">AES</string>

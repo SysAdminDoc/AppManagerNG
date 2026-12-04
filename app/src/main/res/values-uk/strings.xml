@@ -623,7 +623,6 @@
     <string name="am_crashed">App Manager аварійно завершив роботу</string>
     <string name="duplicate">Дублікат</string>
     <string name="new_profile">Новий профіль</string>
-    <string name="input_profile_name_description">Назва профілю не повинна містити пробілу.</string>
     <string name="input_profile_name">Назва профілю</string>
     <string name="in_progress">В процесі</string>
     <string name="conversion_failed">Не вдалося виконати перетворення.</string>

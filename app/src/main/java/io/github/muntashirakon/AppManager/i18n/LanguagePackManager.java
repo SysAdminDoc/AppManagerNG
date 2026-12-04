@@ -126,6 +126,17 @@ public final class LanguagePackManager {
         }
     }
 
+    /** How much of the app a built-in translation covers, counted the way an imported file is. */
+    public static final class Progress {
+        public final int translated;
+        public final int total;
+
+        Progress(int translated, int total) {
+            this.translated = translated;
+            this.total = total;
+        }
+    }
+
     /** A removed file that can still be put back. */
     public static final class Removal {
         @NonNull
@@ -241,6 +252,8 @@ public final class LanguagePackManager {
     private String mDebloatStamp;
     @Nullable
     private DebloatTranslations mDebloat;
+    /** The app's own translations don't change while it runs, so each is counted once. */
+    private final Map<String, Progress> mBuiltInProgress = new java.util.concurrent.ConcurrentHashMap<>();
 
     @VisibleForTesting
     LanguagePackManager(@NonNull Context context) {
@@ -556,6 +569,37 @@ public final class LanguagePackManager {
         }
         DebloatTranslations translations = code.isEmpty() ? null : debloatTranslations(code);
         return LanguagePackWriter.debloatTemplate(code, name, madeWith(), debloatRows(translations, true));
+    }
+
+    /**
+     * How many strings a template started from {@code builtInTag} comes with, of every string a language file
+     * has: the same count {@link #list()} shows for an imported file (#95).
+     */
+    @WorkerThread
+    @NonNull
+    public Progress builtInProgress(@NonNull String builtInTag) throws IOException {
+        Progress cached = mBuiltInProgress.get(builtInTag);
+        if (cached != null) {
+            return cached;
+        }
+        AndroidSourceStrings source = source();
+        Progress progress = new Progress(source.builtInTranslation(mContext, Locale.forLanguageTag(builtInTag)).size(),
+                source.keys().size());
+        mBuiltInProgress.put(builtInTag, progress);
+        return progress;
+    }
+
+    /**
+     * How many strings the Debloater's own file adds on top of a language file: every description and warning
+     * {@link #debloatTemplate} lists (#95).
+     */
+    @WorkerThread
+    public int debloatStringCount() {
+        int count = 0;
+        for (LanguagePackWriter.DebloatRow row : debloatRows(null, true)) {
+            count += row.warning != null ? 2 : 1;
+        }
+        return count;
     }
 
     /**

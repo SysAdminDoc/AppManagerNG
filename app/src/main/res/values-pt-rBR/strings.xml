@@ -611,7 +611,6 @@
     <string name="conversion_failed">Falha na conversão.</string>
     <string name="duplicate">Duplicar</string>
     <string name="new_profile">Novo perfil</string>
-    <string name="input_profile_name_description">O nome do perfil não pode conter espaços.</string>
     <string name="input_profile_name">Nome do perfil</string>
     <string name="pref_encryption_msg">Criptografia para backups.</string>
     <string name="ecc">Criptografia de curva elíptica</string>

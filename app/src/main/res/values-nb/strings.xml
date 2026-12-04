@@ -432,7 +432,6 @@
     <string name="encryption">Kryptering</string>
     <string name="select_user">Velg bruker</string>
     <string name="new_profile">Ny profil</string>
-    <string name="input_profile_name_description">Profilnavnet kan ikke inneholde mellomrom.</string>
     <string name="input_profile_name">Profilnavn</string>
     <string name="full_stop_tap_to_see_details">. Trykk for å se detaljer.</string>
     <string name="no_matching_package_found">Kunne ikke funne noe slik program</string>

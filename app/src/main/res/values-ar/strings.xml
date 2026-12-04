@@ -461,7 +461,6 @@
     <string name="failed_to_duplicate_profile">تعذر تكرار ملف التعريف</string>
     <string name="duplicate">مكرره</string>
     <string name="new_profile">ملف تعريف جديد</string>
-    <string name="input_profile_name_description">لا يمكن أن يحتوي اسم ملف التعريف على أية مسافات.</string>
     <string name="input_profile_name">إسم الوضع</string>
     <string name="un_apkm">UnApkm تحزيم</string>
     <string name="in_progress">قيد التقدم</string>

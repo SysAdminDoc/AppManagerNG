@@ -20,6 +20,8 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.ActionBar;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
@@ -55,6 +57,7 @@ import io.github.muntashirakon.AppManager.types.UserPackagePair;
 import io.github.muntashirakon.AppManager.utils.StoragePermission;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
+import io.github.muntashirakon.dialog.SearchableSingleChoiceDialogBuilder;
 import io.github.muntashirakon.multiselection.MultiSelectionActionsView;
 import io.github.muntashirakon.widget.MultiSelectionView;
 import io.github.muntashirakon.widget.RecyclerView;
@@ -250,7 +253,7 @@ public class DebloaterActivity extends BaseActivity implements MultiSelectionVie
         } else if (id == R.id.action_put_back) {
             showDebloatPutBackDialog();
         } else if (id == R.id.action_freeze_unfreeze) {
-            showFreezeUnfreezeDialog(Prefs.Blocking.getDefaultFreezingMethod());
+            showFreezeUnfreezeDialog(Prefs.Blocking.getDefaultFreezingMethod(), false);
         } else if (id == R.id.action_save_apk) {
             mStoragePermission.request(granted -> {
                 if (granted) handleBatchOp(BatchOpsManager.OP_BACKUP_APK);
@@ -341,10 +344,16 @@ public class DebloaterActivity extends BaseActivity implements MultiSelectionVie
         if (mSelectionMenu == null || viewModel == null) {
             return;
         }
-        DebloaterPutBackPlan putBackPlan = DebloaterPutBackPlan.fromSelection(viewModel.getSelectedDebloatObjects());
+        List<DebloatObject> selected = viewModel.getSelectedDebloatObjects();
+        DebloaterPutBackPlan putBackPlan = DebloaterPutBackPlan.fromSelection(selected);
         MenuItem putBackItem = mSelectionMenu.findItem(R.id.action_put_back);
         putBackItem.setVisible(putBackPlan.hasRestorableTargets());
         putBackItem.setEnabled(putBackPlan.hasRestorableTargets() && SelfPermissions.canInstallExistingPackages());
+        // Named for what it'll do to the picked apps, as App Info names its button
+        int freezeChoice = freezeChoice(selected);
+        MenuItem freezeItem = mSelectionMenu.findItem(R.id.action_freeze_unfreeze);
+        freezeItem.setTitle(freezeActionTitle(freezeChoice));
+        freezeItem.setIcon(freezeChoice == FREEZE_CHOICE_UNFREEZE ? R.drawable.ic_snowflake_off : R.drawable.ic_snowflake);
     }
 
     private void handleEmptyStateAction() {
@@ -368,13 +377,76 @@ public class DebloaterActivity extends BaseActivity implements MultiSelectionVie
         }
     }
 
-    private void showFreezeUnfreezeDialog(int freezeType) {
+    /** Nothing picked is frozen, so only Freeze fits. */
+    @VisibleForTesting
+    static final int FREEZE_CHOICE_FREEZE = 1;
+    /** Everything picked is frozen already, so only Unfreeze fits. */
+    @VisibleForTesting
+    static final int FREEZE_CHOICE_UNFREEZE = 2;
+    /** Some picked apps are frozen and some aren't, or none is installed. */
+    @VisibleForTesting
+    static final int FREEZE_CHOICE_BOTH = 3;
+
+    /**
+     * Which of Freeze and Unfreeze fit the picked apps, the way App Info offers only the one that fits its app (#95).
+     * Apps that aren't installed can't be either, so they don't count.
+     */
+    @VisibleForTesting
+    static int freezeChoice(@NonNull List<DebloatObject> selected) {
+        int frozen = 0;
+        int running = 0;
+        for (DebloatObject object : selected) {
+            if (!object.isInstalled()) {
+                continue;
+            }
+            if (object.isFrozen()) {
+                ++frozen;
+            } else {
+                ++running;
+            }
+        }
+        if (frozen > 0 && running == 0) {
+            return FREEZE_CHOICE_UNFREEZE;
+        }
+        if (running > 0 && frozen == 0) {
+            return FREEZE_CHOICE_FREEZE;
+        }
+        return FREEZE_CHOICE_BOTH;
+    }
+
+    @VisibleForTesting
+    @StringRes
+    static int freezeActionTitle(int freezeChoice) {
+        switch (freezeChoice) {
+            case FREEZE_CHOICE_FREEZE:
+                return R.string.freeze;
+            case FREEZE_CHOICE_UNFREEZE:
+                return R.string.unfreeze;
+            default:
+                return R.string.freeze_unfreeze;
+        }
+    }
+
+    /**
+     * @param freezing The user asked to freeze (a preset that freezes), so Unfreeze isn't offered whatever the apps'
+     *                 state
+     */
+    private void showFreezeUnfreezeDialog(int freezeType, boolean freezing) {
+        if (viewModel == null) {
+            return;
+        }
+        int choice = freezing ? FREEZE_CHOICE_FREEZE : freezeChoice(viewModel.getSelectedDebloatObjects());
+        if (choice == FREEZE_CHOICE_UNFREEZE) {
+            // Everything picked is frozen: there's nothing to choose, as with App Info's Unfreeze button
+            handleBatchOp(BatchOpsManager.OP_UNFREEZE);
+            return;
+        }
         View view = View.inflate(this, R.layout.item_checkbox, null);
         MaterialCheckBox checkBox = view.findViewById(R.id.checkbox);
         checkBox.setText(R.string.freeze_prefer_per_app_option);
-        FreezeUnfreeze.getFreezeDialog(this, freezeType)
+        SearchableSingleChoiceDialogBuilder<Integer> builder = FreezeUnfreeze.getFreezeDialog(this, freezeType)
                 .setIcon(R.drawable.ic_snowflake)
-                .setTitle(R.string.freeze_unfreeze)
+                .setTitle(freezeActionTitle(choice))
                 .setView(view)
                 .setPositiveButton(R.string.freeze, (dialog, which, selectedItem) -> {
                     if (selectedItem == null) {
@@ -388,10 +460,12 @@ public class DebloaterActivity extends BaseActivity implements MultiSelectionVie
                         handleBatchOp(BatchOpsManager.OP_ADVANCED_FREEZE, options);
                     });
                 })
-                .setNegativeButton(R.string.cancel, null)
-                .setNeutralButton(R.string.unfreeze, (dialog, which, selectedItem) ->
-                        handleBatchOp(BatchOpsManager.OP_UNFREEZE))
-                .show();
+                .setNegativeButton(R.string.cancel, null);
+        if (choice == FREEZE_CHOICE_BOTH) {
+            builder.setNeutralButton(R.string.unfreeze, (dialog, which, selectedItem) ->
+                    handleBatchOp(BatchOpsManager.OP_UNFREEZE));
+        }
+        builder.show();
     }
 
     private void showDebloatPresetPicker() {
@@ -427,7 +501,7 @@ public class DebloaterActivity extends BaseActivity implements MultiSelectionVie
                         return;
                     }
                     if (preset.getRecommendedAction() == DebloatPreset.ACTION_FREEZE) {
-                        showFreezeUnfreezeDialog(Prefs.Blocking.getDefaultFreezingMethod());
+                        showFreezeUnfreezeDialog(Prefs.Blocking.getDefaultFreezingMethod(), true);
                     } else {
                         showDebloatUninstallDialog();
                     }

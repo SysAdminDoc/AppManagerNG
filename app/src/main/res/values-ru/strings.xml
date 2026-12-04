@@ -1624,7 +1624,6 @@
     <string name="in_progress">В процессе</string>
     <string name="un_apkm">Распаковать Apkm</string>
     <string name="input_profile_name">Название профиля</string>
-    <string name="input_profile_name_description">Название профиля не может содержать пробелов.</string>
     <string name="new_profile">Новый профиль</string>
     <string name="duplicate">Дублировать</string>
     <string name="failed_to_duplicate_profile">Не удалось продублировать профиль</string>

@@ -823,7 +823,6 @@
     <string name="failed_to_duplicate_profile">Không thể nhân bản cấu hình</string>
     <string name="duplicate">Nhân bản</string>
     <string name="new_profile">Cấu hình mới</string>
-    <string name="input_profile_name_description">Tên cấu hình không thể chứa dấu cách.</string>
     <string name="input_profile_name">Tên cấu hình</string>
     <string name="select_apk">Chọn APK</string>
     <string name="send_crash_report">Gửi báo cáo dừng đột ngột</string>

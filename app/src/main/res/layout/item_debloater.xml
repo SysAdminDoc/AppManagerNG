@@ -52,6 +52,26 @@
                 tools:ignore="SmallSp"
                 tools:text="OEM" />
 
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/state_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/padding_very_small"
+                android:background="@drawable/badge_background"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
+                android:minHeight="@dimen/premium_badge_min_height"
+                android:minWidth="@dimen/premium_badge_min_width"
+                android:paddingHorizontal="@dimen/premium_badge_padding_horizontal"
+                android:paddingVertical="@dimen/premium_badge_padding_vertical"
+                android:textAppearance="@style/TextAppearance.AppTheme.V2.LabelSmall"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:visibility="gone"
+                tools:ignore="SmallSp"
+                tools:text="@string/frozen"
+                tools:visibility="visible" />
+
         </androidx.appcompat.widget.LinearLayoutCompat>
 
         <androidx.appcompat.widget.LinearLayoutCompat

@@ -606,7 +606,6 @@
     <string name="in_progress">Devam ediyor</string>
     <string name="conversion_failed">Dönüştürme başarısız oldu.</string>
     <string name="new_profile">Yeni profil</string>
-    <string name="input_profile_name_description">Profil adı boşluk içeremez.</string>
     <string name="input_profile_name">Profil adı</string>
     <string name="duplicate">Kopyala</string>
     <string name="ecc">Eliptik eğri şifrelemesi</string>

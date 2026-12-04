@@ -6,14 +6,21 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
 import android.util.Log;
 import android.view.View;
+import android.widget.BaseAdapter;
+import android.widget.ListView;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+import androidx.annotation.VisibleForTesting;
+import androidx.annotation.WorkerThread;
+import androidx.appcompat.app.AlertDialog;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceScreen;
@@ -23,6 +30,7 @@ import com.google.android.material.snackbar.BaseTransientBottomBar;
 import com.google.android.material.snackbar.Snackbar;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -300,9 +308,10 @@ public class LanguagePacksPreferences extends PreferenceFragment {
         // Large, so it's a file of its own, imported after the language file it adds to
         tags.add(TEMPLATE_DEBLOAT);
         names.add(getString(R.string.language_files_start_debloat));
-        new MaterialAlertDialogBuilder(requireContext())
+        CharSequence[] labels = names.toArray(new CharSequence[0]);
+        AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.language_files_start_from)
-                .setItems(names.toArray(new String[0]), (dialog, which) -> {
+                .setItems(labels, (d, which) -> {
                     String tag = tags.get(which);
                     mTemplateTag = tag;
                     mSaveTemplate.launch(LanguagePackManager.jsonFileName(TEMPLATE_SCRATCH.equals(tag) ? "template"
@@ -310,6 +319,77 @@ public class LanguagePacksPreferences extends PreferenceFragment {
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .show();
+        showTemplateProgress(requireContext(), mManager, dialog, tags, labels);
+    }
+
+    /**
+     * Adds how far each built-in translation is under its name, as "Your language files" shows it, and how many
+     * strings the Debloater's file adds to a language file (#95). Counting a translation reads all of its strings,
+     * so the list opens at once and each line fills in when it's counted. {@code labels} is the array the dialog's
+     * list was made from.
+     */
+    @VisibleForTesting
+    @MainThread
+    static void showTemplateProgress(@NonNull Context context, @NonNull LanguagePackManager manager,
+                                     @NonNull AlertDialog dialog, @NonNull List<String> tags,
+                                     @NonNull CharSequence[] labels) {
+        CharSequence[] names = labels.clone();
+        ThreadUtils.postOnBackgroundThread(() -> {
+            for (int i = 0; i < tags.size(); ++i) {
+                if (!dialog.isShowing()) {
+                    return;
+                }
+                CharSequence progress = templateProgress(context, manager, tags.get(i));
+                if (progress == null) {
+                    continue;
+                }
+                int index = i;
+                CharSequence label = templateLabel(context, names[i], progress);
+                ThreadUtils.postOnMainThread(() -> {
+                    if (!dialog.isShowing()) {
+                        return;
+                    }
+                    // The dialog's list reads the array it was given
+                    labels[index] = label;
+                    ListView list = dialog.getListView();
+                    if (list != null && list.getAdapter() instanceof BaseAdapter) {
+                        ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
+                    }
+                });
+            }
+        });
+    }
+
+    /** The line under a "Start from" choice, or {@code null} for starting from nothing. */
+    @VisibleForTesting
+    @WorkerThread
+    @Nullable
+    static CharSequence templateProgress(@NonNull Context context, @NonNull LanguagePackManager manager,
+                                         @NonNull String tag) {
+        if (TEMPLATE_SCRATCH.equals(tag)) {
+            return null;
+        }
+        if (TEMPLATE_DEBLOAT.equals(tag)) {
+            int count = manager.debloatStringCount();
+            return context.getResources().getQuantityString(R.plurals.language_files_start_debloat_count, count,
+                    count);
+        }
+        try {
+            LanguagePackManager.Progress progress = manager.builtInProgress(tag);
+            return context.getResources().getQuantityString(R.plurals.language_files_translated, progress.total,
+                    progress.translated, progress.total);
+        } catch (IOException | RuntimeException e) {
+            // The choice still works, it just goes without a count
+            Log.w(LanguagePackManager.TAG, "Couldn't count the strings of " + tag, e);
+            return null;
+        }
+    }
+
+    @NonNull
+    private static CharSequence templateLabel(@NonNull Context context, @NonNull CharSequence name,
+                                              @NonNull CharSequence progress) {
+        return new SpannableStringBuilder(name).append('\n')
+                .append(UIUtils.getSmallerText(UIUtils.getSecondaryText(context, progress)));
     }
 
     private void importPack(@NonNull Uri uri) {

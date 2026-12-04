@@ -489,7 +489,6 @@
     <string name="failed_to_duplicate_profile">Não foi possível duplicar o perfil</string>
     <string name="duplicate">Duplicado</string>
     <string name="new_profile">Novo perfil</string>
-    <string name="input_profile_name_description">O nome do perfil não pode conter quaisquer espaços.</string>
     <string name="input_profile_name">Nome do perfil</string>
     <string name="in_progress">Em progresso</string>
     <string name="conversion_failed">A conversão falhou.</string>

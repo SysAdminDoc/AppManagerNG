@@ -87,7 +87,6 @@
     <string name="failed_to_duplicate_profile">Impossible de dupliquer le profil</string>
     <string name="duplicate">Dupliquer</string>
     <string name="new_profile">Nouveau profil</string>
-    <string name="input_profile_name_description">Le nom du profil ne peut pas contenir d\'espaces.</string>
     <string name="input_profile_name">Nom du profil</string>
     <string name="un_apkm">UnApkm</string>
     <string name="in_progress">En cours</string>

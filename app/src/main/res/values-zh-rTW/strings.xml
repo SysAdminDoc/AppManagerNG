@@ -256,7 +256,6 @@
     <string name="failed_to_duplicate_profile">無法複製設定檔</string>
     <string name="duplicate">複製</string>
     <string name="new_profile">新的配置檔案</string>
-    <string name="input_profile_name_description">配置檔案名稱不能包含任何空格。</string>
     <string name="input_profile_name">配置檔案名稱</string>
     <string name="un_apkm">UnApkm</string>
     <string name="in_progress">進行中</string>

@@ -198,7 +198,6 @@ public abstract class AppsBaseProfileActivity extends BaseActivity implements Na
         } else if (id == R.id.action_duplicate) {
             new TextInputDialogBuilder(this, R.string.input_profile_name)
                     .setTitle(R.string.new_profile)
-                    .setHelperText(R.string.input_profile_name_description)
                     .setNegativeButton(R.string.cancel, null)
                     .setPositiveButton(R.string.go, (dialog, which, profName, isChecked) -> {
                         if (TextUtils.isEmpty(profName)) {

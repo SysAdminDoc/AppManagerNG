@@ -584,7 +584,6 @@
     <string name="tap_to_submit_crash_report">Tippen Sie hier, um den Absturzbericht zu senden.</string>
     <string name="am_crashed">App Manager ist gerade abgestürzt</string>
     <string name="new_profile">Neues Profil</string>
-    <string name="input_profile_name_description">Der Profilname darf keine Leerzeichen enthalten.</string>
     <string name="input_profile_name">Bezeichnung des Profils</string>
     <string name="duplicate">Kopie</string>
     <string name="send_selected">Ausgewählte senden</string>

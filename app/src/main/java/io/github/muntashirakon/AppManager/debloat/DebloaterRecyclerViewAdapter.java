@@ -11,10 +11,13 @@ import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.TextView;
 
 import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.widget.AppCompatImageView;
 import androidx.fragment.app.FragmentActivity;
 
@@ -151,8 +154,10 @@ public class DebloaterRecyclerViewAdapter extends MultiSelectionView.Adapter<Deb
         holder.descriptionView.setText(sb);
         holder.itemView.setStrokeColor(removalColor);
         holder.labelView.setText(label);
-        holder.itemView.setContentDescription(context.getString(R.string.debloater_item_content_description,
-                label, debloatObject.packageName, context.getString(removalRes), typeLabel));
+        String state = showState(holder.stateView, debloatObject);
+        String description = context.getString(R.string.debloater_item_content_description,
+                label, debloatObject.packageName, context.getString(removalRes), typeLabel);
+        holder.itemView.setContentDescription(state == null ? description : description + ", " + state);
         holder.itemView.setOnLongClickListener(v -> {
             toggleSelection(position);
             AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
@@ -172,6 +177,25 @@ public class DebloaterRecyclerViewAdapter extends MultiSelectionView.Adapter<Deb
             }
         });
         super.onBindViewHolder(holder, position);
+    }
+
+    /**
+     * Shows "Frozen" on the row of an installed app that's frozen (disabled, hidden or suspended) for any user, as the
+     * main list does, so the state can be seen without opening each app (#95).
+     *
+     * @return The state the badge names, or {@code null} when it's hidden
+     */
+    @VisibleForTesting
+    @Nullable
+    static String showState(@NonNull TextView stateView, @NonNull DebloatObject debloatObject) {
+        if (!debloatObject.isInstalled() || !debloatObject.isFrozen()) {
+            stateView.setVisibility(View.GONE);
+            return null;
+        }
+        String state = stateView.getContext().getString(R.string.frozen);
+        stateView.setText(state);
+        stateView.setVisibility(View.VISIBLE);
+        return state;
     }
 
     @Override
@@ -234,12 +258,14 @@ public class DebloaterRecyclerViewAdapter extends MultiSelectionView.Adapter<Deb
         public final MaterialTextView labelView;
         public final MaterialTextView packageNameView;
         public final MaterialTextView descriptionView;
+        public final MaterialTextView stateView;
 
         public ViewHolder(@NonNull View itemView) {
             super(itemView);
             this.itemView = (MaterialCardView) itemView;
             iconView = itemView.findViewById(R.id.icon);
             listTypeView = itemView.findViewById(R.id.list_type);
+            stateView = itemView.findViewById(R.id.state_badge);
             labelView = itemView.findViewById(R.id.label);
             packageNameView = itemView.findViewById(R.id.package_name);
             descriptionView = itemView.findViewById(R.id.apk_description);

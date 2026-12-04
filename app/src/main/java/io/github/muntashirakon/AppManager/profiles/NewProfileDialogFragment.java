@@ -17,7 +17,6 @@ import androidx.fragment.app.DialogFragment;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
-import com.google.android.material.textfield.TextInputLayout;
 
 import java.lang.ref.WeakReference;
 
@@ -25,7 +24,6 @@ import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.profiles.struct.BaseProfile;
 import io.github.muntashirakon.adapters.SelectedArrayAdapter;
 import io.github.muntashirakon.lifecycle.SoftInputLifeCycleObserver;
-import io.github.muntashirakon.view.TextInputLayoutCompat;
 import io.github.muntashirakon.widget.MaterialSpinner;
 
 public class NewProfileDialogFragment extends DialogFragment {
@@ -56,8 +54,6 @@ public class NewProfileDialogFragment extends DialogFragment {
         String name = "Untitled profile";
         mEditText.setText(name);
         mEditText.selectAll();
-        TextInputLayout editTextLayout = TextInputLayoutCompat.fromTextInputEditText(mEditText);
-        editTextLayout.setHelperText(requireContext().getText(R.string.input_profile_name_description));
         MaterialSpinner spinner = mDialogView.findViewById(R.id.type_selector_spinner);
         ArrayAdapter<CharSequence> spinnerAdapter = SelectedArrayAdapter.createFromResource(requireContext(),
                 R.array.profile_types, io.github.muntashirakon.ui.R.layout.auto_complete_dropdown_item);

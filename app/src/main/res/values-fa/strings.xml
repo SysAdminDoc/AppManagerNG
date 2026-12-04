@@ -576,7 +576,6 @@
     <string name="in_progress">درحال انجام</string>
     <string name="un_apkm">بدون apkm</string>
     <string name="input_profile_name">نام حالت</string>
-    <string name="input_profile_name_description">نام حالت نمی تواند حاوی هیچ فاصله ای باشد.</string>
     <string name="duplicate">تکراری</string>
     <string name="none">هیچ یک</string>
     <string name="profile_block_trackers_msg">ردیاب‌ها را در برنامه‌ها مسدود می‌کند</string>

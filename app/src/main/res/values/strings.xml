@@ -1113,6 +1113,10 @@
     <string name="language_files_start_from">Start from</string>
     <string name="language_files_start_scratch">Nothing, every string empty</string>
     <string name="language_files_start_debloat">Only the Debloater descriptions, to add to a language file</string>
+    <plurals name="language_files_start_debloat_count">
+        <item quantity="one">+ %d string</item>
+        <item quantity="other">+ %d strings</item>
+    </plurals>
     <string name="language_files_yours">Your language files</string>
     <string name="language_files_none">No language files yet</string>
     <string name="language_files_compat_note">On Android 10 and older, language files work through a compatibility mode. A few screens may stay in English.</string>
@@ -1618,7 +1622,6 @@
     <string name="in_progress">In progress</string>
     <string name="un_apkm">UnApkm</string>
     <string name="input_profile_name">Profile name</string>
-    <string name="input_profile_name_description">Spaces and unsafe filename characters are converted for the profile ID.</string>
     <string name="new_profile">New profile</string>
     <string name="duplicate">Duplicate</string>
     <string name="failed_to_duplicate_profile">Could not duplicate profile</string>

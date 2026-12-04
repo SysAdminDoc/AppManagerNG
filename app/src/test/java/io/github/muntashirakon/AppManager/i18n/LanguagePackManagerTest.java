@@ -171,6 +171,21 @@ public class LanguagePackManagerTest {
         assertTrue(forms.has("other"));
     }
 
+    /** #95: "Start a translation" counts a built-in translation the way "Your language files" counts its file. */
+    @Test
+    public void aBuiltInTranslationsCountMatchesItsFileOnceImported() throws Exception {
+        LanguagePackManager manager = new LanguagePackManager(mContext);
+        LanguagePackManager.Progress progress = manager.builtInProgress("ru");
+
+        manager.importPack(manager.template("ru").getBytes(StandardCharsets.UTF_8));
+        LanguagePackManager.Installed ru = manager.list().get(0);
+
+        assertEquals(ru.total, progress.total);
+        // A built-in string the file check refuses still counts as translated here, since the template carries it
+        assertEquals(ru.translated + ru.needsFix, progress.translated);
+        assertTrue(progress.translated > 100);
+    }
+
     @Test
     public void exportKeepsTheTranslationsAndMarksTheRest() throws Exception {
         LanguagePackManager manager = new LanguagePackManager(mContext);

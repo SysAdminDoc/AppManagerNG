@@ -56,7 +56,6 @@ public class AddToProfileDialogFragment extends DialogFragment {
                 .setEndIconContentDescription(R.string.new_profile)
                 .setEndIcon(R.drawable.ic_add, v -> new TextInputDialogBuilder(requireContext(), R.string.input_profile_name)
                         .setTitle(R.string.new_profile)
-                        .setHelperText(R.string.input_profile_name_description)
                         .setNegativeButton(R.string.cancel, null)
                         .setPositiveButton(R.string.go, (dialog, which, profName, isChecked) -> {
                             if (!TextUtils.isEmpty(profName)) {

@@ -702,7 +702,6 @@
     <string name="failed_to_duplicate_profile">प्रोफाइल डुप्लीकेट नहीं कर सका</string>
     <string name="duplicate">डुप्लीकेट</string>
     <string name="new_profile">नई प्रोफ़ाइल</string>
-    <string name="input_profile_name_description">प्रोफाइल नाम में कोई भी खाली स्थान नहीं हो सकता है।</string>
     <string name="input_profile_name">प्रोफाइल नाम</string>
     <string name="send_crash_report">क्रैश रिपोर्ट भेजें</string>
     <string name="tap_to_submit_crash_report">क्रैश रिपोर्ट सबमिट करने के लिए टैप करें।</string>

@@ -574,7 +574,6 @@
     <string name="in_progress">処理中</string>
     <string name="un_apkm">UnApkm</string>
     <string name="input_profile_name">プロファイル名</string>
-    <string name="input_profile_name_description">プロファイル名に空白文字を含むことはできません</string>
     <string name="new_profile">新しいプロファイル</string>
     <string name="duplicate">複製</string>
     <string name="failed_to_duplicate_profile">プロファイルを複製できませんでした</string>

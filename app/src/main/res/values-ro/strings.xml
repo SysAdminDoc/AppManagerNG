@@ -306,7 +306,6 @@
     <string name="failed_to_deny_dangerous_app_ops">Nu s-au putut revoca toate aplicațiile de operare periculoase</string>
     <string name="density_split_for_base_apk"><xliff:g id="split_name" example="xxdpi">%1$s</xliff:g> (<xliff:g id="dpi_no" example="480">%2$d</xliff:g> DPI) resurse pentru APK-ul de bază</string>
     <string name="un_apkm">UnApkm</string>
-    <string name="input_profile_name_description">Numele profilului nu poate conține spații.</string>
     <string name="comment">Comentariu</string>
     <string name="clear">Șterge</string>
     <string name="installer_error_storage">Nu există suficient spațiu de stocare pentru a instala aplicația</string>

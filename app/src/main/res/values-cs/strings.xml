@@ -156,7 +156,6 @@
     <string name="backup_multiple">Zálohovat více</string>
     <string name="choose_language">Změnit jazyk</string>
     <string name="subject">Předmět</string>
-    <string name="input_profile_name_description">Název profilu nesmí obsahovat mezery.</string>
     <string name="export_icon">Extrahovat ikonu</string>
     <string name="orientation_full_user">Plný přístup</string>
     <string name="valid">Platný</string>

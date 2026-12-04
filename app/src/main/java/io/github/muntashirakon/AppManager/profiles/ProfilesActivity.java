@@ -564,7 +564,6 @@ public class ProfilesActivity extends BaseActivity implements NewProfileDialogFr
                 } else if (id == R.id.action_duplicate) {
                     new TextInputDialogBuilder(mActivity, R.string.input_profile_name)
                             .setTitle(R.string.new_profile)
-                            .setHelperText(R.string.input_profile_name_description)
                             .setNegativeButton(R.string.cancel, null)
                             .setPositiveButton(R.string.go, (dialog, which, newProfName, isChecked) -> {
                                 if (!TextUtils.isEmpty(newProfName)) {
