@@ -152,6 +152,17 @@
                         app:icon="@drawable/ic_history"
                         app:iconGravity="textStart" />
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/action_system_uninstall"
+                        style="@style/Widget.AppTheme.Button.FilledTonalButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/padding_small"
+                        android:text="@string/use_system_uninstaller"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_trash_can"
+                        app:iconGravity="textStart" />
+
                 </androidx.appcompat.widget.LinearLayoutCompat>
 
             </com.google.android.material.card.MaterialCardView>

@@ -19,14 +19,17 @@ import static io.github.muntashirakon.AppManager.utils.UIUtils.getTitleText;
 import static io.github.muntashirakon.AppManager.utils.Utils.openAsFolderInFM;
 
 import android.Manifest;
+import android.annotation.UserIdInt;
 import android.app.ActivityManager;
 import android.app.ApplicationExitInfo;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -87,6 +90,7 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
+import com.google.android.material.snackbar.Snackbar;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -129,6 +133,8 @@ import io.github.muntashirakon.AppManager.backup.dialog.BackupRestoreDialogFragm
 import io.github.muntashirakon.AppManager.batchops.BatchOpsManager;
 import io.github.muntashirakon.AppManager.batchops.BatchOpsService;
 import io.github.muntashirakon.AppManager.batchops.BatchQueueItem;
+import io.github.muntashirakon.AppManager.batchops.SystemUninstallFallback;
+import io.github.muntashirakon.AppManager.batchops.struct.BatchUninstallOptions;
 import io.github.muntashirakon.AppManager.compat.AppOpsManagerCompat;
 import io.github.muntashirakon.AppManager.compat.ActivityManagerCompat;
 import io.github.muntashirakon.AppManager.compat.ApplicationInfoCompat;
@@ -258,6 +264,8 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     private ViewGroup mTagCloud;
     private SwipeRefreshLayout mSwipeRefresh;
     private CharSequence mAppLabel;
+    @Nullable
+    private BroadcastReceiver mUninstallResultReceiver;
     private LinearProgressIndicator mProgressIndicator;
     /** Each request is made once per screen however often the list is rebuilt. Main thread only. */
     private boolean mAskedForUsageAccess;
@@ -1499,10 +1507,117 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     }
 
     @Override
+    public void onDestroy() {
+        stopWatchingUninstallResult();
+        super.onDestroy();
+    }
+
+    @Override
     public void onDetach() {
         if (mTagCloudFuture != null) mTagCloudFuture.cancel(true);
         if (mActionsFuture != null) mActionsFuture.cancel(true);
         super.onDetach();
+    }
+
+    /**
+     * Uninstalls the way the main list does, through the batch operation service: the same privileged path and
+     * install-state check, and an Operation History entry. App Info used to call the installer itself, which skipped
+     * all three (#81). When it fails, Android's own uninstaller is one tap away.
+     */
+    @MainThread
+    private void uninstallThroughBatchOps(boolean keepData) {
+        watchUninstallResult();
+        try {
+            BatchOpsService.start(mActivity, BatchOpsService.getServiceIntent(mActivity,
+                    buildUninstallQueueItem(mPackageName, mUserId, keepData)));
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Could not start uninstalling %s", e, mPackageName);
+            stopWatchingUninstallResult();
+            showUninstallFailed();
+        }
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static BatchQueueItem buildUninstallQueueItem(@NonNull String packageName, @UserIdInt int userId,
+                                                  boolean keepData) {
+        // The user confirmed this one app on its own page, so the critical-package guard that stops a batch
+        // selection from taking one along doesn't apply, as it didn't before
+        return BatchQueueItem.getBatchOpQueue(BatchOpsManager.OP_UNINSTALL,
+                new ArrayList<>(Collections.singletonList(packageName)),
+                new ArrayList<>(Collections.singletonList(userId)),
+                new BatchUninstallOptions(keepData, true));
+    }
+
+    /**
+     * @return {@code null} if the broadcast isn't an uninstall of {@code packageName}, otherwise whether it worked
+     */
+    @VisibleForTesting
+    @Nullable
+    static Boolean readUninstallResult(@NonNull Intent intent, @NonNull String packageName) {
+        if (intent.getIntExtra(BatchOpsService.EXTRA_OP, BatchOpsManager.OP_NONE) != BatchOpsManager.OP_UNINSTALL) {
+            return null;
+        }
+        String[] packages = intent.getStringArrayExtra(BatchOpsService.EXTRA_OP_PKG);
+        if (packages == null || !Arrays.asList(packages).contains(packageName)) {
+            return null;
+        }
+        List<String> failed = intent.getStringArrayListExtra(BatchOpsService.EXTRA_FAILED_PKG);
+        return failed == null || !failed.contains(packageName);
+    }
+
+    @MainThread
+    private void watchUninstallResult() {
+        if (mUninstallResultReceiver != null) {
+            return;
+        }
+        String packageName = mPackageName;
+        mUninstallResultReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                Boolean uninstalled = readUninstallResult(intent, packageName);
+                if (uninstalled == null) {
+                    return;
+                }
+                stopWatchingUninstallResult();
+                if (uninstalled) {
+                    displayLongToast(R.string.uninstalled_successfully, mAppLabel);
+                    mActivity.finish();
+                } else {
+                    showUninstallFailed();
+                }
+            }
+        };
+        ContextCompat.registerReceiver(mActivity, mUninstallResultReceiver,
+                new IntentFilter(BatchOpsService.ACTION_BATCH_OPS_COMPLETED), ContextCompat.RECEIVER_NOT_EXPORTED);
+    }
+
+    private void stopWatchingUninstallResult() {
+        if (mUninstallResultReceiver != null) {
+            try {
+                mActivity.unregisterReceiver(mUninstallResultReceiver);
+            } catch (IllegalArgumentException ignore) {
+                // Already gone with the activity
+            }
+            mUninstallResultReceiver = null;
+        }
+    }
+
+    @MainThread
+    private void showUninstallFailed() {
+        String message = getString(R.string.failed_to_uninstall, mAppLabel);
+        View view = getView();
+        if (view == null) {
+            UIUtils.displayLongToast(message);
+            return;
+        }
+        String packageName = mPackageName;
+        int userId = mUserId;
+        Snackbar.make(view, message, Snackbar.LENGTH_LONG)
+                .setDuration(10_000)
+                .setAction(R.string.use_system_uninstaller,
+                        v -> SystemUninstallFallback.launch(v.getContext(), packageName, userId))
+                .show();
     }
 
     private void openInTermux() {
@@ -3133,22 +3248,9 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                 final boolean isSystemApp = (mApplicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
                 ScrollableDialogBuilder builder = DestructiveActionConfirmation
                         .forUninstall(mActivity, mAppLabel, isSystemApp)
-                        // FIXME: 16/6/23 Does it even work without INSTALL_PACKAGES?
                         .setPositiveButton(R.string.uninstall, (dialog, which, keepData) ->
                                 ActionAuthGate.authenticate(mActivity, R.string.authenticate_to_uninstall,
-                                        () -> ThreadUtils.postOnBackgroundThread(() -> {
-                                            PackageInstallerCompat installer = PackageInstallerCompat.getNewInstance();
-                                            installer.setAppLabel(mAppLabel);
-                                            boolean uninstalled = installer.uninstall(mPackageName, mUserId, keepData);
-                                            ThreadUtils.postOnMainThread(() -> {
-                                                if (uninstalled) {
-                                                    displayLongToast(R.string.uninstalled_successfully, mAppLabel);
-                                                    mActivity.finish();
-                                                } else {
-                                                    displayLongToast(R.string.failed_to_uninstall, mAppLabel);
-                                                }
-                                            });
-                                        })))
+                                        () -> uninstallThroughBatchOps(keepData)))
                         .setNegativeButton(R.string.cancel, (dialog, which, keepData) -> {
                             if (dialog != null) dialog.cancel();
                         });

@@ -461,6 +461,7 @@
     <string name="failed_to_uninstall">Could not uninstall <xliff:g id="app_name" example="App Manager">%1$s</xliff:g>.</string>
     <string name="failed_to_uninstall_app">Uninstallation failed</string>
     <string name="uninstalled_successfully"><xliff:g id="app_name" example="App Manager">%1$s</xliff:g> has been uninstalled.</string>
+    <string name="use_system_uninstaller">Use Android\'s uninstaller</string>
     <string name="archive_app">Archive app</string>
     <string name="unarchive_app">Unarchive app</string>
     <string name="batch_archive_unarchive">Archive/unarchive</string>

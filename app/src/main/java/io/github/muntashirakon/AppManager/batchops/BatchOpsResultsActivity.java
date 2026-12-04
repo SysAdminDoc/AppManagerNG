@@ -5,6 +5,7 @@ package io.github.muntashirakon.AppManager.batchops;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.UserHandleHidden;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -52,6 +53,7 @@ public class BatchOpsResultsActivity extends BaseActivity {
     private MaterialButton mLogToggler;
     private MaterialButton mRetryButton;
     private MaterialButton mHistoryButton;
+    private MaterialButton mSystemUninstallButton;
     @Nullable
     private MenuItem mRetryMenu;
     private int mFailedAppCount;
@@ -97,6 +99,8 @@ public class BatchOpsResultsActivity extends BaseActivity {
         mHistoryButton = findViewById(R.id.action_view_history);
         mHistoryButton.setOnClickListener(v -> startActivity(OpHistoryManager.getHistoryActivityIntent(this,
                 OpHistoryManager.HISTORY_TYPE_BATCH_OPS, OpHistoryManager.STATUS_FAILURE)));
+        mSystemUninstallButton = findViewById(R.id.action_system_uninstall);
+        mSystemUninstallButton.setOnClickListener(v -> openSystemUninstaller());
         mLogToggler = findViewById(R.id.action_view_logs);
         mLogsTitle = findViewById(R.id.batch_result_logs_title);
         mLogsSummary = findViewById(R.id.batch_result_logs_summary);
@@ -151,6 +155,8 @@ public class BatchOpsResultsActivity extends BaseActivity {
         mStatusMeta.setText(getString(R.string.batch_results_meta, mFailedAppsSummary, mQueueTitle));
         int op = mBatchQueueItem != null ? mBatchQueueItem.getOp() : BatchOpsManager.OP_NONE;
         mGuidanceMessage.setText(BatchOpsResultGuidance.getMessageRes(op, failedAppCount));
+        mSystemUninstallButton.setVisibility(SystemUninstallFallback.isOffered(op, failedAppCount)
+                ? View.VISIBLE : View.GONE);
         mFailedAppsTitle.setText(mFailedAppsSummary);
         mFailedAppsTitle.setVisibility(failedAppCount > 0 ? View.VISIBLE : View.GONE);
         mFailedAppsSummaryView.setVisibility(failedAppCount > 0 ? View.VISIBLE : View.GONE);
@@ -247,6 +253,23 @@ public class BatchOpsResultsActivity extends BaseActivity {
 
     private boolean canRetry() {
         return mBatchQueueItem != null && mFailedAppCount > 0 && !mRetryStarted;
+    }
+
+    /**
+     * Hands the apps AppManagerNG couldn't uninstall to Android's uninstaller, which asks for each one itself (#81).
+     */
+    private void openSystemUninstaller() {
+        if (mBatchQueueItem == null) {
+            return;
+        }
+        List<String> packages = mBatchQueueItem.getPackages();
+        List<Integer> users = mBatchQueueItem.getUsers();
+        for (int i = 0; i < packages.size(); ++i) {
+            int userId = users != null && i < users.size() ? users.get(i) : UserHandleHidden.myUserId();
+            if (!SystemUninstallFallback.launch(this, packages.get(i), userId)) {
+                break;
+            }
+        }
     }
 
     private void updateRetryState() {

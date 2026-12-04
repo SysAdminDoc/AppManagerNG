@@ -61,6 +61,7 @@ import io.github.muntashirakon.AppManager.batchops.struct.BatchFreezeOptions;
 import io.github.muntashirakon.AppManager.batchops.struct.BatchNetPolicyOptions;
 import io.github.muntashirakon.AppManager.batchops.struct.BatchPermissionOptions;
 import io.github.muntashirakon.AppManager.batchops.struct.BatchSafetyOptions;
+import io.github.muntashirakon.AppManager.batchops.struct.BatchUninstallOptions;
 import io.github.muntashirakon.AppManager.batchops.struct.IBatchOpOptions;
 import io.github.muntashirakon.AppManager.compat.AppOpsManagerCompat;
 import io.github.muntashirakon.AppManager.compat.ApplicationInfoCompat;
@@ -1300,6 +1301,9 @@ public class BatchOpsManager {
         float lastProgress = mProgressHandler != null ? mProgressHandler.getLastProgress() : 0;
         AccessibilityMultiplexer accessibility = AccessibilityMultiplexer.getInstance();
         boolean canUsePmUninstall = RootlessDebloat.canUsePmUninstall();
+        // App Info's "keep data" box rides along, so its uninstall runs here like the main list's (#81)
+        boolean keepData = info.options instanceof BatchUninstallOptions
+                && ((BatchUninstallOptions) info.options).isKeepData();
         if (!canUsePmUninstall && !SelfPermissions.checkSelfOrRemotePermission(Manifest.permission.DELETE_PACKAGES)) {
             // Try to use accessibility in unprivileged mode
             accessibility.enableUninstall(true);
@@ -1312,10 +1316,10 @@ public class BatchOpsManager {
                 pair = info.getPair(i);
                 boolean uninstalled;
                 if (canUsePmUninstall) {
-                    uninstalled = RootlessDebloat.uninstallForUser(pair, false);
+                    uninstalled = RootlessDebloat.uninstallForUser(pair, keepData);
                 } else {
                     PackageInstallerCompat installer = PackageInstallerCompat.getNewInstance();
-                    uninstalled = installer.uninstall(pair.getPackageName(), pair.getUserId(), false);
+                    uninstalled = installer.uninstall(pair.getPackageName(), pair.getUserId(), keepData);
                 }
                 if (!uninstalled) {
                     log("====> op=UNINSTALL, pkg=" + pair);
