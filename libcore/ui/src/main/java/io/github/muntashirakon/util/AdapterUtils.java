@@ -159,6 +159,14 @@ public final class AdapterUtils {
             // Main thread is required
             throw new RuntimeException("Must be called on the UI thread");
         }
+        if (adapter.hasStableIds() && previousCount != currentCount) {
+            // Counts alone can't say which rows went or came, so the changes below describe the wrong rows. With
+            // stable ids RecyclerView then matches rows by id in its pre-layout, takes the views of the rows after a
+            // removed one, and finds no view for the last old position ("Inconsistency detected. Invalid item
+            // position"). A full change lets it match every row by id instead, and it still animates.
+            adapter.notifyDataSetChanged();
+            return;
+        }
         if (previousCount > currentCount) {
             // Some values are removed
             if (currentCount > 0) {
