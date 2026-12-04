@@ -284,11 +284,29 @@ public final class OperationJournalMetadata implements IJsonSerializer {
         Builder builder = new Builder()
                 .setModeLabel(Ops.getInferredMode(context).toString())
                 .setSchemaVersion(SCHEMA_VERSION);
-        String bootstrapSignature = getLastBootstrapSignatureSafely();
-        if (!bootstrapSignature.isEmpty()) {
+        // No-root mode runs no privileged server, so a failure to reach one says nothing about this operation (#79)
+        String bootstrapSignature = isNoRootMode() ? "" : getLastBootstrapSignatureSafely();
+        if (!bootstrapSignature.isEmpty() && !isNoRootSignature(bootstrapSignature)) {
             builder.setBootstrapSignature(bootstrapSignature);
         }
         return builder;
+    }
+
+    private static boolean isNoRootMode() {
+        try {
+            return Ops.MODE_NO_ROOT.equals(Ops.getMode());
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether a bootstrap signature was taken in no-root mode. Entries recorded before #79 carry one from a refused
+     * connection to a server that mode never runs.
+     */
+    private static boolean isNoRootSignature(@NonNull String signature) {
+        String mode = "mode=" + Ops.MODE_NO_ROOT;
+        return signature.contains(mode + ",") || signature.contains(mode + ")");
     }
 
     @NonNull
@@ -490,7 +508,8 @@ public final class OperationJournalMetadata implements IJsonSerializer {
 
     @Nullable
     public String getBootstrapSignature() {
-        return JSONUtils.optString(mJsonObject, KEY_BOOTSTRAP_SIGNATURE);
+        String signature = JSONUtils.optString(mJsonObject, KEY_BOOTSTRAP_SIGNATURE);
+        return signature == null || isNoRootSignature(signature) ? null : signature;
     }
 
     @NonNull

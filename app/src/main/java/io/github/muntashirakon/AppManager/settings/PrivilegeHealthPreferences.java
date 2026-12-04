@@ -532,6 +532,13 @@ public class PrivilegeHealthPreferences extends PreferenceFragment {
     private void runBootstrapSmokeTest() {
         Context context = getContext();
         if (context == null) return;
+        if (Ops.MODE_NO_ROOT.equals(Ops.getMode())) {
+            // No-root runs no privileged server, so the handshake could only fail, and that failure would then show
+            // up on every operation's history entry (#79)
+            mBootstrapSmokeTestPref.setSummary(R.string.privilege_health_bootstrap_smoke_test_no_root);
+            UIUtils.displayShortToast(R.string.privilege_health_bootstrap_smoke_test_no_root);
+            return;
+        }
         mBootstrapSmokeTestPref.setEnabled(false);
         mBootstrapSmokeTestPref.setSummary(R.string.privilege_health_bootstrap_smoke_test_running);
         ThreadUtils.postOnBackgroundThread(() -> {

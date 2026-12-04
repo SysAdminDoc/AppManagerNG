@@ -191,6 +191,12 @@ public class LocalServer {
     private static void logBootstrapFailureSignature(@NonNull Exception e) {
         try {
             String signature = buildBootstrapSignature("failed", e, -1, null);
+            if (Ops.MODE_NO_ROOT.equals(Ops.getMode())) {
+                // No-root mode starts no server. Reaching for one there is only a check whether a server another mode
+                // left behind is still up (stopping it, say), and finding none isn't a bootstrap failure (#79).
+                Log.w("IPC", "No privileged server to reach in no-root mode: %s", signature);
+                return;
+            }
             rememberBootstrapSignature(signature);
             Log.e("IPC", signature);
         } catch (Throwable ignored) {

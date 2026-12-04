@@ -286,6 +286,10 @@ public final class PrivilegeModeDoctor {
 
     @NonNull
     private static Probe probeLocalServer() {
+        if (Ops.MODE_NO_ROOT.equals(Ops.getMode())) {
+            // No-root runs no privileged server, and reaching for one only reports a refused connection (#79)
+            return Probe.skip("LocalServer command", "not applicable in no-root mode", "No action needed.");
+        }
         long started = android.os.SystemClock.elapsedRealtime();
         try {
             LocalServer server = LocalServer.getInstance();

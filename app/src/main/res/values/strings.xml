@@ -3087,6 +3087,7 @@
     <string name="privilege_health_bootstrap_smoke_test_title">LocalServer bootstrap smoke test</string>
     <string name="privilege_health_bootstrap_smoke_test_summary">Run the privileged-shell handshake and copyable diagnostic signature for the current mode.</string>
     <string name="privilege_health_bootstrap_smoke_test_running">Running LocalServer bootstrap smoke test...</string>
+    <string name="privilege_health_bootstrap_smoke_test_no_root">Not applicable in No-root mode. No privileged server runs in this mode.</string>
     <string name="privilege_health_mode_doctor_title">Mode doctor</string>
     <string name="privilege_health_mode_doctor_summary">Run active root, Shizuku, ADB, LocalServer, SELinux, and ABI probes.</string>
     <string name="privilege_health_mode_doctor_running">Running mode doctor...</string>
