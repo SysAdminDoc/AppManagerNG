@@ -52,27 +52,31 @@ class OpenFile implements Closeable {
     }
 
     @Override
-    synchronized public void close() {
-        if (fd != null) {
-            try {
-                Os.close(fd);
-            } catch (ErrnoException ignored) {
-            }
-            fd = null;
+    public void close() {
+        try {
+            closeChecked();
+        } catch (ErrnoException ignored) {
         }
-        if (read != null) {
+    }
+
+    synchronized void closeChecked() throws ErrnoException {
+        ErrnoException failure = null;
+        FileDescriptor[] descriptors = {fd, read, write};
+        fd = read = write = null;
+        for (FileDescriptor descriptor : descriptors) {
+            if (descriptor == null) continue;
             try {
-                Os.close(read);
-            } catch (ErrnoException ignored) {
+                Os.close(descriptor);
+            } catch (ErrnoException e) {
+                if (failure == null) {
+                    failure = e;
+                } else {
+                    failure.addSuppressed(e);
+                }
             }
-            read = null;
         }
-        if (write != null) {
-            try {
-                Os.close(write);
-            } catch (ErrnoException ignored) {
-            }
-            write = null;
+        if (failure != null) {
+            throw failure;
         }
     }
 
@@ -153,7 +157,11 @@ class OpenFile implements Closeable {
             if (exact) {
                 int sz = len;
                 while (sz > 0) {
-                    sz -= FileUtils.splice(read, null, fd, outOff, sz, 0);
+                    long written = FileUtils.splice(read, null, fd, outOff, sz, 0);
+                    if (written == 0) {
+                        throw new IOException("Unexpected end of write pipe");
+                    }
+                    sz -= written;
                 }
                 return len;
             } else {
@@ -167,7 +175,11 @@ class OpenFile implements Closeable {
             buf.limit(len);
             if (exact) {
                 while (len > sz) {
-                    sz += Os.read(read, buf);
+                    int count = Os.read(read, buf);
+                    if (count == 0) {
+                        throw new IOException("Unexpected end of write pipe");
+                    }
+                    sz += count;
                 }
             } else {
                 sz = Os.read(read, buf);
@@ -175,12 +187,13 @@ class OpenFile implements Closeable {
             len = sz;
             buf.flip();
             while (sz > 0) {
-                if (offset < 0) {
-                    sz -= Os.write(fd, buf);
-                } else {
-                    int w = Os.pwrite(fd, buf, offset);
-                    sz -= w;
-                    offset += w;
+                int written = offset < 0 ? Os.write(fd, buf) : Os.pwrite(fd, buf, offset);
+                if (written == 0) {
+                    throw new IOException("Write made no progress");
+                }
+                sz -= written;
+                if (offset >= 0) {
+                    offset += written;
                 }
             }
             return len;

@@ -415,8 +415,13 @@ class FileSystemService extends IFileSystemService.Stub {
     }
 
     @Override
-    public void close(int handle) {
-        openFiles.remove(handle);
+    public IOResult close(int handle) {
+        try {
+            openFiles.remove(handle);
+            return new IOResult();
+        } catch (ErrnoException e) {
+            return new IOResult(e);
+        }
     }
 
     @Override

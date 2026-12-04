@@ -59,6 +59,8 @@ class RemoteFileChannel extends FileChannel {
         this.fs = fs;
         this.mode = mode;
         File fifo = null;
+        Integer openedHandle = null;
+        FileDescriptor openedRead = null;
         try {
             // We use a FIFO created on the client side instead of opening a pipe and
             // passing it through binder as this is the most portable and reliable method.
@@ -66,14 +68,31 @@ class RemoteFileChannel extends FileChannel {
 
             // Open the file on the remote process
             int posixMode = FileUtils.modeToPosix(mode);
-            handle = fs.openChannel(file.getAbsolutePath(), posixMode, fifo.getPath()).tryAndGet();
+            openedHandle = fs.openChannel(file.getAbsolutePath(), posixMode, fifo.getPath()).tryAndGet();
 
             // Since we do not have the machinery to interrupt native pthreads, we
             // have to make sure none of our I/O can block in all operations.
-            read = Os.open(fifo.getPath(), O_RDONLY | O_NONBLOCK, 0);
+            openedRead = Os.open(fifo.getPath(), O_RDONLY | O_NONBLOCK, 0);
             write = Os.open(fifo.getPath(), O_WRONLY | O_NONBLOCK, 0);
-        } catch (RemoteException | ErrnoException e) {
-            throw new IOException(e);
+            read = openedRead;
+            handle = openedHandle;
+        } catch (IOException | RemoteException | ErrnoException e) {
+            IOException failure = e instanceof IOException ? (IOException) e : new IOException(e);
+            if (openedHandle != null) {
+                try {
+                    fs.close(openedHandle).checkException();
+                } catch (IOException | RemoteException closeError) {
+                    failure.addSuppressed(closeError);
+                }
+            }
+            if (openedRead != null) {
+                try {
+                    Os.close(openedRead);
+                } catch (ErrnoException closeError) {
+                    failure.addSuppressed(closeError);
+                }
+            }
+            throw failure;
         } finally {
             // Once both sides opened the pipe, it can be unlinked
             if (fifo != null)
@@ -182,6 +201,9 @@ class RemoteFileChannel extends FileChannel {
                         len = Os.write(write, src);
                     } finally {
                         src.limit(limit);
+                    }
+                    if (len == 0) {
+                        throw new IOException("Write pipe made no progress");
                     }
                     fs.pwrite(handle, len, offset).checkException();
                 }
@@ -349,11 +371,16 @@ class RemoteFileChannel extends FileChannel {
     }
 
     @Override
-    protected void implCloseChannel() {
-        try { fs.close(handle); } catch (RemoteException ignored) {}
+    protected void implCloseChannel() throws IOException {
         synchronized (fdLock) {
-            try { Os.close(read); } catch (ErrnoException ignored) {}
-            try { Os.close(write); } catch (ErrnoException ignored) {}
+            try {
+                fs.close(handle).checkException();
+            } catch (RemoteException e) {
+                throw new IOException(e);
+            } finally {
+                try { Os.close(read); } catch (ErrnoException ignored) {}
+                try { Os.close(write); } catch (ErrnoException ignored) {}
+            }
         }
     }
 
