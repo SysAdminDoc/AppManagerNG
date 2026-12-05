@@ -1117,6 +1117,24 @@ public class AppDetailsViewModel extends AndroidViewModel {
         }
     }
 
+    @VisibleForTesting
+    void setBlockerForTesting(@NonNull String packageName, @NonNull ComponentsBlocker blocker) {
+        synchronized (mBlockerLocker) {
+            mPackageName = packageName;
+            mBlocker = blocker;
+            mBlockerLocker.notifyAll();
+        }
+    }
+
+    /**
+     * Stands in for {@link #setPackage(String)}'s package info, so the loaders stop waiting for it.
+     */
+    @VisibleForTesting
+    void setPackageInfoForTesting(@Nullable PackageInfo packageInfo) {
+        mPackageInfo = packageInfo;
+        mPackageInfoWatcher.countDown();
+    }
+
     @WorkerThread
     @GuardedBy("blockerLocker")
     public boolean togglePermission(final AppDetailsPermissionItem permissionItem) {

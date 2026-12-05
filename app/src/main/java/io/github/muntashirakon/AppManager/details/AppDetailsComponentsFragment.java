@@ -106,6 +106,20 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
         nameView.setEllipsize(expanded ? null : TextUtils.TruncateAt.MIDDLE);
     }
 
+    /**
+     * The rule a tap on a row's switch asks for. The switch has already flipped when its click arrives, so its new
+     * state says what the user wants. The row's item can be older than that: it's the one the row was last bound
+     * with, and reading it made a second tap block a component the first tap had just blocked.
+     */
+    @VisibleForTesting
+    @NonNull
+    @ComponentRule.ComponentStatus
+    static String statusForSwitch(@NonNull AppDetailsComponentItem item, boolean checkedNow,
+                                  @NonNull @ComponentRule.ComponentStatus String blockingMethod) {
+        // Checked means allowed
+        return checkedNow ? ComponentRule.COMPONENT_TO_BE_DEFAULTED : blockingMethod;
+    }
+
     private String mPackageName;
     private AppDetailsRecyclerAdapter mAdapter;
     private MenuItem mBlockingToggler;
@@ -824,12 +838,8 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
                     ? R.string.component_switch_blocked_a11y
                     : R.string.component_switch_allowed_a11y, item.name));
             holder.toggleSwitch.setVisibility(View.VISIBLE);
-            holder.toggleSwitch.setOnClickListener(buttonView -> {
-                String componentStatus = item.isBlocked()
-                        ? ComponentRule.COMPONENT_TO_BE_DEFAULTED
-                        : Prefs.Blocking.getDefaultBlockingMethod();
-                applyRules(item, ruleType, componentStatus);
-            });
+            holder.toggleSwitch.setOnClickListener(buttonView -> applyRules(item, ruleType,
+                    statusForSwitch(item, holder.toggleSwitch.isChecked(), Prefs.Blocking.getDefaultBlockingMethod())));
             holder.toggleSwitch.setOnLongClickListener(v -> {
                 PopupMenu popupMenu = new PopupMenu(activity, holder.toggleSwitch);
                 Menu menu = popupMenu.getMenu();
