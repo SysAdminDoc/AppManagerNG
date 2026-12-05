@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
 
+import io.github.muntashirakon.AppManager.thirdparty.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import io.github.muntashirakon.AppManager.thirdparty.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream;
 import io.github.muntashirakon.AppManager.thirdparty.apache.commons.compress.compressors.gzip.GzipCompressorInputStream;
 import io.github.muntashirakon.io.Path;
@@ -69,6 +70,19 @@ public enum ArchiveFormat {
             }
         }
         return archiveName + ".out";
+    }
+
+    /**
+     * Whether a tar entry is a plain file or folder. The tar entry's own {@code isFile()} also says
+     * yes for hard and symbolic links (any entry whose name lacks a trailing slash), and following
+     * a link could read or write outside the archive's folder.
+     */
+    public static boolean isPlainTarEntry(@NonNull TarArchiveEntry entry) {
+        if (entry.isSymbolicLink() || entry.isLink() || entry.isCharacterDevice()
+                || entry.isBlockDevice() || entry.isFIFO()) {
+            return false;
+        }
+        return entry.isDirectory() || entry.isFile();
     }
 
     @Nullable

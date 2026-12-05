@@ -100,7 +100,7 @@ final class FmArchiveUtils {
                 throwIfInterrupted();
                 bombGuard.onNewEntry();
                 ++done;
-                if (!entry.isDirectory() && !entry.isFile()) {
+                if (!ArchiveFormat.isPlainTarEntry(entry)) {
                     // Links, devices and FIFOs could point a later write outside the folder
                     Log.w(TAG, "Skipped special tar entry %s", entry.getName());
                     continue;

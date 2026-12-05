@@ -68,7 +68,7 @@ class TarFileSystem extends VirtualFileSystem {
                 if (++count > MAX_ENTRIES) {
                     throw new IOException("The archive has more than " + MAX_ENTRIES + " entries.");
                 }
-                if (entry.isDirectory() || entry.isFile()) {
+                if (ArchiveFormat.isPlainTarEntry(entry)) {
                     addToTree(root, entry);
                 }
             }
@@ -156,7 +156,8 @@ class TarFileSystem extends VirtualFileSystem {
         try {
             TarArchiveEntry entry;
             while ((entry = tar.getNextTarEntry()) != null) {
-                if (entry.isFile() && wanted.getName().equals(entry.getName())) {
+                if (!entry.isDirectory() && ArchiveFormat.isPlainTarEntry(entry)
+                        && wanted.getName().equals(entry.getName())) {
                     return new FilterInputStream(tar) {
                     };
                 }
