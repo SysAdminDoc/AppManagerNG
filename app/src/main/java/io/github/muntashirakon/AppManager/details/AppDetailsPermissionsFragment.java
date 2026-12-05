@@ -70,6 +70,7 @@ import io.github.muntashirakon.AppManager.utils.ExUtils;
 import io.github.muntashirakon.AppManager.utils.LangUtils;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
+import io.github.muntashirakon.AppManager.utils.PackageUtils;
 import io.github.muntashirakon.AppManager.utils.Utils;
 import io.github.muntashirakon.AppManager.utils.appearance.ColorCodes;
 import io.github.muntashirakon.dialog.SearchableItemsDialogBuilder;
@@ -248,7 +249,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
         } else if (id == R.id.action_custom_app_op) {
             List<Integer> modes = AppOpsManagerCompat.getModeConstants();
             List<Integer> appOps = AppOpsManagerCompat.getAllOps();
-            List<CharSequence> modeNames = Arrays.asList(getAppOpModeNames(modes));
+            List<CharSequence> modeNames = Arrays.asList(getAppOpModeNames(activity, modes));
             List<CharSequence> appOpNames = Arrays.asList(getAppOpNames(appOps));
             TextInputDropdownDialogBuilder builder = new TextInputDropdownDialogBuilder(activity, R.string.set_custom_app_op);
             builder.setTitle(R.string.set_custom_app_op)
@@ -258,7 +259,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                         // Get mode
                         int mode;
                         try {
-                            mode = Utils.getIntegerFromString(builder.getAuxiliaryInput(), modeNames, modes);
+                            mode = PackageUtils.parseAppOpMode(builder.getAuxiliaryInput(), modes, modeNames);
                         } catch (IllegalArgumentException e) {
                             return;
                         }
@@ -280,7 +281,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                 return true;
             }
             List<Integer> modes = AppOpsManagerCompat.getModeConstants();
-            new SearchableSingleChoiceDialogBuilder<>(activity, modes, getAppOpModeNames(modes))
+            new SearchableSingleChoiceDialogBuilder<>(activity, modes, getAppOpModeNames(activity, modes))
                     .setTitle(R.string.set_audio_volume_app_ops)
                     .setSelection(AppOpsManager.MODE_ALLOWED)
                     .setOnSingleChoiceClickListener((dialog, which, item1, isChecked) -> {
@@ -731,7 +732,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
             StringBuilder opRunningInfo = new StringBuilder()
                     .append(context.getString(R.string.mode))
                     .append(LangUtils.getSeparatorString())
-                    .append(AppOpsManagerCompat.modeToName(item.getMode()));
+                    .append(PackageUtils.getAppOpModeLabel(context, item.getMode()));
             if (item.isRunning()) {
                 opRunningInfo.append(", ").append(context.getString(R.string.running));
             }
@@ -870,7 +871,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
 
         private void showAppOpModePicker(@NonNull AppDetailsAppOpItem item) {
             List<Integer> modes = AppOpsManagerCompat.getModeConstants();
-            new SearchableSingleChoiceDialogBuilder<>(activity, modes, getAppOpModeNames(modes))
+            new SearchableSingleChoiceDialogBuilder<>(activity, modes, getAppOpModeNames(activity, modes))
                     .setTitle(R.string.set_app_op_mode)
                     .setSelection(item.getMode())
                     .setOnSingleChoiceClickListener((dialog, which, item1, isChecked) -> {

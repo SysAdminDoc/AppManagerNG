@@ -61,6 +61,7 @@ import io.github.muntashirakon.AppManager.utils.CpuUtils;
 import io.github.muntashirakon.AppManager.utils.ListItemCreator;
 import io.github.muntashirakon.AppManager.utils.TextUtilsCompat;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
+import io.github.muntashirakon.AppManager.utils.PackageUtils;
 import io.github.muntashirakon.AppManager.utils.Utils;
 import io.github.muntashirakon.dialog.SearchableMultiChoiceDialogBuilder;
 import io.github.muntashirakon.dialog.TextInputDialogBuilder;
@@ -482,7 +483,7 @@ public class OneClickOpsActivity extends BaseActivity {
         }
         List<Integer> modes = AppOpsManagerCompat.getModeConstants();
         List<Integer> appOps = AppOpsManagerCompat.getAllOps();
-        List<CharSequence> modeNames = Arrays.asList(getAppOpModeNames(modes));
+        List<CharSequence> modeNames = Arrays.asList(getAppOpModeNames(this, modes));
         List<CharSequence> appOpNames = Arrays.asList(getAppOpNames(appOps));
         TextInputDropdownDialogBuilder builder = new TextInputDropdownDialogBuilder(this, R.string.input_app_ops);
         builder.setTitle(R.string.set_mode_for_app_ops_dots)
@@ -497,7 +498,7 @@ public class OneClickOpsActivity extends BaseActivity {
                     try {
                         String[] appOpsStr = appOpNameList.toString().split("\\s+");
                         if (appOpsStr.length == 0) return;
-                        mode = Utils.getIntegerFromString(builder.getAuxiliaryInput(), modeNames, modes);
+                        mode = PackageUtils.parseAppOpMode(builder.getAuxiliaryInput(), modes, modeNames);
                         // User can unknowingly insert duplicate values for app ops
                         Set<Integer> appOpSet = new ArraySet<>(appOpsStr.length);
                         for (String appOp : appOpsStr) {

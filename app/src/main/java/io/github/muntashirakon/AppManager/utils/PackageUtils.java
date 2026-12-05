@@ -13,6 +13,7 @@ import static io.github.muntashirakon.AppManager.utils.UIUtils.getTitleText;
 
 import android.annotation.SuppressLint;
 import android.annotation.UserIdInt;
+import android.app.AppOpsManager;
 import android.app.usage.IStorageStatsManager;
 import android.app.usage.StorageStats;
 import android.content.ComponentName;
@@ -38,6 +39,7 @@ import android.util.Pair;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresPermission;
+import androidx.annotation.StringRes;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 import androidx.core.content.pm.PackageInfoCompat;
@@ -637,13 +639,66 @@ public final class PackageUtils {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 
+    /** Translated names of the given app op modes, for pickers and rows. */
     @NonNull
-    public static CharSequence[] getAppOpModeNames(@NonNull List<Integer> appOpModes) {
+    public static CharSequence[] getAppOpModeNames(@NonNull Context context, @NonNull List<Integer> appOpModes) {
         CharSequence[] appOpModeNames = new CharSequence[appOpModes.size()];
         for (int i = 0; i < appOpModes.size(); ++i) {
-            appOpModeNames[i] = AppOpsManagerCompat.modeToName(appOpModes.get(i));
+            appOpModeNames[i] = getAppOpModeLabel(context, appOpModes.get(i));
         }
         return appOpModeNames;
+    }
+
+    /**
+     * The translated name of an app op mode. Modes without a translation (vendor additions) keep the framework's
+     * name, such as {@code mode=5}.
+     */
+    @NonNull
+    public static String getAppOpModeLabel(@NonNull Context context, int mode) {
+        @StringRes int label;
+        switch (mode) {
+            case AppOpsManager.MODE_ALLOWED:
+                label = R.string.app_op_mode_allow;
+                break;
+            case AppOpsManager.MODE_IGNORED:
+                label = R.string.app_op_mode_ignore;
+                break;
+            case AppOpsManager.MODE_ERRORED:
+                label = R.string.app_op_mode_deny;
+                break;
+            case AppOpsManager.MODE_DEFAULT:
+                label = R.string.app_op_mode_default;
+                break;
+            case AppOpsManager.MODE_FOREGROUND:
+                label = R.string.app_op_mode_foreground;
+                break;
+            default:
+                return AppOpsManagerCompat.modeToName(mode);
+        }
+        return context.getString(label);
+    }
+
+    /**
+     * Read a mode typed or picked in a mode field: a translated name from {@code labels}, the framework's English
+     * name ("allow", "ignore", ...) or a number.
+     *
+     * @throws IllegalArgumentException when it is none of these
+     */
+    public static int parseAppOpMode(@Nullable CharSequence input, @NonNull List<Integer> modes,
+                                     @NonNull List<CharSequence> labels) throws IllegalArgumentException {
+        if (input == null) throw new IllegalArgumentException("Mode cannot be null");
+        String needle = input.toString().trim();
+        for (int i = 0; i < modes.size() && i < labels.size(); ++i) {
+            if (needle.equalsIgnoreCase(labels.get(i).toString())) {
+                return modes.get(i);
+            }
+        }
+        for (int mode : modes) {
+            if (needle.equalsIgnoreCase(AppOpsManagerCompat.modeToName(mode))) {
+                return mode;
+            }
+        }
+        return Integer.parseInt(needle);
     }
 
     @NonNull

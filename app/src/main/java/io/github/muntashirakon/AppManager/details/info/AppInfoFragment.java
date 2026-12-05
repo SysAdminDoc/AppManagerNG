@@ -1435,7 +1435,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         }
         if (MutationState.KIND_APP_OP.equals(step.getKind())) {
             try {
-                return AppOpsManagerCompat.modeToName(Integer.parseInt(value));
+                return PackageUtils.getAppOpModeLabel(requireContext(), Integer.parseInt(value));
             } catch (NumberFormatException e) {
                 return value;
             }

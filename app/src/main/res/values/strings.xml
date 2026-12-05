@@ -612,6 +612,12 @@
     <string name="toggle_kill_for_system_apps">Toggle kill system apps</string>
     <string name="permission_name">Permission name</string>
     <string name="mode">Mode</string>
+    <!-- App op modes, as shown in the App Ops tab and its mode pickers. -->
+    <string name="app_op_mode_allow">Allow</string>
+    <string name="app_op_mode_ignore">Ignore</string>
+    <string name="app_op_mode_deny">Deny</string>
+    <string name="app_op_mode_default">Default</string>
+    <string name="app_op_mode_foreground">Foreground only</string>
     <string name="running">Running</string>
     <string name="duration">Duration</string>
     <string name="accept_time">Accept time</string>
