@@ -10,8 +10,11 @@ import android.Manifest;
 import android.app.Application;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ServiceInfo;
+import android.os.Looper;
 
 import androidx.annotation.NonNull;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.Observer;
 
 import org.junit.After;
 import org.junit.Before;
@@ -20,7 +23,12 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsComponentItem;
+import io.github.muntashirakon.AppManager.details.struct.AppDetailsItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsServiceItem;
 import io.github.muntashirakon.AppManager.rules.RuleType;
 import io.github.muntashirakon.AppManager.rules.RulesStorageManager;
@@ -30,9 +38,9 @@ import io.github.muntashirakon.AppManager.utils.ContextUtils;
 import io.github.muntashirakon.io.Path;
 
 /**
- * A row's block switch read the item the row was last bound with. The switch flipped itself, and the next tap read
- * the stale item and asked for the same change again (block twice instead of unblock). The tap now follows the
- * switch it flipped.
+ * A row's block switch saved and applied its rule but the tab never reloaded, so the row kept the item it was bound
+ * with. The switch flipped itself, and the next tap read the stale item and asked for the same change again (block
+ * twice instead of unblock). The tab now reloads after a single switch, and the tap follows the switch it flipped.
  */
 @RunWith(RobolectricTestRunner.class)
 public class AppDetailsComponentToggleTest {
@@ -66,6 +74,23 @@ public class AppDetailsComponentToggleTest {
     }
 
     @Test
+    public void aSwitchTapReloadsItsTab() {
+        AtomicInteger posts = new AtomicInteger();
+        LiveData<List<AppDetailsItem<?>>> services = mModel.get(AppDetailsFragment.SERVICES);
+        Observer<List<AppDetailsItem<?>>> observer = list -> posts.incrementAndGet();
+        services.observeForever(observer);
+        try {
+            mModel.updateRulesForComponent(serviceItem(null), RuleType.SERVICE,
+                    ComponentRule.COMPONENT_TO_BE_BLOCKED_IFW_DISABLE);
+
+            waitFor(() -> posts.get() > 0);
+            assertTrue("the Services tab must reload after a switch so the row rebinds", posts.get() > 0);
+        } finally {
+            services.removeObserver(observer);
+        }
+    }
+
+    @Test
     public void aSecondTapOnAStaleAllowedRowUnblocks() {
         // Bound while allowed, blocked by the first tap, never rebound: the second tap turns the switch back on
         AppDetailsComponentItem stale = serviceItem(null);
@@ -82,6 +107,25 @@ public class AppDetailsComponentToggleTest {
 
         assertEquals(ComponentRule.COMPONENT_TO_BE_BLOCKED_IFW, AppDetailsComponentsFragment.statusForSwitch(stale,
                 false, ComponentRule.COMPONENT_TO_BE_BLOCKED_IFW));
+    }
+
+    /**
+     * The view model works on its own thread and posts results to the main one.
+     */
+    private static void waitFor(@NonNull BooleanSupplier condition) {
+        long deadline = System.currentTimeMillis() + 10_000;
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle();
+            if (condition.getAsBoolean()) {
+                return;
+            }
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
     }
 
     @NonNull

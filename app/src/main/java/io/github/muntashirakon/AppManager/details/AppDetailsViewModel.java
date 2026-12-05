@@ -1077,9 +1077,34 @@ public class AppDetailsViewModel extends AndroidViewModel {
                     // paused and App Details stops reacting to package changes.
                     Optional.ofNullable(mReceiver).ifPresent(PackageIntentReceiver::resumeWatcher);
                     mBlockerLocker.notifyAll();
+                    // The row shows the state Android has now, whether or not the write went through. The watcher
+                    // is paused while the rule is written, so nothing else reloads the tab, and a row still holding
+                    // its old state blocked again on the next tap.
+                    Integer property = propertyOf(type);
+                    if (property != null) load(property);
                 }
             }
         });
+    }
+
+    /**
+     * The component tab that lists components of the given rule type.
+     */
+    @Nullable
+    @AppDetailsFragment.Property
+    static Integer propertyOf(@NonNull RuleType type) {
+        switch (type) {
+            case ACTIVITY:
+                return AppDetailsFragment.ACTIVITIES;
+            case SERVICE:
+                return AppDetailsFragment.SERVICES;
+            case RECEIVER:
+                return AppDetailsFragment.RECEIVERS;
+            case PROVIDER:
+                return AppDetailsFragment.PROVIDERS;
+            default:
+                return null;
+        }
     }
 
     @AnyThread
