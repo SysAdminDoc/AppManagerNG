@@ -250,6 +250,10 @@ public class LanguagePacksPreferences extends PreferenceFragment {
         }
         parts.add(getResources().getQuantityString(R.plurals.language_files_translated, pack.total, pack.translated,
                 pack.total));
+        if (pack.debloatTotal > 0) {
+            parts.add(getResources().getQuantityString(R.plurals.language_files_debloat_translated,
+                    pack.debloatTotal, pack.debloatTranslated, pack.debloatTotal));
+        }
         if (pack.outdated > 0) {
             parts.add(getResources().getQuantityString(R.plurals.language_files_outdated, pack.outdated, pack.outdated));
         }

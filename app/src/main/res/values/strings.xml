@@ -1308,6 +1308,11 @@
         <item quantity="one">%1$d of %2$d string translated</item>
         <item quantity="other">%1$d of %2$d strings translated</item>
     </plurals>
+    <!-- Shown next to language_files_translated when a language file has Debloater descriptions -->
+    <plurals name="language_files_debloat_translated">
+        <item quantity="one">%1$d of %2$d Debloater string translated</item>
+        <item quantity="other">%1$d of %2$d Debloater strings translated</item>
+    </plurals>
     <plurals name="language_files_outdated">
         <item quantity="one">%d may be out of date</item>
         <item quantity="other">%d may be out of date</item>

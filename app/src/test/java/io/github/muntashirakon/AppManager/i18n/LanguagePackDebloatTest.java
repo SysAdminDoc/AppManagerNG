@@ -175,6 +175,40 @@ public class LanguagePackDebloatTest {
     }
 
     @Test
+    public void theLanguageFilesListCountsDebloaterStrings() throws Exception {
+        // #31: the counter under a language file left the Debloater's strings out
+        LanguagePackManager manager = new LanguagePackManager(mContext);
+        String partial = "\"debloat\": {\"" + BLOAT + "\": {"
+                + "\"description\": {\"original\": \"Shows ads on the lock screen.\", \"translation\": \"Werbung\"}}}";
+        manager.importPack(pack("de", partial, CANCEL));
+        manager.importPack(pack("fr", null, CANCEL));
+        LanguagePackManager.Installed de = null;
+        LanguagePackManager.Installed fr = null;
+        for (LanguagePackManager.Installed installed : manager.list()) {
+            if (installed.code.equals("de")) {
+                de = installed;
+            } else if (installed.code.equals("fr")) {
+                fr = installed;
+            }
+        }
+        assertNotNull(de);
+        assertNotNull(fr);
+        // Two descriptions and one warning in the list, one of them translated
+        assertEquals(1, de.debloatTranslated);
+        assertEquals(3, de.debloatTotal);
+        assertEquals(manager.debloatStringCount(), de.debloatTotal);
+        assertEquals(0, fr.debloatTotal);
+
+        // Descriptions imported on their own count too
+        manager.importPack(pack("de", DEBLOAT_SECTION));
+        for (LanguagePackManager.Installed installed : manager.list()) {
+            if (installed.code.equals("de")) {
+                assertEquals(3, installed.debloatTranslated);
+            }
+        }
+    }
+
+    @Test
     public void exportsCarryTheDebloaterDescriptionsOnRequest() throws Exception {
         LanguagePackManager manager = new LanguagePackManager(mContext);
         manager.importPack(pack("de", DEBLOAT_SECTION.replace("\"" + OTHER + "\"", "\"com.example.gone\""), CANCEL));

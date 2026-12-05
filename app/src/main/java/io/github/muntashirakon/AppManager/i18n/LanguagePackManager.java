@@ -87,9 +87,15 @@ public final class LanguagePackManager {
         public final int outdated;
         public final int needsFix;
         public final boolean inUse;
+        /**
+         * The Debloater's strings the language has, from its own file and any imported on their own, and how
+         * many there are. Both are 0 when it has none (#31).
+         */
+        public final int debloatTranslated;
+        public final int debloatTotal;
 
         Installed(@NonNull String code, @NonNull String name, int translated, int total, int outdated,
-                  int needsFix, boolean inUse) {
+                  int needsFix, boolean inUse, int debloatTranslated, int debloatTotal) {
             this.code = code;
             this.name = name;
             this.translated = translated;
@@ -97,6 +103,8 @@ public final class LanguagePackManager {
             this.outdated = outdated;
             this.needsFix = needsFix;
             this.inUse = inUse;
+            this.debloatTranslated = debloatTranslated;
+            this.debloatTotal = debloatTotal;
         }
     }
 
@@ -319,8 +327,12 @@ public final class LanguagePackManager {
             try {
                 LanguagePack pack = readStored(code);
                 LanguagePackValidator.Report report = LanguagePackValidator.check(pack, source());
+                Map<String, LanguagePack.DebloatEntry> debloat = readDebloatEntries(code);
+                // The Debloater's list is only read when the language has some of its strings
+                Progress debloatProgress = debloat.isEmpty() ? new Progress(0, 0)
+                        : debloatProgress(new DebloatTranslations(debloat));
                 out.add(new Installed(code, pack.name, report.usable, report.sourceCount, report.outdated,
-                        report.needsFix, code.equals(inUse)));
+                        report.needsFix, code.equals(inUse), debloatProgress.translated, debloatProgress.total));
             } catch (LanguagePackException e) {
                 Log.w(TAG, "Skipping " + fileName, e);
             }
@@ -725,23 +737,56 @@ public final class LanguagePackManager {
             if (stamp.equals(mDebloatStamp)) {
                 return mDebloat;
             }
-            Map<String, LanguagePack.DebloatEntry> entries = new HashMap<>();
-            try {
-                entries.putAll(readStored(code).debloat);
-            } catch (IOException | LanguagePackException e) {
-                Log.w(TAG, "Couldn't read the Debloater descriptions of " + code, e);
-            }
-            if (addOn.isFile()) {
-                try (InputStream in = new FileInputStream(addOn)) {
-                    entries.putAll(LanguagePackReader.read(readCapped(in)).debloat);
-                } catch (IOException | LanguagePackException e) {
-                    Log.w(TAG, "Couldn't read the Debloater descriptions of " + code, e);
-                }
-            }
+            Map<String, LanguagePack.DebloatEntry> entries = readDebloatEntries(code);
             mDebloat = entries.isEmpty() ? null : new DebloatTranslations(entries);
             mDebloatStamp = stamp;
             return mDebloat;
         }
+    }
+
+    /** {@code code}'s Debloater descriptions as stored, without the cache {@link #debloatTranslations} keeps. */
+    @WorkerThread
+    @NonNull
+    private Map<String, LanguagePack.DebloatEntry> readDebloatEntries(@NonNull String code) {
+        Map<String, LanguagePack.DebloatEntry> entries = new HashMap<>();
+        try {
+            entries.putAll(readStored(code).debloat);
+        } catch (IOException | LanguagePackException e) {
+            Log.w(TAG, "Couldn't read the Debloater descriptions of " + code, e);
+        }
+        File addOn = debloatFile(code);
+        if (addOn.isFile()) {
+            try (InputStream in = new FileInputStream(addOn)) {
+                entries.putAll(LanguagePackReader.read(readCapped(in)).debloat);
+            } catch (IOException | LanguagePackException e) {
+                Log.w(TAG, "Couldn't read the Debloater descriptions of " + code, e);
+            }
+        }
+        return entries;
+    }
+
+    /**
+     * How many of the Debloater's strings {@code translations} covers, of every one {@link #debloatStringCount()}
+     * counts. Entries for packages the list no longer has don't count.
+     */
+    @WorkerThread
+    @NonNull
+    Progress debloatProgress(@Nullable DebloatTranslations translations) {
+        int translated = 0;
+        int total = 0;
+        for (LanguagePackWriter.DebloatRow row : debloatRows(translations, true)) {
+            ++total;
+            if (!row.descriptionTranslation.trim().isEmpty()) {
+                ++translated;
+            }
+            if (row.warning != null) {
+                ++total;
+                if (!row.warningTranslation.trim().isEmpty()) {
+                    ++translated;
+                }
+            }
+        }
+        return new Progress(translated, total);
     }
 
     /**
