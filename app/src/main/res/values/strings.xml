@@ -4421,6 +4421,8 @@
     <string name="archive_extracted_successfully">Archive extracted</string>
     <string name="failed_to_create_archive">Could not create archive.</string>
     <string name="failed_to_extract_archive">Could not extract archive.</string>
+    <string name="extract_to_another_folder">Choose folder</string>
+    <string name="archive_extract_folder_lost">Lost track of the archive while the folder picker was open. Start the extraction again.</string>
     <string name="conflict_detected_while_extracting_message">An item named “%1$s” already exists in the extraction folder.</string>
     <string name="enter_symbolic_link_name">Link name</string>
     <string name="enter_target_path">Target path</string>

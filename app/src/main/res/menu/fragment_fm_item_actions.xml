@@ -17,6 +17,21 @@
         android:title="@string/extract_archive" />
 
     <item
+        android:id="@+id/action_explore_archive"
+        android:icon="@drawable/ic_archive"
+        android:title="@string/explore" />
+
+    <item
+        android:id="@+id/action_install_package"
+        android:icon="@drawable/ic_get_app"
+        android:title="@string/install" />
+
+    <item
+        android:id="@+id/action_package_info"
+        android:icon="@drawable/ic_information"
+        android:title="@string/app_info" />
+
+    <item
         android:id="@+id/action_cut"
         android:icon="@drawable/ic_content_cut"
         android:title="@string/file_cut" />

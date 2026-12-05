@@ -63,6 +63,21 @@ public final class PackageContainers {
     }
 
     /**
+     * Whether a file by this name is worth offering to install or inspect: package names, renamed
+     * APKs, app bundles and plain .zip archives. Opening it still checks what's inside.
+     */
+    public static boolean mayHoldPackage(@Nullable String name) {
+        if (name == null) {
+            return false;
+        }
+        if (fromName(name) != null) {
+            return true;
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".zip") || lower.endsWith(".aab");
+    }
+
+    /**
      * The container a file name suggests, {@code app.apk.1} and {@code app.apk+} included, or
      * {@code null}. Only a hint: {@link #detect} decides.
      */

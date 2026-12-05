@@ -140,6 +140,9 @@ public abstract class VirtualFileSystem {
         if (DexFileSystem.TYPE.equals(type)) {
             return new DexFileSystem(file);
         }
+        if (TarFileSystem.TYPE.equals(type)) {
+            return new TarFileSystem(file);
+        }
         throw new IllegalArgumentException("Invalid type " + type);
     }
 

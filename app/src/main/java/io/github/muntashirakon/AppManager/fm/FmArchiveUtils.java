@@ -23,14 +23,19 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
+import io.github.muntashirakon.AppManager.logs.Log;
+import io.github.muntashirakon.AppManager.thirdparty.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import io.github.muntashirakon.AppManager.thirdparty.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import io.github.muntashirakon.AppManager.utils.ArchiveExtractionGuard;
 import io.github.muntashirakon.AppManager.utils.FileUtils;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
 import io.github.muntashirakon.io.IoUtils;
 import io.github.muntashirakon.io.Path;
 import io.github.muntashirakon.io.Paths;
+import io.github.muntashirakon.io.fs.ArchiveFormat;
 
 final class FmArchiveUtils {
+    private static final String TAG = "FmArchiveUtils";
     static final String ZIP_EXTENSION = "zip";
     /** Upper bound on numbered-collision probing in {@link #findNextBestDisplayName}. */
     private static final int MAX_NAME_ATTEMPTS = 10_000;
@@ -49,6 +54,124 @@ final class FmArchiveUtils {
         } catch (IOException e) {
             return false;
         }
+    }
+
+    /** Whether the file manager can extract this file: ZIP, tar (plain, gzip or bzip2), or a lone .gz/.bz2. */
+    static boolean isSupportedArchive(@NonNull Path path) {
+        ArchiveFormat format = ArchiveFormat.detect(path);
+        return format != null && format.canExtract();
+    }
+
+    /**
+     * Extracts any archive {@link #isSupportedArchive} accepts. Every format goes through the same
+     * name, containment, symlink and size checks as ZIP.
+     */
+    @WorkerThread
+    static void extractArchive(@NonNull Path archive, @NonNull Path destination,
+                               @NonNull ConflictResolver conflictResolver,
+                               @Nullable ProgressCallback progressCallback) throws IOException {
+        ArchiveFormat format = ArchiveFormat.detect(archive);
+        if (format == null || !format.canExtract()) {
+            throw new IOException("Unsupported archive: " + archive.getName());
+        }
+        if (format == ArchiveFormat.ZIP) {
+            extractZipArchive(archive, destination, conflictResolver, progressCallback);
+        } else if (format.isTar()) {
+            extractTarArchive(archive, format, destination, conflictResolver, progressCallback);
+        } else {
+            decompressSingleFile(archive, format, destination, conflictResolver, progressCallback);
+        }
+    }
+
+    @WorkerThread
+    private static void extractTarArchive(@NonNull Path archive, @NonNull ArchiveFormat format,
+                                          @NonNull Path destination, @NonNull ConflictResolver conflictResolver,
+                                          @Nullable ProgressCallback progressCallback) throws IOException {
+        int total = countTarEntries(archive, format);
+        if (progressCallback != null) {
+            progressCallback.onProgress(archive.getName(), 0, total);
+        }
+        ArchiveExtractionGuard bombGuard = new ArchiveExtractionGuard(archive.length());
+        String realDestPath = destination.getRealFilePath();
+        try (TarArchiveInputStream tar = new TarArchiveInputStream(format.openUncompressed(archive))) {
+            TarArchiveEntry entry;
+            int done = 0;
+            while ((entry = tar.getNextTarEntry()) != null) {
+                throwIfInterrupted();
+                bombGuard.onNewEntry();
+                ++done;
+                if (!entry.isDirectory() && !entry.isFile()) {
+                    // Links, devices and FIFOs could point a later write outside the folder
+                    Log.w(TAG, "Skipped special tar entry %s", entry.getName());
+                    continue;
+                }
+                String entryName = normalizeZipEntryName(entry.getName());
+                assertNoSymlinkComponents(destination, entryName);
+                if (entry.isDirectory()) {
+                    Path directory = destination.createDirectoriesIfRequired(entryName);
+                    assertContained(directory, realDestPath, entryName);
+                } else {
+                    writeEntry(tar, entryName, entry.getModTime() != null ? entry.getModTime().getTime() : 0,
+                            destination, realDestPath, conflictResolver, bombGuard);
+                }
+                if (progressCallback != null) {
+                    progressCallback.onProgress(entryName, done, total);
+                }
+            }
+        }
+    }
+
+    @WorkerThread
+    private static void decompressSingleFile(@NonNull Path archive, @NonNull ArchiveFormat format,
+                                             @NonNull Path destination, @NonNull ConflictResolver conflictResolver,
+                                             @Nullable ProgressCallback progressCallback) throws IOException {
+        String entryName = normalizeZipEntryName(ArchiveFormat.decompressedName(archive.getName()));
+        if (progressCallback != null) {
+            progressCallback.onProgress(archive.getName(), 0, 1);
+        }
+        ArchiveExtractionGuard bombGuard = new ArchiveExtractionGuard(archive.length());
+        bombGuard.onNewEntry();
+        String realDestPath = destination.getRealFilePath();
+        try (InputStream in = format.openUncompressed(archive)) {
+            writeEntry(in, entryName, archive.lastModified(), destination, realDestPath, conflictResolver, bombGuard);
+        }
+        if (progressCallback != null) {
+            progressCallback.onProgress(entryName, 1, 1);
+        }
+    }
+
+    private static void writeEntry(@NonNull InputStream in, @NonNull String entryName, long time,
+                                   @NonNull Path destination, @Nullable String realDestPath,
+                                   @NonNull ConflictResolver conflictResolver,
+                                   @NonNull ArchiveExtractionGuard bombGuard) throws IOException {
+        String outputName = resolveOutputName(destination, entryName, conflictResolver);
+        if (outputName == null) {
+            return;
+        }
+        Path outputFile = destination.createNewArbitraryFile(outputName, null);
+        try {
+            assertContained(outputFile, realDestPath, entryName);
+        } catch (IOException e) {
+            outputFile.delete();
+            throw e;
+        }
+        try (OutputStream outputStream = new BufferedOutputStream(outputFile.openOutputStream())) {
+            bombGuard.copy(in, outputStream);
+        }
+        if (time > 0) {
+            outputFile.setLastModified(time);
+        }
+    }
+
+    private static int countTarEntries(@NonNull Path archive, @NonNull ArchiveFormat format) throws IOException {
+        int count = 0;
+        try (TarArchiveInputStream tar = new TarArchiveInputStream(format.openUncompressed(archive))) {
+            while (tar.getNextTarEntry() != null) {
+                throwIfInterrupted();
+                assertReasonableZipEntryCount(++count);
+            }
+        }
+        return count;
     }
 
     @WorkerThread

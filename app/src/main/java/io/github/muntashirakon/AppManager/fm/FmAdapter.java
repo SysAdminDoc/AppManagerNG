@@ -35,7 +35,10 @@ import java.util.Locale;
 import java.util.Objects;
 
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.apk.PackageContainers;
+import io.github.muntashirakon.AppManager.apk.installer.PackageInstallerActivity;
 import io.github.muntashirakon.AppManager.compat.ActivityManagerCompat;
+import io.github.muntashirakon.AppManager.details.AppDetailsActivity;
 import io.github.muntashirakon.AppManager.fm.dialogs.OpenWithDialogFragment;
 import io.github.muntashirakon.AppManager.fm.dialogs.RenameDialogFragment;
 import io.github.muntashirakon.AppManager.fm.hex.HexViewerActivity;
@@ -46,7 +49,9 @@ import io.github.muntashirakon.AppManager.utils.DateUtils;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.AppManager.utils.Utils;
+import io.github.muntashirakon.AppManager.viewer.ExplorerActivity;
 import io.github.muntashirakon.io.Path;
+import io.github.muntashirakon.io.fs.ArchiveFormat;
 import io.github.muntashirakon.util.AccessibilityUtils;
 import io.github.muntashirakon.util.AdapterUtils;
 import io.github.muntashirakon.widget.MultiSelectionView;
@@ -292,6 +297,9 @@ class FmAdapter extends MultiSelectionView.Adapter<FmAdapter.ViewHolder> {
         MenuItem openWithAction = menu.findItem(R.id.action_open_with);
         MenuItem openAsHexAction = menu.findItem(R.id.action_open_as_hex);
         MenuItem extractArchiveAction = menu.findItem(R.id.action_extract_archive);
+        MenuItem exploreArchiveAction = menu.findItem(R.id.action_explore_archive);
+        MenuItem installPackageAction = menu.findItem(R.id.action_install_package);
+        MenuItem packageInfoAction = menu.findItem(R.id.action_package_info);
         MenuItem cutAction = menu.findItem(R.id.action_cut);
         MenuItem copyAction = menu.findItem(R.id.action_copy);
         MenuItem renameAction = menu.findItem(R.id.action_rename);
@@ -301,7 +309,11 @@ class FmAdapter extends MultiSelectionView.Adapter<FmAdapter.ViewHolder> {
         // Disable actions based on criteria
         boolean canRead = item.path.canRead();
         boolean canWrite = item.path.canWrite();
-        boolean isSupportedArchive = canRead && FmArchiveUtils.isSupportedZip(item.path);
+        ArchiveFormat archiveFormat = canRead && !item.isDirectory ? ArchiveFormat.detect(item.path) : null;
+        boolean isSupportedArchive = archiveFormat != null && archiveFormat.canExtract();
+        boolean canBrowseArchive = archiveFormat != null && archiveFormat.canBrowse();
+        // Packages are ZIPs; the installer checks what's inside and says so when there's no app (#121)
+        boolean mayHoldPackage = archiveFormat == ArchiveFormat.ZIP && PackageContainers.mayHoldPackage(item.path.getName());
         openWithAction.setEnabled(canRead);
         openWithAction.setTitle(FmOpenWithDefaults.hasDefault(mFmActivity, item.path)
                 ? R.string.file_change_open_with : R.string.file_open_with);
@@ -309,6 +321,9 @@ class FmAdapter extends MultiSelectionView.Adapter<FmAdapter.ViewHolder> {
         openAsHexAction.setVisible(!item.isDirectory);
         extractArchiveAction.setEnabled(isSupportedArchive);
         extractArchiveAction.setVisible(isSupportedArchive);
+        exploreArchiveAction.setVisible(canBrowseArchive);
+        installPackageAction.setVisible(mayHoldPackage);
+        packageInfoAction.setVisible(mayHoldPackage);
         cutAction.setEnabled(canRead && canWrite);
         copyAction.setEnabled(canRead);
         renameAction.setEnabled(canRead && canWrite);
@@ -327,6 +342,19 @@ class FmAdapter extends MultiSelectionView.Adapter<FmAdapter.ViewHolder> {
         });
         extractArchiveAction.setOnMenuItemClickListener(menuItem -> {
             mViewModel.requestArchiveExtract(item.path);
+            return true;
+        });
+        exploreArchiveAction.setOnMenuItemClickListener(menuItem -> {
+            // Opens the archive as a read-only folder; nothing is extracted
+            mFmActivity.startActivity(new Intent(mFmActivity, ExplorerActivity.class).setData(item.path.getUri()));
+            return true;
+        });
+        installPackageAction.setOnMenuItemClickListener(menuItem -> {
+            mFmActivity.startActivity(PackageInstallerActivity.getLaunchableInstance(mFmActivity, item.path.getUri()));
+            return true;
+        });
+        packageInfoAction.setOnMenuItemClickListener(menuItem -> {
+            mFmActivity.startActivity(AppDetailsActivity.getIntent(mFmActivity, item.path, false));
             return true;
         });
         cutAction.setOnMenuItemClickListener(menuItem -> {

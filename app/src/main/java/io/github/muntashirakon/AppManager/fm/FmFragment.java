@@ -29,6 +29,8 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -157,6 +159,13 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
 
     @Nullable
     private FolderShortInfo mFolderShortInfo;
+    // The archive and folder name waiting on the "Choose folder" picker (#121)
+    @Nullable
+    private Path mPendingExtractArchive;
+    @Nullable
+    private String mPendingExtractName;
+    private final ActivityResultLauncher<Uri> mExtractFolderPicker = registerForActivityResult(
+            new ActivityResultContracts.OpenDocumentTree(), this::onExtractFolderPicked);
 
     private final Runnable mSearchDebounceRunnable = () -> applySearchQueryWithWarning(mPendingSearchQuery);
 
@@ -1149,7 +1158,7 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
     }
 
     private void promptExtractArchive(@NonNull Path archivePath) {
-        if (!FmArchiveUtils.isSupportedZip(archivePath)) {
+        if (!FmArchiveUtils.isSupportedArchive(archivePath)) {
             UIUtils.displayShortToast(R.string.failed_to_extract_archive);
             return;
         }
@@ -1172,8 +1181,35 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
                         showArchiveErrorDialog(R.string.failed_to_extract_archive, e);
                     }
                 })
+                .setNeutralButton(R.string.extract_to_another_folder, (dialog, which, inputText, isChecked) -> {
+                    mPendingExtractArchive = archivePath;
+                    mPendingExtractName = getDirectoryDisplayName(inputText, defaultName);
+                    mExtractFolderPicker.launch(null);
+                })
                 .setNegativeButton(R.string.cancel, null)
                 .show();
+    }
+
+    private void onExtractFolderPicked(@Nullable Uri treeUri) {
+        Path archivePath = mPendingExtractArchive;
+        String displayName = mPendingExtractName;
+        mPendingExtractArchive = null;
+        mPendingExtractName = null;
+        if (treeUri == null) {
+            // Picker dismissed
+            return;
+        }
+        if (archivePath == null || displayName == null) {
+            // The app was restarted while the picker was open and the request went with it
+            UIUtils.displayLongToast(R.string.archive_extract_folder_lost);
+            return;
+        }
+        try {
+            startArchiveExtraction(archivePath, getArchiveDestination(Paths.get(treeUri), displayName));
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, e);
+            showArchiveErrorDialog(R.string.failed_to_extract_archive, e);
+        }
     }
 
     private void startArchiveCreation(@NonNull List<Path> selectedFiles, @NonNull Path archivePath) {
@@ -1258,7 +1294,7 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
             boolean success = false;
             Throwable failure = null;
             try {
-                FmArchiveUtils.extractZipArchive(archivePath, destinationPath, this::resolveArchiveConflict,
+                FmArchiveUtils.extractArchive(archivePath, destinationPath, this::resolveArchiveConflict,
                         (labelText, done, total) -> updateArchiveProgress(progressRef, labelRef, counterRef,
                                 labelText, done, total));
                 success = true;
@@ -1885,7 +1921,7 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
             boolean canExtractArchive = selectedItems.size() == 1
                     && allSelectedReadable
                     && canWrite
-                    && FmArchiveUtils.isSupportedZip(selectedItems.get(0));
+                    && FmArchiveUtils.isSupportedArchive(selectedItems.get(0));
             boolean canInstallApks = canRead && FmBatchApkInstallUtils.canOfferInstall(selectedItems);
             boolean canFindDuplicateApks = canRead && canWrite
                     && FmDuplicateApkSelectionUtils.canOfferDuplicateScan(selectedItems);

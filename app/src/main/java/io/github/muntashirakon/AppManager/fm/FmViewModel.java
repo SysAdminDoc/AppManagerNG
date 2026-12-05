@@ -52,6 +52,7 @@ import io.github.muntashirakon.io.IoUtils;
 import io.github.muntashirakon.io.Path;
 import io.github.muntashirakon.io.PathAttributes;
 import io.github.muntashirakon.io.Paths;
+import io.github.muntashirakon.io.fs.ArchiveFormat;
 import io.github.muntashirakon.io.fs.VirtualFileSystem;
 import io.github.muntashirakon.lifecycle.SingleLiveEvent;
 
@@ -665,7 +666,15 @@ public class FmViewModel extends AndroidViewModel implements ListOptions.ListOpt
             } else if (DexUtils.isDex(cachedPath)) {
                 vfsType = ContentType2.DEX.getMimeType();
             } else {
-                vfsType = cachedPath.getType();
+                ArchiveFormat format = ArchiveFormat.detect(cachedPath);
+                if (format != null && format.isTar()) {
+                    // Plain, gzip and bzip2 tarballs are browsed in place (#121)
+                    vfsType = ArchiveFormat.TAR_MIME;
+                } else if (format != null && !format.canBrowse()) {
+                    throw new IOException("Can't open a " + format.name() + " archive here.");
+                } else {
+                    vfsType = cachedPath.getType();
+                }
             }
             vfsId = VirtualFileSystem.mount(filePath.getUri(), cachedPath, vfsType, getVfsMountOptions(mOptions));
             fs = VirtualFileSystem.getFileSystem(vfsId);
