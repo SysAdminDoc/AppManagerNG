@@ -1654,16 +1654,27 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 AppOpsUidGuard.MutationSource.IGNORE_DANGEROUS, null, resolver);
     }
 
+    /**
+     * Applies the saved component rules or turns them off, whichever the menu item or the banner offered.
+     *
+     * @param shownStatus The {@link #getRuleApplicationStatus() status} the offer was made for
+     */
     @AnyThread
     @GuardedBy("blockerLocker")
-    public void applyRules() {
+    public void applyRules(int shownStatus) {
         if (mExternalApk) return;
         mExecutor.submit(() -> {
             synchronized (mBlockerLocker) {
                 waitForBlockerOrExit();
-                boolean oldIsRulesApplied = mBlocker.isRulesApplied();
+                boolean appliedNow = mBlocker.isRulesApplied();
+                boolean apply = shouldApplyRules(shownStatus, appliedNow);
+                if (apply == appliedNow) {
+                    // The screen and the system disagree, e.g. a rule Android refused earlier. Do what the user saw.
+                    Log.i(TAG, "Rules of %s read as %s, but the screen offered to %s them.", mPackageName,
+                            appliedNow ? "applied" : "not applied", apply ? "apply" : "remove");
+                }
                 mBlocker.setMutable();
-                applyComponentRules(!oldIsRulesApplied);
+                applyComponentRules(apply);
                 mBlocker.commit();
                 mBlocker.setReadOnly();
                 reloadComponents();
@@ -1671,6 +1682,15 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 mBlockerLocker.notifyAll();
             }
         });
+    }
+
+    /**
+     * Whether a tap on the rules menu item or banner applies the saved rules. The answer follows what the screen
+     * offered, never a second look at the rules taken at tap time: "Apply saved rules" must never turn them off.
+     */
+    @VisibleForTesting
+    static boolean shouldApplyRules(int shownStatus, boolean appliedNow) {
+        return shownStatus != RULE_APPLIED;
     }
 
     @UiThread

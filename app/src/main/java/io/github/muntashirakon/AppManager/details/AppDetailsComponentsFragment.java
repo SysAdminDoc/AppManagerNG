@@ -14,7 +14,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.PatternMatcher;
 import android.os.UserHandleHidden;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.ClickableSpan;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
@@ -24,6 +27,7 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import androidx.annotation.DrawableRes;
 import androidx.annotation.IntDef;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
@@ -107,6 +111,35 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
     }
 
     /**
+     * The "Rules not applied" banner: the explanation followed by an Apply link that does what the menu's
+     * "Apply saved rules" does.
+     */
+    @VisibleForTesting
+    @NonNull
+    static CharSequence buildRulesNotAppliedText(@NonNull Context context, @NonNull Runnable onApply) {
+        SpannableStringBuilder text = new SpannableStringBuilder(context.getText(R.string.rules_not_applied));
+        text.append(' ');
+        int start = text.length();
+        text.append(context.getString(R.string.apply));
+        text.setSpan(new ClickableSpan() {
+            @Override
+            public void onClick(@NonNull View widget) {
+                onApply.run();
+            }
+        }, start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return text;
+    }
+
+    /**
+     * The icon of the menu item that applies the saved rules or turns them off, matching its title.
+     */
+    @VisibleForTesting
+    @DrawableRes
+    static int blockMenuIcon(int ruleStatus) {
+        return ruleStatus == AppDetailsViewModel.RULE_APPLIED ? R.drawable.ic_undo : R.drawable.ic_check_circle;
+    }
+
+    /**
      * The rule a tap on a row's switch asks for. The switch has already flipped when its click arrives, so its new
      * state says what the user wants. The row's item can be older than that: it's the one the row was last bound
      * with, and reading it made a second tap block a component the first tap had just blocked.
@@ -154,8 +187,7 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
         mAdapter = new AppDetailsRecyclerAdapter();
         recyclerView.setAdapter(mAdapter);
         alertView.setEndIconOnClickListener(v -> alertView.hide());
-        int helpStringRes = R.string.rules_not_applied;
-        alertView.setText(helpStringRes);
+        alertView.setText(buildRulesNotAppliedText(requireContext(), this::applySavedRules));
         alertView.setVisibility(View.GONE);
         if (viewModel == null) return;
         mSortOrder = viewModel.getSortOrder(mNeededProperty);
@@ -239,7 +271,12 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
             refreshDetails();
         } else if (id == R.id.action_toggle_blocking) {  // Components
             if (viewModel != null) {
-                viewModel.applyRules();
+                Integer status = viewModel.getRuleApplicationStatus().getValue();
+                if (status != null && status == AppDetailsViewModel.RULE_APPLIED) {
+                    viewModel.applyRules(AppDetailsViewModel.RULE_APPLIED);
+                } else {
+                    applySavedRules();
+                }
             }
         } else if (id == R.id.action_block_unblock_trackers) {  // Components
             showTrackerReviewDialog();
@@ -325,6 +362,7 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
 
     private void updateBlockMenuItem(int status) {
         if (mBlockingToggler != null) {
+            mBlockingToggler.setIcon(blockMenuIcon(status));
             switch (status) {
                 case AppDetailsViewModel.RULE_APPLIED:
                     mBlockingToggler.setVisible(!Prefs.Blocking.globalBlockingEnabled());
@@ -460,6 +498,16 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
         showProgress(true);
         if (viewModel == null) return;
         viewModel.setSortOrder(sortBy, mNeededProperty);
+    }
+
+    /**
+     * Applies the saved rules. The menu's "Apply saved rules" and the banner's Apply link both come here.
+     */
+    @MainThread
+    private void applySavedRules() {
+        if (viewModel == null || mIsExternalApk) return;
+        showProgress(true);
+        viewModel.applyRules(AppDetailsViewModel.RULE_NOT_APPLIED);
     }
 
     @MainThread
