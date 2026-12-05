@@ -87,7 +87,7 @@ public class ArscLibDecodeSafetyTest {
     }
 
     @Test
-    public void manifestsReadOnManyThreadsAtOnceAllDecodeCorrectly() throws Exception {
+    public void manifestsReadOnManyThreadsAtOnceAllDecodeCorrectly() throws Throwable {
         int threads = 8;
         int rounds = 300;
         List<byte[]> manifests = new ArrayList<>();
