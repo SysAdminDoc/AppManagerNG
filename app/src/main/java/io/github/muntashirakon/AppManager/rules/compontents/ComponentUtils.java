@@ -505,6 +505,11 @@ public final class ComponentUtils {
                         }
                         break;
                     case XmlPullParser.END_TAG:
+                        if (name.equals(TAG_RULES)) {
+                            // The whole file is read. nextTag() past the root's end tag throws at the end of the
+                            // document, which made every valid file look truncated.
+                            return rules;
+                        }
                         if (name.equals("component-filter")) {
                             String fullKey = parser.getAttributeValue(null, "name");
                             ComponentName cn = ComponentName.unflattenFromString(fullKey);

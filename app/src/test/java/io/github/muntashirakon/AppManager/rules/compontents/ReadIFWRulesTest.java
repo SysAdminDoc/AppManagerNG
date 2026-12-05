@@ -8,13 +8,16 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.shadows.ShadowLog;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 
 import io.github.muntashirakon.AppManager.rules.RuleType;
 
@@ -23,6 +26,43 @@ public class ReadIFWRulesTest {
     private static HashMap<String, RuleType> parse(String xml) {
         return ComponentUtils.readIFWRules(
                 new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), "com.example");
+    }
+
+    private static List<ShadowLog.LogItem> parseWarnings() {
+        return ShadowLog.getLogsForTag(ComponentUtils.class.getSimpleName());
+    }
+
+    @Before
+    public void clearLogs() {
+        ShadowLog.clear();
+    }
+
+    @Test
+    public void wellFormedFileLogsNoParseWarning() {
+        // Reading past </rules> used to throw at END_DOCUMENT, so every valid file logged
+        // "Failed to fully parse IFW rules" and a real truncation looked the same as a good file.
+        HashMap<String, RuleType> rules = parse(
+                "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n"
+                        + "<rules>\n"
+                        + "  <service block=\"true\" log=\"false\">\n"
+                        + "    <component-filter name=\"com.example/.MyService\" />\n"
+                        + "  </service>\n"
+                        + "</rules>\n");
+        assertEquals(RuleType.SERVICE, rules.get("com.example.MyService"));
+        assertTrue("a valid IFW file must not log a parse warning: " + parseWarnings(),
+                parseWarnings().isEmpty());
+    }
+
+    @Test
+    public void truncatedFileStillLogsWarningAndKeepsParsedRules() {
+        HashMap<String, RuleType> rules = parse(
+                "<rules>"
+                        + "<activity block=\"true\" log=\"false\">"
+                        + "<component-filter name=\"com.example/.MainActivity\"/>"
+                        + "</activity>"
+                        + "<service block=\"true\" log=\"false\">");
+        assertEquals(RuleType.ACTIVITY, rules.get("com.example.MainActivity"));
+        assertEquals(1, parseWarnings().size());
     }
 
     @Test
