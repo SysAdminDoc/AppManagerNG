@@ -2,11 +2,22 @@
 
 package io.github.muntashirakon.AppManager.details.info;
 
-import org.junit.Test;
-
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.content.Context;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+
+import io.github.muntashirakon.AppManager.R;
+
+@RunWith(RobolectricTestRunner.class)
 public class ExitHistoryDiagnosticsTest {
     @Test
     public void recognizesAndroid17MemoryLimiterDescriptions() {
@@ -14,5 +25,31 @@ public class ExitHistoryDiagnosticsTest {
                 "MemoryLimiter:AnonSwap anon_rss=512M swap=256M"));
         assertFalse(ExitHistoryDiagnostics.isMemoryLimiterDescription("low memory"));
         assertFalse(ExitHistoryDiagnostics.isMemoryLimiterDescription(null));
+    }
+
+    @Test
+    public void bracketedExitDetailsAreTranslated() {
+        // Issue 31: the samples from the report
+        Context context = RuntimeEnvironment.getApplication();
+        assertEquals(context.getString(R.string.exit_subreason_remove_task),
+                ExitHistoryDiagnostics.localizeDescription(context, "[REMOVE TASK] remove task"));
+        assertEquals(context.getString(R.string.exit_subreason_with_details,
+                        context.getString(R.string.exit_subreason_unknown), "cached idle & background restricted"),
+                ExitHistoryDiagnostics.localizeDescription(context,
+                        "[UNKNOWN] cached idle & background restricted"));
+        assertEquals(context.getString(R.string.exit_subreason_with_details,
+                        context.getString(R.string.exit_subreason_force_stop), "stop com.example due to from pid 1234"),
+                ExitHistoryDiagnostics.localizeDescription(context,
+                        "[FORCE STOP] stop com.example due to from pid 1234"));
+        // Some versions keep an underscore in the tag
+        assertNotEquals(0, ExitHistoryDiagnostics.getSubreasonLabel("SYSTEM UPDATE_DONE"));
+    }
+
+    @Test
+    public void otherDescriptionsAreKept() {
+        Context context = RuntimeEnvironment.getApplication();
+        assertEquals("low memory", ExitHistoryDiagnostics.localizeDescription(context, "low memory"));
+        assertEquals("[VENDOR THING] text", ExitHistoryDiagnostics.localizeDescription(context, "[VENDOR THING] text"));
+        assertNull(ExitHistoryDiagnostics.localizeDescription(context, null));
     }
 }

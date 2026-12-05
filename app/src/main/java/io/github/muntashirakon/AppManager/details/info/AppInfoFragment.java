@@ -4167,7 +4167,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                         ? appContext.getString(R.string.exit_reason_memory_limiter)
                         : getExitReasonLabel(appContext, info.getReason());
                 String timestamp = getTime(appContext, info.getTimestamp());
-                String description = info.getDescription();
+                String description = ExitHistoryDiagnostics.localizeDescription(appContext, info.getDescription());
                 String subtitle;
                 if (description != null && !description.isEmpty()) {
                     subtitle = timestamp + " — " + description;
