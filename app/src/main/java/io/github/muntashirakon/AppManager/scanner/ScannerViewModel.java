@@ -623,6 +623,7 @@ public class ScannerViewModel extends AndroidViewModel implements VirusTotal.Ful
         String[] libNames = getApplication().getResources().getStringArray(R.array.lib_names);
         String[] libSignatures = getApplication().getResources().getStringArray(R.array.lib_signatures);
         String[] libTypes = getApplication().getResources().getStringArray(R.array.lib_types);
+        String[] libWebsites = getApplication().getResources().getStringArray(R.array.lib_website);
         // The following array is directly mapped to the arrays above
         AtomicIntegerArray signatureCount = new AtomicIntegerArray(libSignatures.length);
         try (AhoCorasick aho = new AhoCorasick(libSignatures)) {
@@ -647,7 +648,8 @@ public class ScannerViewModel extends AndroidViewModel implements VirusTotal.Ful
         // Iterate over signatures again but this time list only the found ones.
         for (int i = 0; i < libSignatures.length; i++) {
             if (signatureCount.get(i) == 0) continue;
-            SignatureInfo signatureInfo = new SignatureInfo(libSignatures[i], libNames[i], libTypes[i]);
+            SignatureInfo signatureInfo = new SignatureInfo(libSignatures[i], libNames[i], libTypes[i],
+                    i < libWebsites.length ? libWebsites[i] : "");
             signatureInfo.setCount(signatureCount.get(i));
             libraryInfoList.add(signatureInfo);
         }

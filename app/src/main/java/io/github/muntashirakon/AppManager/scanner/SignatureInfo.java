@@ -11,6 +11,9 @@ public class SignatureInfo {
     public final String signature;
     public final String label;
     public final String type;
+    /** The library's website from the shipped data, used for its vendor badge. Empty when unknown. */
+    @NonNull
+    public final String website;
     public final List<String> classes;
 
     private int mCount;
@@ -19,13 +22,20 @@ public class SignatureInfo {
         this.signature = signature;
         this.label = label;
         this.type = "Tracker"; // Arbitrary type
+        this.website = "";
         this.classes = new ArrayList<>();
     }
 
     public SignatureInfo(@NonNull String signature, @NonNull String label, @NonNull String type) {
+        this(signature, label, type, "");
+    }
+
+    public SignatureInfo(@NonNull String signature, @NonNull String label, @NonNull String type,
+                         @NonNull String website) {
         this.signature = signature;
         this.label = label;
         this.type = type;
+        this.website = website;
         this.classes = new ArrayList<>();
     }
 

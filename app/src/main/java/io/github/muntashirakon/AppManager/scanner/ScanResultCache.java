@@ -72,6 +72,9 @@ public final class ScanResultCache {
                 obj.put("sig", info.signature);
                 obj.put("label", info.label);
                 obj.put("type", info.type);
+                if (!info.website.isEmpty()) {
+                    obj.put("web", info.website);
+                }
                 obj.put("count", info.getCount());
                 array.put(obj);
             } catch (JSONException ignored) {
@@ -92,7 +95,7 @@ public final class ScanResultCache {
                 String label = obj.getString("label");
                 String type = obj.optString("type", "Tracker");
                 int count = obj.optInt("count", 0);
-                SignatureInfo info = new SignatureInfo(sig, label, type);
+                SignatureInfo info = new SignatureInfo(sig, label, type, obj.optString("web", ""));
                 info.setCount(count);
                 list.add(info);
             }

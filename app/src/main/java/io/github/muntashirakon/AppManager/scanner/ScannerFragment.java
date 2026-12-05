@@ -2,6 +2,7 @@
 
 package io.github.muntashirakon.AppManager.scanner;
 
+import static io.github.muntashirakon.AppManager.utils.UIUtils.getBoldString;
 import static io.github.muntashirakon.AppManager.utils.UIUtils.getColoredText;
 import static io.github.muntashirakon.AppManager.utils.UIUtils.getMonospacedText;
 import static io.github.muntashirakon.AppManager.utils.UIUtils.getPrimaryText;
@@ -44,7 +45,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
@@ -71,6 +71,8 @@ import io.github.muntashirakon.AppManager.logs.Log;
 
 public class ScannerFragment extends Fragment {
     private static final String TAG = ScannerFragment.class.getSimpleName();
+    // Between a library's name and its vendor and category badges.
+    private static final String LIBRARY_BADGE_SEPARATOR = " · ";
 
     private CharSequence mAppName;
     private ScannerViewModel mViewModel;
@@ -362,15 +364,63 @@ public class ScannerFragment extends Fragment {
 
     @NonNull
     private Map<String, SpannableStringBuilder> getNativeLibraryInfo(boolean trackerOnly) {
+        Map<String, SpannableStringBuilder> foundNativeLibInfoMap = new ArrayMap<>();
+        for (Map.Entry<String, LibraryRow> entry : getNativeLibraryRows(trackerOnly).entrySet()) {
+            foundNativeLibInfoMap.put(entry.getKey(), entry.getValue().text);
+        }
+        return foundNativeLibInfoMap;
+    }
+
+    /** One library in the Library details list, with what it's found by in the search there. */
+    private static final class LibraryRow {
+        @NonNull
+        final String label;
+        @Nullable
+        final String vendor;
+        @NonNull
+        final String type;
+        @NonNull
+        final SpannableStringBuilder text;
+        @NonNull
+        final StringBuilder packages = new StringBuilder();
+
+        LibraryRow(@NonNull String label, @Nullable String vendor, @Nullable String type,
+                   @NonNull SpannableStringBuilder text) {
+            this.label = label;
+            this.vendor = vendor;
+            this.type = type != null ? type : "";
+            this.text = text;
+        }
+    }
+
+    /** Library name, then its vendor and its category as plain text badges (#82). */
+    @NonNull
+    private LibraryRow newLibraryRow(@NonNull String label, @Nullable String vendor, @Nullable String type) {
+        SpannableStringBuilder text = new SpannableStringBuilder(getPrimaryText(mActivity, label));
+        if (vendor != null && !vendor.isEmpty()) {
+            text.append(getSmallerText(new SpannableStringBuilder(LIBRARY_BADGE_SEPARATOR)
+                    .append(getBoldString(vendor))));
+        }
+        String typeLabel = LibraryMetadata.getTypeLabel(mActivity, type);
+        if (!typeLabel.isEmpty()) {
+            text.append(getSmallerText(LIBRARY_BADGE_SEPARATOR + typeLabel));
+        }
+        return new LibraryRow(label, vendor, type, text);
+    }
+
+    @NonNull
+    private Map<String, LibraryRow> getNativeLibraryRows(boolean trackerOnly) {
         Collection<String> nativeLibsInApk = mViewModel.getNativeLibraries();
         if (nativeLibsInApk == null || nativeLibsInApk.isEmpty()) return new HashMap<>();
         String[] libNames = getResources().getStringArray(R.array.lib_native_names);
         String[] libSignatures = getResources().getStringArray(R.array.lib_native_signatures);
         int[] isTracker = getResources().getIntArray(R.array.lib_native_is_tracker);
+        String[] libTypes = getResources().getStringArray(R.array.lib_native_types);
+        String[] libWebsites = getResources().getStringArray(R.array.lib_native_website);
         // The following array is directly mapped to the arrays above
         @SuppressWarnings("unchecked")
         List<String>[] matchedLibs = new List[libSignatures.length];
-        Map<String, SpannableStringBuilder> foundNativeLibInfoMap = new ArrayMap<>();
+        Map<String, LibraryRow> foundNativeLibs = new ArrayMap<>();
         for (int i = 0; i < libSignatures.length; ++i) {
             if (trackerOnly && isTracker[i] == 0) continue;
             Pattern pattern = Pattern.compile(libSignatures[i]);
@@ -383,16 +433,25 @@ public class ScannerFragment extends Fragment {
                 }
             }
             if (matchedLibs[i] == null) continue;
-            SpannableStringBuilder builder = foundNativeLibInfoMap.get(libNames[i]);
-            if (builder == null) {
-                builder = new SpannableStringBuilder(getPrimaryText(mActivity, libNames[i]));
-                foundNativeLibInfoMap.put(libNames[i], builder);
+            LibraryRow row = foundNativeLibs.get(libNames[i]);
+            if (row == null) {
+                if (trackerOnly) {
+                    // Tracker rows keep their own layout.
+                    row = new LibraryRow(libNames[i], null, null,
+                            new SpannableStringBuilder(getPrimaryText(mActivity, libNames[i])));
+                } else {
+                    row = newLibraryRow(libNames[i],
+                            LibraryMetadata.getVendor(null, i < libWebsites.length ? libWebsites[i] : null),
+                            i < libTypes.length ? libTypes[i] : null);
+                }
+                foundNativeLibs.put(libNames[i], row);
             }
             for (String lib : matchedLibs[i]) {
-                builder.append("\n").append(getMonospacedText(lib));
+                row.text.append("\n").append(getMonospacedText(lib));
+                row.packages.append('\n').append(lib);
             }
         }
-        return foundNativeLibInfoMap;
+        return foundNativeLibs;
     }
 
     private void setTrackerInfo(@NonNull List<SignatureInfo> trackerInfoList, @NonNull View view) {
@@ -636,31 +695,34 @@ public class ScannerFragment extends Fragment {
     }
 
     private void setLibraryInfo(@NonNull List<SignatureInfo> libraryInfoList, @NonNull View view) {
-        Map<String, SpannableStringBuilder> foundLibInfoMap = new ArrayMap<>();
-        foundLibInfoMap.putAll(getNativeLibraryInfo(false));
-        Map<String, String> libTypeByLabel = new HashMap<>();
+        Map<String, LibraryRow> foundLibs = new ArrayMap<>();
+        foundLibs.putAll(getNativeLibraryRows(false));
         // Iterate over signatures again but this time list only the found ones.
         for (SignatureInfo libraryInfo : libraryInfoList) {
-            libTypeByLabel.put(libraryInfo.label, libraryInfo.type);
-            if (foundLibInfoMap.get(libraryInfo.label) == null) {
+            LibraryRow row = foundLibs.get(libraryInfo.label);
+            if (row == null) {
                 // Add the lib info since it isn't added already
-                foundLibInfoMap.put(libraryInfo.label, new SpannableStringBuilder()
-                        .append(getPrimaryText(mActivity, libraryInfo.label))
-                        .append(getSmallerText(" (" + libraryInfo.type + ")")));
+                row = newLibraryRow(libraryInfo.label,
+                        LibraryMetadata.getVendor(libraryInfo.signature, libraryInfo.website), libraryInfo.type);
+                foundLibs.put(libraryInfo.label, row);
             }
-            //noinspection ConstantConditions Never null here
-            foundLibInfoMap.get(libraryInfo.label)
-                    .append("\n")
+            row.text.append("\n")
                     .append(getMonospacedText(libraryInfo.signature))
                     .append(getSmallerText(" (" + libraryInfo.getCount() + ")"));
+            row.packages.append('\n').append(libraryInfo.signature);
         }
-        List<Spannable> foundLibInfoList = new ArrayList<>(foundLibInfoMap.values());
-        int totalLibsFound = foundLibInfoList.size();
-        Collections.sort(foundLibInfoList, (o1, o2) -> o1.toString().compareToIgnoreCase(o2.toString()));
-        Spanned foundLibsInfo = UiUtils.getOrderedList(foundLibInfoList);
-        Map<String, List<Spannable>> libraryRowsByType = getLibraryRowsByType(foundLibInfoMap, libTypeByLabel);
-        CharSequence[] filterLabels = buildNamedFilterLabels(libraryRowsByType);
-        CharSequence[] filterMessages = buildNamedFilterMessages(foundLibsInfo, libraryRowsByType);
+        List<LibraryRow> sortedRows = new ArrayList<>(foundLibs.values());
+        int totalLibsFound = sortedRows.size();
+        Collections.sort(sortedRows, (o1, o2) -> o1.label.compareToIgnoreCase(o2.label));
+        List<CharSequence> rowTexts = new ArrayList<>(totalLibsFound);
+        List<String> searchKeys = new ArrayList<>(totalLibsFound);
+        List<String> categories = new ArrayList<>(totalLibsFound);
+        for (LibraryRow row : sortedRows) {
+            String typeLabel = LibraryMetadata.getTypeLabel(mActivity, row.type);
+            rowTexts.add(row.text);
+            categories.add(typeLabel);
+            searchKeys.add(LibraryMetadata.buildSearchKey(row.label, row.vendor, typeLabel, row.type, row.packages));
+        }
         String summary;
         if (totalLibsFound == 0) {
             summary = getString(R.string.no_libs);
@@ -675,59 +737,10 @@ public class ScannerFragment extends Fragment {
         if (totalLibsFound == 0) return;
         MaterialCardView libsView = view.findViewById(R.id.libs);
         libsView.setOnClickListener(v -> {
-            LibraryInfoDialog fragment = LibraryInfoDialog.getInstance(summary, foundLibsInfo,
-                    filterLabels, filterMessages);
+            LibraryInfoDialog fragment = LibraryInfoDialog.getInstance(summary, rowTexts, searchKeys, categories);
             fragment.show(getParentFragmentManager(), LibraryInfoDialog.TAG);
         });
 
-    }
-
-    @NonNull
-    private Map<String, List<Spannable>> getLibraryRowsByType(
-            @NonNull Map<String, SpannableStringBuilder> foundLibInfoMap,
-            @NonNull Map<String, String> libTypeByLabel) {
-        Map<String, List<Spannable>> rowsByType = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        for (Map.Entry<String, String> entry : libTypeByLabel.entrySet()) {
-            SpannableStringBuilder row = foundLibInfoMap.get(entry.getKey());
-            if (row == null) {
-                continue;
-            }
-            List<Spannable> rows = rowsByType.get(entry.getValue());
-            if (rows == null) {
-                rows = new ArrayList<>();
-                rowsByType.put(entry.getValue(), rows);
-            }
-            rows.add(row);
-        }
-        return rowsByType;
-    }
-
-    @Nullable
-    private CharSequence[] buildNamedFilterLabels(@NonNull Map<String, List<Spannable>> rowsByName) {
-        if (rowsByName.size() <= 1) {
-            return null;
-        }
-        List<CharSequence> labels = new ArrayList<>(rowsByName.size() + 1);
-        labels.add(getString(R.string.all));
-        for (Map.Entry<String, List<Spannable>> entry : rowsByName.entrySet()) {
-            labels.add(getString(R.string.scanner_category_chip, entry.getKey(), entry.getValue().size()));
-        }
-        return labels.toArray(new CharSequence[0]);
-    }
-
-    @Nullable
-    private CharSequence[] buildNamedFilterMessages(@NonNull CharSequence allRows,
-                                                    @NonNull Map<String, List<Spannable>> rowsByName) {
-        if (rowsByName.size() <= 1) {
-            return null;
-        }
-        List<CharSequence> messages = new ArrayList<>(rowsByName.size() + 1);
-        messages.add(allRows);
-        for (List<Spannable> rows : rowsByName.values()) {
-            Collections.sort(rows, (o1, o2) -> o1.toString().compareToIgnoreCase(o2.toString()));
-            messages.add(UiUtils.getOrderedList(rows));
-        }
-        return messages.toArray(new CharSequence[0]);
     }
 
     @NonNull
