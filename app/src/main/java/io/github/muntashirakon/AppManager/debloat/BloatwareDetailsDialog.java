@@ -3,6 +3,7 @@
 package io.github.muntashirakon.AppManager.debloat;
 
 import android.app.Application;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -18,6 +19,7 @@ import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.widget.LinearLayoutCompat;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.MutableLiveData;
@@ -220,10 +222,19 @@ public class BloatwareDetailsDialog extends CapsuleBottomSheetDialogFragment {
 
     @NonNull
     private CharSequence getDescription(@NonNull DebloatObject debloatObject) {
-        String description = debloatObject.getDescription();
-        String[] refSites = debloatObject.getWebRefs();
-        String[] dependencies = debloatObject.getDependencies();
-        String[] requiredBy = debloatObject.getRequiredBy();
+        return buildDescription(requireContext(), debloatObject.getDescription(), debloatObject.getDependencies(),
+                debloatObject.getRequiredBy(), debloatObject.getWebRefs(), Prefs.Privacy.getDebloatDefinitionsVersion());
+    }
+
+    /**
+     * The description followed by the dependency, required-by, reference and source sections. Every section title is
+     * a string resource, so a language file translates it.
+     */
+    @VisibleForTesting
+    @NonNull
+    static CharSequence buildDescription(@NonNull Context context, @Nullable String description,
+                                         @NonNull String[] dependencies, @NonNull String[] requiredBy,
+                                         @NonNull String[] refSites, @Nullable String definitionsVersion) {
         SpannableStringBuilder sb = new SpannableStringBuilder();
         if (description != null) {
             sb.append(description.trim());
@@ -231,31 +242,40 @@ public class BloatwareDetailsDialog extends CapsuleBottomSheetDialogFragment {
         if (dependencies.length > 0) {
             // Add dependencies
             if (dependencies.length == 1) {
-                sb.append(UIUtils.getBoldString("\n\nDependency: ")).append(dependencies[0]);
+                appendInlineSection(sb, context.getString(R.string.debloat_details_dependency)).append(dependencies[0]);
             } else {
-                sb.append(UIUtils.getBoldString("\n\nDependencies\n"))
+                appendListSection(sb, context.getString(R.string.sys_config_dependencies))
                         .append(UiUtils.getOrderedList(Arrays.asList(dependencies)));
             }
         }
         if (requiredBy.length > 0) {
             // Add dependencies
             if (requiredBy.length == 1) {
-                sb.append(UIUtils.getBoldString("\n\nRequired by: ")).append(requiredBy[0]);
+                appendInlineSection(sb, context.getString(R.string.debloat_details_required_by)).append(requiredBy[0]);
             } else {
-                sb.append(UIUtils.getBoldString("\n\nRequired by\n"))
+                appendListSection(sb, context.getString(R.string.debloat_details_required_by))
                         .append(UiUtils.getOrderedList(Arrays.asList(requiredBy)));
             }
         }
         if (refSites.length > 0) {
-            sb.append(UIUtils.getBoldString("\n\nReferences\n"))
+            appendListSection(sb, context.getString(R.string.debloat_details_references))
                     .append(UiUtils.getOrderedList(Arrays.asList(refSites)));
         }
-        String definitionsVersion = Prefs.Privacy.getDebloatDefinitionsVersion();
         if (definitionsVersion != null && !definitionsVersion.isEmpty()) {
-            sb.append(UIUtils.getBoldString("\n\nSource: "))
-                    .append(getString(R.string.debloat_source_provenance, definitionsVersion));
+            appendInlineSection(sb, context.getString(R.string.debloat_details_source))
+                    .append(context.getString(R.string.debloat_source_provenance, definitionsVersion));
         }
         return sb;
+    }
+
+    @NonNull
+    private static SpannableStringBuilder appendInlineSection(@NonNull SpannableStringBuilder sb, @NonNull String title) {
+        return sb.append(UIUtils.getBoldString("\n\n" + title + ": "));
+    }
+
+    @NonNull
+    private static SpannableStringBuilder appendListSection(@NonNull SpannableStringBuilder sb, @NonNull String title) {
+        return sb.append(UIUtils.getBoldString("\n\n" + title + "\n"));
     }
 
     private void addTag(@NonNull ViewGroup parent, @StringRes int titleRes, @ColorInt int background) {

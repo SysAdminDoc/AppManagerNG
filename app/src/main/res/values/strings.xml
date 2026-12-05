@@ -4925,6 +4925,11 @@ Components removed: %8$s</string>
     <string name="icon">icon</string>
     <string name="preview">Preview</string>
     <string name="debloat_removal_unsafe">Unsafe</string>
+    <!-- Debloater details: section titles under the description. -->
+    <string name="debloat_details_dependency">Dependency</string>
+    <string name="debloat_details_required_by">Required by</string>
+    <string name="debloat_details_references">References</string>
+    <string name="debloat_details_source">Source</string>
     <string name="debloat_source_provenance">AppManagerNG debloat-definitions v<xliff:g id="version" example="2026-05-17">%1$s</xliff:g></string>
     <string name="debloat_confirmation_provenance">Recommendations from debloat-definitions v<xliff:g id="version" example="2026-05-17">%1$s</xliff:g>.</string>
     <string name="debloat_rollback_hint">To undo: use "Put back" from the Debloater menu to reinstall removed system apps for the current user.</string>

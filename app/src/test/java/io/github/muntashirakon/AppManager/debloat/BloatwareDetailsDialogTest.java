@@ -3,11 +3,14 @@
 package io.github.muntashirakon.AppManager.debloat;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Dialog;
+import android.content.Context;
 import android.os.Looper;
 import android.widget.TextView;
 
@@ -25,9 +28,11 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 
 import java.util.Arrays;
+import java.util.Collections;
 
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.StaticDataset;
+import io.github.muntashirakon.util.UiUtils;
 
 @RunWith(RobolectricTestRunner.class)
 public class BloatwareDetailsDialogTest {
@@ -63,6 +68,28 @@ public class BloatwareDetailsDialogTest {
         // Before its own details load, the new dialog shows nothing of the last package.
         assertNotEquals(FIRST, packageShown(second));
         assertEquals(SECOND, waitForPackage(second));
+    }
+
+    @Test
+    public void sectionTitlesComeFromTranslatableStrings() {
+        // Issue 31: "Dependency", "References" and the other titles were English literals no language file reached.
+        Context context = mController.get();
+        String single = BloatwareDetailsDialog.buildDescription(context, " Removes the store. ",
+                new String[]{"com.example.dep"}, new String[]{"com.example.user"}, new String[]{"https://example.com"},
+                "2026-12-05").toString();
+        assertEquals("Removes the store.\n\n"
+                + context.getString(R.string.debloat_details_dependency) + ": com.example.dep\n\n"
+                + context.getString(R.string.debloat_details_required_by) + ": com.example.user\n\n"
+                + context.getString(R.string.debloat_details_references) + "\n"
+                + UiUtils.getOrderedList(Collections.singletonList("https://example.com")) + "\n\n"
+                + context.getString(R.string.debloat_details_source) + ": "
+                + context.getString(R.string.debloat_source_provenance, "2026-12-05"), single);
+
+        String lists = BloatwareDetailsDialog.buildDescription(context, null, new String[]{"a", "b"},
+                new String[]{"c", "d"}, new String[0], null).toString();
+        assertTrue(lists, lists.startsWith("\n\n" + context.getString(R.string.sys_config_dependencies) + "\n"));
+        assertTrue(lists, lists.contains("\n\n" + context.getString(R.string.debloat_details_required_by) + "\n"));
+        assertFalse(lists, lists.contains(context.getString(R.string.debloat_details_references)));
     }
 
     @NonNull
