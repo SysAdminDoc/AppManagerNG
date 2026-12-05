@@ -51,7 +51,9 @@ final class FrameworkTables {
     // A tablet with two APKs of different API levels open at once shouldn't reload either one
     private static final int CACHED_TABLES = 2;
 
-    private static final Object sLock = new Object();
+    // Loading a table decodes its string pools through ARSCLib's shared decoders, so it takes the
+    // same lock as every other ARSCLib read. One lock also means no lock order to get wrong.
+    private static final Object sLock = ArscLibLock.LOCK;
     @GuardedBy("sLock")
     @Nullable
     private static Data sData;

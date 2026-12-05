@@ -389,28 +389,32 @@ public final class ApkFile implements AutoCloseable {
                     if (zipEntry.isDirectory()) continue;
                     String fileName = FileUtils.getFilenameFromZipEntry(zipEntry);
                     if (fileName.endsWith(".apk")) { // APK is more likely to match
+                        ByteBuffer manifest;
+                        HashMap<String, String> manifestAttrs;
                         try (InputStream zipInputStream = mZipFile.getInputStream(zipEntry)) {
                             // Get manifest attributes
-                            ByteBuffer manifest = getManifestFromApk(zipInputStream);
-                            HashMap<String, String> manifestAttrs = getManifestAttributes(manifest);
-                            String apkPackageName = getRequiredPackageName(manifestAttrs, fileName);
-                            String versionIdentity = getVersionIdentity(manifestAttrs, fileName);
-                            bundleManifests.add(new BundleManifest(fileName, apkPackageName, versionIdentity,
-                                    !manifestAttrs.containsKey(ATTR_SPLIT)));
-                            if (manifestAttrs.containsKey("split")) {
-                                recordSplitName(manifestAttrs, splitNames, fileName);
-                                Entry entry = new Entry(fileName, zipEntry, APK_SPLIT, manifest, manifestAttrs);
-                                mEntries.add(entry);
-                            } else {
-                                if (mBaseEntry != null) {
-                                    throw new ApkFileException("Duplicate base apk found.");
-                                }
-                                mBaseEntry = new Entry(fileName, zipEntry, APK_BASE, manifest, manifestAttrs);
-                                mEntries.add(mBaseEntry);
-                                packageName = apkPackageName;
+                            manifest = getManifestFromApk(zipInputStream);
+                            manifestAttrs = getManifestAttributes(manifest);
+                        } catch (IOException | ApkFileException e) {
+                            // Say which file in the bundle is damaged (#122)
+                            throw new ApkFileException(context.getString(R.string.installer_split_unreadable,
+                                    fileName), e);
+                        }
+                        String apkPackageName = getRequiredPackageName(manifestAttrs, fileName);
+                        String versionIdentity = getVersionIdentity(manifestAttrs, fileName);
+                        bundleManifests.add(new BundleManifest(fileName, apkPackageName, versionIdentity,
+                                !manifestAttrs.containsKey(ATTR_SPLIT)));
+                        if (manifestAttrs.containsKey("split")) {
+                            recordSplitName(manifestAttrs, splitNames, fileName);
+                            Entry entry = new Entry(fileName, zipEntry, APK_SPLIT, manifest, manifestAttrs);
+                            mEntries.add(entry);
+                        } else {
+                            if (mBaseEntry != null) {
+                                throw new ApkFileException("Duplicate base apk found.");
                             }
-                        } catch (IOException e) {
-                            throw new ApkFileException(e);
+                            mBaseEntry = new Entry(fileName, zipEntry, APK_BASE, manifest, manifestAttrs);
+                            mEntries.add(mBaseEntry);
+                            packageName = apkPackageName;
                         }
                     } else if (fileName.equals(ApksMetadata.META_FILE)) {
                         try (InputStream metaIs = mZipFile.getInputStream(zipEntry)) {

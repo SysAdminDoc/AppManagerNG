@@ -25,7 +25,10 @@ public class AndroidBinXmlEncoder {
 
     @NonNull
     private static byte[] encode(@NonNull XMLParserSource xmlSource) throws IOException {
-        XMLEncodeSource xmlEncodeSource = new XMLEncodeSource(AndroidBinXmlDecoder.getFrameworkPackageBlock(), xmlSource);
-        return xmlEncodeSource.getBytes();
+        // The string pool's encoders are shared with every other ARSCLib read and write
+        synchronized (ArscLibLock.LOCK) {
+            XMLEncodeSource xmlEncodeSource = new XMLEncodeSource(AndroidBinXmlDecoder.getFrameworkPackageBlock(), xmlSource);
+            return xmlEncodeSource.getBytes();
+        }
     }
 }

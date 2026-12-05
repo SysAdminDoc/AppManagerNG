@@ -31,6 +31,7 @@ import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.CoderMalfunctionError;
 import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 
@@ -143,12 +144,16 @@ public class AndroidBinXmlDecoder {
     @NonNull
     public static ResXmlDocument readDocument(@NonNull byte[] data) throws IOException {
         byte[] readable = BinaryXmlBounds.check(data);
-        try (BlockReader reader = new BlockReader(readable)) {
-            ResXmlDocument document = sDocumentFactory.create();
-            document.readBytes(reader);
-            return document;
-        } catch (RuntimeException e) {
-            throw malformed(e);
+        // ARSCLib decodes every string through shared decoders that break when two threads use them
+        synchronized (ArscLibLock.LOCK) {
+            try (BlockReader reader = new BlockReader(readable)) {
+                ResXmlDocument document = sDocumentFactory.create();
+                document.readBytes(reader);
+                return document;
+            } catch (RuntimeException | CoderMalfunctionError e) {
+                // A decoder failure is an Error: left alone it ends the app over one unreadable file
+                throw malformed(e);
+            }
         }
     }
 
