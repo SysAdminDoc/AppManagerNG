@@ -2802,14 +2802,20 @@
     <string name="external">External</string>
     <string name="internal">Internal</string>
     <string name="tracker">Tracker</string>
+    <!-- App Details counts tracker components in the manifest; the Scanner counts tracker SDKs in the code, so the two numbers differ -->
     <plurals name="tracker_cta_title_unblocked">
-        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> tracker detected</item>
-        <item quantity="other"><xliff:g id="count" example="24">%1$d</xliff:g> trackers detected</item>
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> tracker component detected</item>
+        <item quantity="other"><xliff:g id="count" example="24">%1$d</xliff:g> tracker components detected</item>
+    </plurals>
+    <plurals name="tracker_cta_title_active">
+        <item quantity="one"><xliff:g id="active" example="1">%1$d</xliff:g> of <xliff:g id="total" example="1">%2$d</xliff:g> tracker component active</item>
+        <item quantity="other"><xliff:g id="active" example="5">%1$d</xliff:g> of <xliff:g id="total" example="24">%2$d</xliff:g> tracker components active</item>
     </plurals>
     <plurals name="tracker_cta_title_all_blocked">
-        <item quantity="one">All <xliff:g id="count" example="1">%1$d</xliff:g> tracker blocked</item>
-        <item quantity="other">All <xliff:g id="count" example="24">%1$d</xliff:g> trackers blocked</item>
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> tracker component blocked</item>
+        <item quantity="other">All <xliff:g id="count" example="24">%1$d</xliff:g> tracker components blocked</item>
     </plurals>
+    <string name="tracker_checklist_title">Tracker components: <xliff:g id="active" example="5">%1$d</xliff:g> of <xliff:g id="total" example="24">%2$d</xliff:g> active</string>
     <string name="dangerous_permissions_only">Dangerous only</string>
     <string name="tracker_cta_subtitle_unblocked">Block ad, analytics, and crash-reporting components.</string>
     <string name="tracker_cta_subtitle_all_blocked">Blocked from running. Restore if needed.</string>

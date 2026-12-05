@@ -513,6 +513,13 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         MenuItem netPolicyMenu = menu.findItem(R.id.action_net_policy);
         MenuItem installMenu = menu.findItem(R.id.action_install);
         MenuItem optimizeMenu = menu.findItem(R.id.action_optimize);
+        MenuItem hideMenu = menu.findItem(R.id.action_hide);
+        if (hideMenu != null) {
+            // The rail offers Unhide for a hidden app; Hide lives here
+            hideMenu.setVisible(mApplicationInfo != null && !ApplicationInfoCompat.isStaticSharedLibrary(mApplicationInfo)
+                    && !ApplicationInfoCompat.isHidden(mApplicationInfo)
+                    && SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.MANAGE_USERS));
+        }
         mMenuPreparationResult = ThreadUtils.postOnBackgroundThread(() -> {
             boolean magiskHideAvailable = MagiskHide.available();
             boolean magiskDenyListAvailable = MagiskDenyList.available();
@@ -581,11 +588,16 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         } else if (itemId == R.id.action_per_app_rollback) {
             showPerAppRollbackConfirmation();
         } else if (itemId == R.id.action_view_settings) {
-            try {
-                ActivityManagerCompat.startActivity(IntentUtils.getAppDetailsSettings(mPackageName), mUserId);
-            } catch (Exception th) {
-                UIUtils.displayLongToast(getString(R.string.error_with_details, th.getLocalizedMessage()));
-            }
+            openAndroidAppInfo();
+        } else if (itemId == R.id.action_hide) {
+            if (BuildConfig.APPLICATION_ID.equals(mPackageName)) {
+                // Hiding this app hides the screen that would unhide it
+                new MaterialAlertDialogBuilder(mActivity)
+                        .setMessage(R.string.hide_app_confirmation)
+                        .setPositiveButton(R.string.yes, (d, w) -> hide(true))
+                        .setNegativeButton(R.string.no, null)
+                        .show();
+            } else hide(true);
         } else if (itemId == R.id.action_edit_tags) {
             showEditTagsDialog();
         } else if (itemId == R.id.action_memory_snapshot) {
@@ -1724,10 +1736,17 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     }
 
     /**
-     * Render the prominent "🛡 N trackers detected · BLOCK" / "All N trackers blocked · UNBLOCK"
-     * call-to-action card above the tag cloud. The existing tag-cloud chip stays for users who
-     * want fine-grained selection; this is the one-tap path for the common case of "block
-     * everything known to track me."
+     * Whether the quick-action rail offers Hide/Unhide. App info takes Hide's place; Unhide stays, since a hidden
+     * app can't be reached from the launcher or Android's own settings.
+     */
+    @VisibleForTesting
+    static boolean railShowsHide(boolean isHidden) {
+        return isHidden;
+    }
+
+    /**
+     * The one trackers row above the tag cloud: how many tracker components are active, a Block or Unblock button
+     * for all of them, and a tap on the row opens the checklist to pick them one by one.
      *
      * Hidden when:
      *   - the package has no known tracker components,
@@ -1748,7 +1767,9 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         int count = tagCloud.trackerComponents.size();
         int trackerColor = ColorCodes.getTrackerRiskIndicatorColor(requireContext(), count);
         int blockedColor = ColorCodes.getComponentTrackerBlockedIndicatorColor(requireContext());
-        boolean allBlocked = tagCloud.areAllTrackersBlocked;
+        // Read from the rules themselves, the same ones the checklist shows
+        int active = TrackerChecklist.countActive(tagCloud.trackerComponents);
+        boolean allBlocked = active == 0;
         if (allBlocked) {
             mTrackerCtaTitle.setText(getResources().getQuantityString(
                     R.plurals.tracker_cta_title_all_blocked, count, count));
@@ -1756,8 +1777,9 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
             mTrackerCtaSubtitle.setText(R.string.tracker_cta_subtitle_all_blocked);
             mTrackerCtaAction.setText(R.string.unblock);
         } else {
-            mTrackerCtaTitle.setText(getResources().getQuantityString(
-                    R.plurals.tracker_cta_title_unblocked, count, count));
+            mTrackerCtaTitle.setText(active == count
+                    ? getResources().getQuantityString(R.plurals.tracker_cta_title_unblocked, count, count)
+                    : getResources().getQuantityString(R.plurals.tracker_cta_title_active, count, active, count));
             mTrackerCtaTitle.setTextColor(trackerColor);
             String breakdown = buildTrackerCategoryBreakdown(tagCloud);
             mTrackerCtaSubtitle.setText(breakdown != null
@@ -1765,18 +1787,32 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                     : getString(R.string.tracker_cta_subtitle_unblocked));
             mTrackerCtaAction.setText(R.string.block);
         }
-        View.OnClickListener clickHandler = v -> {
-            if (mMainModel == null || !isAdded()) return;
-            showProgressIndicator(true);
-            ThreadUtils.postOnBackgroundThread(() -> {
-                boolean success = allBlocked
-                        ? mMainModel.removeRules(tagCloud.trackerComponents, true)
-                        : mMainModel.addRules(tagCloud.trackerComponents, true);
-                ThreadUtils.postOnMainThread(() -> finishTrackerAction(success));
-            });
-        };
-        mTrackerCtaAction.setOnClickListener(clickHandler);
-        mTrackerCtaCard.setOnClickListener(clickHandler);
+        List<ComponentRule> trackers = tagCloud.trackerComponents;
+        View.OnClickListener quickAction = v -> applyTrackerRules(allBlocked ? Collections.emptyList() : trackers,
+                allBlocked ? trackers : Collections.emptyList());
+        // The button blocks or unblocks them all; the row opens the checklist
+        bindRowClicks(mTrackerCtaCard, mTrackerCtaAction, v -> showTrackerChecklist(trackers), quickAction);
+    }
+
+    /**
+     * Blocks and unblocks tracker components off the main thread, then says whether Android took the change.
+     */
+    @MainThread
+    private void applyTrackerRules(@NonNull List<ComponentRule> toBlock, @NonNull List<ComponentRule> toUnblock) {
+        if (mMainModel == null || !isAdded() || (toBlock.isEmpty() && toUnblock.isEmpty())) return;
+        AppDetailsViewModel model = mMainModel;
+        showProgressIndicator(true);
+        ThreadUtils.postOnBackgroundThread(() -> {
+            boolean success = true;
+            if (!toBlock.isEmpty()) {
+                success = model.addRules(toBlock, true);
+            }
+            if (!toUnblock.isEmpty()) {
+                success &= model.removeRules(toUnblock, true);
+            }
+            boolean applied = success;
+            ThreadUtils.postOnMainThread(() -> finishTrackerAction(applied));
+        });
     }
 
     @UiThread
@@ -1790,6 +1826,69 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
             displayLongToast(R.string.rules_apply_failed);
         }
         refreshDetails();
+    }
+
+    /**
+     * The tracker checklist: every tracker component with the state it's in, checked when blocked. Apply blocks the
+     * newly checked rows and unblocks the unchecked ones. Scanner opens the Scanner, which counts tracker SDKs
+     * rather than components.
+     */
+    @MainThread
+    private void showTrackerChecklist(@NonNull List<ComponentRule> trackers) {
+        if (!isAdded()) return;
+        Context context = requireContext();
+        SearchableMultiChoiceDialogBuilder<ComponentRule> builder = new SearchableMultiChoiceDialogBuilder<>(context,
+                trackers, trackerChecklistNames(context, trackers))
+                .setTitle(getString(R.string.tracker_checklist_title, TrackerChecklist.countActive(trackers),
+                        trackers.size()))
+                .addSelections(TrackerChecklist.checkedAtStart(trackers))
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.apply, (dialog, which, selectedItems) -> {
+                    TrackerChecklist.Changes changes = TrackerChecklist.changes(trackers, selectedItems);
+                    applyTrackerRules(changes.toBlock, changes.toUnblock);
+                });
+        if (FeatureController.isScannerEnabled()) {
+            builder.setNeutralButton(R.string.scanner, (dialog, which, selectedItems) -> openScanner());
+        }
+        builder.show();
+    }
+
+    /**
+     * The checklist rows: each component's class name over its state, a blocked one in the blocked color.
+     */
+    @NonNull
+    private static CharSequence[] trackerChecklistNames(@NonNull Context context, @NonNull List<ComponentRule> trackers) {
+        int blockedColor = ColorCodes.getComponentTrackerBlockedIndicatorColor(context);
+        CharSequence[] names = new CharSequence[trackers.size()];
+        for (int i = 0; i < names.length; ++i) {
+            ComponentRule rule = trackers.get(i);
+            boolean blocked = rule.isBlocked();
+            CharSequence state = getSmallerText(context.getString(blocked
+                    ? R.string.perm_app_status_blocked
+                    : R.string.perm_app_status_active));
+            CharSequence name = blocked ? getColoredText(rule.name, blockedColor) : rule.name;
+            names[i] = new SpannableStringBuilder(name).append('\n').append(state);
+        }
+        return names;
+    }
+
+    /**
+     * Opens Android's own App info page for this app.
+     */
+    @MainThread
+    private void openAndroidAppInfo() {
+        try {
+            ActivityManagerCompat.startActivity(IntentUtils.getAppDetailsSettings(mPackageName), mUserId);
+        } catch (Exception th) {
+            UIUtils.displayLongToast(getString(R.string.error_with_details, th.getLocalizedMessage()));
+        }
+    }
+
+    @MainThread
+    private void openScanner() {
+        Intent intent = new Intent(mActivity, ScannerActivity.class);
+        intent.putExtra(ScannerActivity.EXTRA_IS_EXTERNAL, mIsExternalApk);
+        startActivityForSplit(intent);
     }
 
     /**
@@ -1938,49 +2037,26 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         Objects.requireNonNull(mMainModel);
         Context context = ContextUtils.getContext();
         List<TagItem> tagItems = new LinkedList<>();
-        // Add tracker chip
-        if (!tagCloud.trackerComponents.isEmpty()) {
-            CharSequence[] trackerComponentNames = new CharSequence[tagCloud.trackerComponents.size()];
-            int blockedColor = ColorCodes.getComponentTrackerBlockedIndicatorColor(context);
-            for (int i = 0; i < trackerComponentNames.length; ++i) {
-                ComponentRule rule = tagCloud.trackerComponents.get(i);
-                trackerComponentNames[i] = rule.isBlocked() ? getColoredText(rule.name, blockedColor) : rule.name;
-            }
+        // Add tracker chip. When the trackers row above can block them, it's the one trackers row and opens the
+        // checklist, so the chip would only repeat it.
+        boolean trackersRowShown = !mIsExternalApk
+                && SelfPermissions.canModifyAppComponentStates(mUserId, mPackageName, mMainModel.isTestOnlyApp());
+        if (!tagCloud.trackerComponents.isEmpty() && !trackersRowShown) {
+            List<ComponentRule> trackers = tagCloud.trackerComponents;
+            CharSequence[] trackerComponentNames = trackerChecklistNames(context, trackers);
+            String title = getString(R.string.tracker_checklist_title, TrackerChecklist.countActive(trackers),
+                    trackers.size());
             TagItem trackerTag = new TagItem();
             tagItems.add(trackerTag);
             trackerTag.setText(getResources().getQuantityString(R.plurals.no_of_trackers,
-                            tagCloud.trackerComponents.size(), tagCloud.trackerComponents.size()))
+                            trackers.size(), trackers.size()))
                     .setColor(tagCloud.areAllTrackersBlocked
                             ? ColorCodes.getComponentTrackerBlockedIndicatorColor(context)
-                            : ColorCodes.getTrackerRiskIndicatorColor(context, tagCloud.trackerComponents.size()))
-                    .setOnClickListener(v -> {
-                        if (!mIsExternalApk && SelfPermissions.canModifyAppComponentStates(mUserId, mPackageName, mMainModel.isTestOnlyApp())) {
-                            new SearchableMultiChoiceDialogBuilder<>(v.getContext(), tagCloud.trackerComponents, trackerComponentNames)
-                                    .setTitle(R.string.trackers)
-                                    .addSelections(tagCloud.trackerComponents)
-                                    .setNegativeButton(R.string.cancel, null)
-                                    .setPositiveButton(R.string.block, (dialog, which, selectedItems) -> {
-                                        showProgressIndicator(true);
-                                        ThreadUtils.postOnBackgroundThread(() -> {
-                                            boolean success = mMainModel.addRules(selectedItems, true);
-                                            ThreadUtils.postOnMainThread(() -> finishTrackerAction(success));
-                                        });
-                                    })
-                                    .setNeutralButton(R.string.unblock, (dialog, which, selectedItems) -> {
-                                        showProgressIndicator(true);
-                                        ThreadUtils.postOnBackgroundThread(() -> {
-                                            boolean success = mMainModel.removeRules(selectedItems, true);
-                                            ThreadUtils.postOnMainThread(() -> finishTrackerAction(success));
-                                        });
-                                    })
-                                    .show();
-                        } else {
-                            new SearchableItemsDialogBuilder<>(v.getContext(), trackerComponentNames)
-                                    .setTitle(R.string.trackers)
-                                    .setNegativeButton(R.string.close, null)
-                                    .show();
-                        }
-                    });
+                            : ColorCodes.getTrackerRiskIndicatorColor(context, trackers.size()))
+                    .setOnClickListener(v -> new SearchableItemsDialogBuilder<>(v.getContext(), trackerComponentNames)
+                            .setTitle(title)
+                            .setNegativeButton(R.string.close, null)
+                            .show());
         }
         // Dangerous-permission overview chip mirrors the main-list badge: the text
         // exposes granted/total, while the color encodes grant ratio severity.
@@ -3210,22 +3286,19 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                             return true;
                         });
             }
-            // Set hide/unhide using pm hide, independent of the saved freeze method.
-            if (canHide) {
+            // Unhide using pm hide, independent of the saved freeze method. Hide itself moved to the overflow menu:
+            // App info takes its place here, and a hidden app keeps its one-tap way back.
+            if (canHide && railShowsHide(isHidden)) {
                 ActionItem hideAction = new ActionItem(AppInfoActionOrderResolver.ACTION_HIDE,
-                        isHidden ? R.string.quick_unhide_app : R.string.quick_hide_app,
-                        isHidden ? R.drawable.ic_eye : R.drawable.ic_block);
+                        R.string.quick_unhide_app, R.drawable.ic_eye);
                 actionItems.add(hideAction);
-                hideAction.setOnClickListener(v -> {
-                    if (!isHidden && BuildConfig.APPLICATION_ID.equals(mPackageName)) {
-                        new MaterialAlertDialogBuilder(mActivity)
-                                .setMessage(R.string.hide_app_confirmation)
-                                .setPositiveButton(R.string.yes, (d, w) -> hide(true))
-                                .setNegativeButton(R.string.no, null)
-                                .show();
-                    } else hide(!isHidden);
-                });
+                hideAction.setOnClickListener(v -> hide(false));
             }
+            // Android's own App info page for the app
+            ActionItem settingAction = new ActionItem(AppInfoActionOrderResolver.ACTION_SETTINGS,
+                    R.string.app_info, R.drawable.ic_settings);
+            actionItems.add(settingAction);
+            settingAction.setOnClickListener(v -> openAndroidAppInfo());
             boolean isSystemOrUpdatedSystemApp = (mApplicationInfo.flags
                     & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
             if (AppArchiveManager.canShowArchiveAction(Build.VERSION.SDK_INT, mUserId, UserHandleHidden.myUserId(),
@@ -3402,18 +3475,6 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                             R.string.shortcut_clear_cache_app, R.drawable.ic_clear_cache);
                     return true;
                 });
-            } else {
-                // Display Android settings button
-                ActionItem settingAction = new ActionItem(AppInfoActionOrderResolver.ACTION_SETTINGS,
-                        R.string.view_in_settings, R.drawable.ic_settings);
-                actionItems.add(settingAction);
-                settingAction.setOnClickListener(v -> {
-                    try {
-                        ActivityManagerCompat.startActivity(IntentUtils.getAppDetailsSettings(mPackageName), mUserId);
-                    } catch (Exception th) {
-                        UIUtils.displayLongToast(getString(R.string.error_with_details, th.getLocalizedMessage()));
-                    }
-                });
             }
         } else if (FeatureController.isInstallerEnabled()) {
             if (mInstalledPackageInfo == null) {
@@ -3470,11 +3531,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
             ActionItem scannerAction = new ActionItem(AppInfoActionOrderResolver.ACTION_SCANNER,
                     R.string.scanner, R.drawable.ic_security);
             actionItems.add(scannerAction);
-            scannerAction.setOnClickListener(v -> {
-                Intent intent = new Intent(mActivity, ScannerActivity.class);
-                intent.putExtra(ScannerActivity.EXTRA_IS_EXTERNAL, mIsExternalApk);
-                startActivityForSplit(intent);
-            });
+            scannerAction.setOnClickListener(v -> openScanner());
         }
         // Root only features
         if (!mIsExternalApk) {

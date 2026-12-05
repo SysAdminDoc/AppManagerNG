@@ -39,11 +39,11 @@ public final class AppInfoActionOrderResolver {
             ACTION_CLEAR_CACHE,
             ACTION_MANIFEST,
             ACTION_SCANNER,
+            ACTION_SETTINGS,
             ACTION_HIDE,
             ACTION_ARCHIVE,
             ACTION_INSTALL,
             ACTION_WHATS_NEW,
-            ACTION_SETTINGS,
             ACTION_UNINSTALL,
             ACTION_CLEAR_DATA,
             ACTION_SHARED_PREFS,
@@ -76,7 +76,8 @@ public final class AppInfoActionOrderResolver {
             case ACTION_SCANNER:
                 return R.string.scanner;
             case ACTION_HIDE:
-                return R.string.quick_hide_app;
+                // The rail only offers Unhide; Hide is in the menu
+                return R.string.quick_unhide_app;
             case ACTION_ARCHIVE:
                 return R.string.archive_app;
             case ACTION_INSTALL:
@@ -84,7 +85,7 @@ public final class AppInfoActionOrderResolver {
             case ACTION_WHATS_NEW:
                 return R.string.whats_new;
             case ACTION_SETTINGS:
-                return R.string.view_in_settings;
+                return R.string.app_info;
             case ACTION_UNINSTALL:
                 return R.string.uninstall;
             case ACTION_CLEAR_DATA:

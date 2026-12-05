@@ -28,6 +28,13 @@
         app:showAsAction="never" />
 
     <item
+        android:id="@+id/action_hide"
+        android:icon="@drawable/ic_block"
+        android:title="@string/quick_hide_app"
+        android:visible="false"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/action_backup"
         android:icon="@drawable/ic_backup_restore"
         android:title="@string/backup_restore"

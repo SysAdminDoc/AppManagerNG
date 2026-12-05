@@ -10,6 +10,7 @@ import android.content.pm.PathPermission;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ServiceInfo;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PatternMatcher;
@@ -137,6 +138,17 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
     @DrawableRes
     static int blockMenuIcon(int ruleStatus) {
         return ruleStatus == AppDetailsViewModel.RULE_APPLIED ? R.drawable.ic_undo : R.drawable.ic_check_circle;
+    }
+
+    /**
+     * Sets a tracker row's label and class name in bold so trackers stand out in a long list. The text color
+     * (blocked, tracker, running) stays as the row set it. Rows are recycled, so a plain row goes back to normal.
+     */
+    @VisibleForTesting
+    static void bindTrackerEmphasis(@NonNull TextView labelView, @NonNull TextView nameView, boolean isTracker) {
+        int style = isTracker ? Typeface.BOLD : Typeface.NORMAL;
+        labelView.setTypeface(Typeface.create(labelView.getTypeface(), style));
+        nameView.setTypeface(Typeface.create(nameView.getTypeface(), style));
     }
 
     /**
@@ -942,6 +954,7 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
                 holder.itemView.setStrokeColor(Color.TRANSPARENT);
             }
             applyTrackerChip(holder.chipType, componentItem);
+            bindTrackerEmphasis(holder.labelView, holder.nameView, componentItem.isTracker());
             // Name
             if (mConstraint != null && activityName.toLowerCase(Locale.ROOT).contains(mConstraint)) {
                 // Highlight searched query
@@ -1052,6 +1065,7 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
                 holder.itemView.setStrokeColor(Color.TRANSPARENT);
             }
             applyTrackerChip(holder.chipType, serviceItem);
+            bindTrackerEmphasis(holder.labelView, holder.nameView, serviceItem.isTracker());
             // Label
             holder.labelView.setText(InvisibleChars.annotate(holder.labelView.getContext(), serviceItem.label));
             // Name
@@ -1216,6 +1230,7 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
                 holder.itemView.setStrokeColor(Color.TRANSPARENT);
             }
             applyTrackerChip(holder.chipType, componentItem);
+            bindTrackerEmphasis(holder.labelView, holder.nameView, componentItem.isTracker());
             // Label
             holder.labelView.setText(InvisibleChars.annotate(holder.labelView.getContext(), componentItem.label));
             // Name
@@ -1288,6 +1303,7 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
                 holder.itemView.setStrokeColor(Color.TRANSPARENT);
             }
             applyTrackerChip(holder.chipType, componentItem);
+            bindTrackerEmphasis(holder.labelView, holder.nameView, componentItem.isTracker());
             // Label
             holder.labelView.setText(InvisibleChars.annotate(holder.labelView.getContext(), componentItem.label));
             // Icon
