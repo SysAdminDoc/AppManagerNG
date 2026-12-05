@@ -954,7 +954,8 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
             return true;
         }
         mSplitCertMismatchCheckInProgress = true;
-        mDialogHelper.initProgress(v -> triggerCancel());
+        // Keep the app's name and icon: nothing sets them again before the install result (#118)
+        mDialogHelper.showProgress(v -> triggerCancel());
         ApkQueueItem checkedItem = mCurrentItem;
         ApkFile apkFile = mModel.getApkFile();
         ThreadUtils.postOnBackgroundThread(() -> {
@@ -1320,6 +1321,19 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
         return sb.toString();
     }
 
+    /** The app's label when this screen loaded that package, otherwise its package name. */
+    @NonNull
+    private CharSequence getResultTitle(@Nullable String packageName) {
+        if (packageName == null) {
+            return getString(R.string.package_installer);
+        }
+        String label = packageName.equals(mModel.getPackageName()) ? mModel.getAppLabel() : null;
+        if (TextUtils.isEmpty(label) && mCurrentItem != null && packageName.equals(mCurrentItem.getPackageName())) {
+            label = mCurrentItem.getAppLabel();
+        }
+        return TextUtils.isEmpty(label) ? packageName : label;
+    }
+
     public void showInstallationFinishedDialog(String packageName, int result, @Nullable String blockingPackage,
                                                @Nullable String statusMessage) {
         showInstallationFinishedDialog(packageName, getStringFromStatus(this, result, blockingPackage), statusMessage,
@@ -1331,6 +1345,8 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
                                                int statusCode) {
         mLastInstallStatusCode = statusCode;
         mLastInstalledPackage = packageName;
+        // Whatever the screen showed before, the result names the app it's about (#118)
+        mDialogHelper.setTitle(getResultTitle(packageName));
         SpannableStringBuilder ssb = new SpannableStringBuilder(message);
         if (statusCode != STATUS_SUCCESS) {
             ssb.append("\n\n").append(PackageInstallerService.getRecoveryHintFromStatus(this, statusCode));

@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package io.github.muntashirakon.AppManager.apk.installer;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.app.Dialog;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Looper;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.shadows.ShadowDialog;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.settings.Ops;
+import io.github.muntashirakon.io.IoUtils;
+
+/**
+ * Installing a split bundle (.xapk, .apks, .apkm) used to end on "Undefined: App installed" (#118):
+ * the split signer check put the dialog back into its blank loading state, title included, and
+ * nothing set the title again before the result.
+ */
+@RunWith(RobolectricTestRunner.class)
+public class InstallerBundleTitleTest {
+    private static final long WAIT_MS = 60_000;
+
+    @Rule
+    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+    @Test
+    public void aBundleKeepsItsAppNameThroughTheInstallAndOnTheResult() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        String undefined = context.getString(R.string._undefined);
+        File bundle = copyFixture(temporaryFolder.newFile("AppManager_v2.5.22.apks"));
+        Ops.setAuthenticated(context, true);
+        Intent launch = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(bundle), "application/x-apks")
+                .setClass(context, PackageInstallerActivity.class);
+        ActivityController<PackageInstallerActivity> controller =
+                Robolectric.buildActivity(PackageInstallerActivity.class, launch).create().start().resume();
+        try {
+            PackageInstallerActivity activity = controller.get();
+            activity.onAuthenticated(null);
+            String label = waitForTitleOtherThan(undefined);
+            assertNotNull("The bundle never finished loading", label);
+
+            activity.triggerInstall();
+            assertEquals("The title changed while the split signers were checked", label, title());
+
+            activity.showInstallationFinishedDialog("io.github.muntashirakon.AppManager",
+                    PackageInstallerCompat.STATUS_SUCCESS, null, null);
+            assertEquals("The result must name the app", label, title());
+            assertNotEquals(undefined, title());
+        } finally {
+            controller.pause().stop().destroy();
+            Ops.setAuthenticated(context, false);
+        }
+    }
+
+    @Nullable
+    private static String waitForTitleOtherThan(@NonNull String undefined) throws InterruptedException {
+        long deadline = System.nanoTime() + WAIT_MS * 1_000_000L;
+        while (System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle();
+            String title = title();
+            if (title != null && !title.isEmpty() && !title.equals(undefined)) {
+                return title;
+            }
+            Thread.sleep(50);
+        }
+        return null;
+    }
+
+    @Nullable
+    private static String title() {
+        Dialog dialog = ShadowDialog.getLatestDialog();
+        if (dialog == null) {
+            return null;
+        }
+        TextView title = dialog.findViewById(io.github.muntashirakon.ui.R.id.title);
+        return title != null ? String.valueOf(title.getText()) : null;
+    }
+
+    @NonNull
+    private static File copyFixture(@NonNull File out) throws Exception {
+        ClassLoader classLoader = InstallerBundleTitleTest.class.getClassLoader();
+        assertNotNull(classLoader);
+        try (InputStream in = classLoader.getResourceAsStream("AppManager_v2.5.22.apks");
+             OutputStream os = new FileOutputStream(out)) {
+            assertNotNull(in);
+            IoUtils.copy(in, os);
+        }
+        return out;
+    }
+}

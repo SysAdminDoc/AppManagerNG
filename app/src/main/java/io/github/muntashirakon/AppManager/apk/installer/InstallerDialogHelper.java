@@ -69,6 +69,16 @@ public final class InstallerDialogHelper {
                 .setStartIcon(R.drawable.ic_get_app)
                 .setSubtitle(null)
                 .setEndIcon(null, null);
+        showProgress(cancelListener);
+    }
+
+    /**
+     * Shows the progress body under the title already there, so a check that runs after the
+     * package loaded keeps the app's name and icon (#118).
+     */
+    public void showProgress(View.OnClickListener cancelListener) {
+        // Options can't change while this runs
+        mTitleBuilder.setEndIcon(null, null);
         // Buttons
         mPositiveBtn.setVisibility(View.GONE);
         mNeutralBtn.setVisibility(View.GONE);
@@ -103,6 +113,10 @@ public final class InstallerDialogHelper {
         mMessage.setVisibility(View.VISIBLE);
         mMessage.setText(R.string.failed_to_fetch_package_info);
         mFragmentContainer.setVisibility(View.GONE);
+    }
+
+    public void setTitle(@NonNull CharSequence title) {
+        mTitleBuilder.setTitle(title);
     }
 
     public void onParseSuccess(CharSequence title, CharSequence subtitle, Drawable icon,
