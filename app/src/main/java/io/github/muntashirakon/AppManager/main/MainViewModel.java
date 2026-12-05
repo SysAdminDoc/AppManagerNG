@@ -89,6 +89,7 @@ import io.github.muntashirakon.AppManager.utils.ArrayUtils;
 import io.github.muntashirakon.AppManager.utils.ExUtils;
 import io.github.muntashirakon.AppManager.utils.MultithreadedExecutor;
 import io.github.muntashirakon.AppManager.utils.PackageUtils;
+import io.github.muntashirakon.AppManager.utils.CrossScriptSearch;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
 import io.github.muntashirakon.AppManager.utils.Utils;
 import io.github.muntashirakon.io.Path;
@@ -116,6 +117,8 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
     private String mSearchQuery;
     @AdvancedSearchView.SearchType
     private int mSearchType;
+    /** Whether search reads names across the Cyrillic and Latin alphabets, read again in {@link #onResume}. */
+    private volatile boolean mSearchAcrossScripts;
     private Future<?> mFilterResult;
     private final Map<String, ApplicationItem> mSelectedPackageApplicationItemMap = Collections.synchronizedMap(new LinkedHashMap<>());
     final MultithreadedExecutor executor = MultithreadedExecutor.getNewInstance();
@@ -133,6 +136,7 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
         mInstallDateStartMillis = Prefs.MainPage.getInstallDateStartMillis();
         mInstallDateEndMillis = Prefs.MainPage.getInstallDateEndMillis();
         mSelectedUsers = Prefs.MainPage.getFilteredUsers();
+        mSearchAcrossScripts = Prefs.MainPage.searchAcrossScripts();
         if ("".equals(mFilterProfileName)) mFilterProfileName = null;
     }
 
@@ -519,7 +523,11 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
 
     @AnyThread
     public void onResume() {
-        if ((mFilterFlags & MainListOptions.FILTER_RUNNING_APPS) != 0) {
+        boolean acrossScripts = Prefs.MainPage.searchAcrossScripts();
+        // Coming back from settings with the search across alphabets turned on or off shows its results right away
+        boolean searchChanged = acrossScripts != mSearchAcrossScripts && !TextUtils.isEmpty(mSearchQuery);
+        mSearchAcrossScripts = acrossScripts;
+        if (searchChanged || (mFilterFlags & MainListOptions.FILTER_RUNNING_APPS) != 0) {
             // Reload filters to get running apps again
             cancelIfRunning();
             mFilterResult = executor.submit(this::filterItemsByFlags);
@@ -823,20 +831,16 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
         }
         // Others
         filteredApplicationItems = new ArrayList<>();
+        String query = mSearchQuery;
+        int type = mSearchType;
+        // Reading names across alphabets only applies to Contains, the search that takes any part of a name (#31)
+        String[] crossScriptForms = mSearchAcrossScripts && type == AdvancedSearchView.SEARCH_TYPE_CONTAINS
+                ? CrossScriptSearch.forms(query) : null;
         for (ApplicationItem item : applicationItems) {
             if (ThreadUtils.isInterrupted()) {
                 return;
             }
-            boolean matches = AdvancedSearchView.matches(mSearchQuery, searchable(item.packageName), mSearchType);
-            if (!matches && mSearchType == AdvancedSearchView.SEARCH_TYPE_CONTAINS) {
-                matches = Utils.containsOrHasInitials(mSearchQuery, item.label);
-            } else if (!matches) {
-                matches = AdvancedSearchView.matches(mSearchQuery, searchable(item.label), mSearchType);
-            }
-            if (!matches && !TextUtils.isEmpty(item.userNote)) {
-                matches = AdvancedSearchView.matches(mSearchQuery, searchable(item.userNote), mSearchType);
-            }
-            if (matches) {
+            if (matchesQuery(item, query, type, crossScriptForms)) {
                 filteredApplicationItems.add(item);
             }
         }
@@ -844,12 +848,35 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
     }
 
     /**
+     * Whether {@code item} matches a search that isn't a regular expression. {@code crossScriptForms} are the
+     * query's {@link CrossScriptSearch#forms} when the search reads names across alphabets, otherwise null.
+     */
+    @VisibleForTesting
+    static boolean matchesQuery(@NonNull ApplicationItem item, @NonNull String query,
+                                @AdvancedSearchView.SearchType int type, @Nullable String[] crossScriptForms) {
+        boolean matches = AdvancedSearchView.matches(query, searchable(item.packageName, type), type);
+        if (!matches && type == AdvancedSearchView.SEARCH_TYPE_CONTAINS) {
+            matches = Utils.containsOrHasInitials(query, item.label);
+        } else if (!matches) {
+            matches = AdvancedSearchView.matches(query, searchable(item.label, type), type);
+        }
+        if (!matches && !TextUtils.isEmpty(item.userNote)) {
+            matches = AdvancedSearchView.matches(query, searchable(item.userNote, type), type);
+        }
+        if (!matches && crossScriptForms != null) {
+            matches = CrossScriptSearch.matches(crossScriptForms, item.label)
+                    || CrossScriptSearch.matches(crossScriptForms, item.packageName);
+        }
+        return matches;
+    }
+
+    /**
      * Contains compares lower-cased text. Prefix and Suffix ignore case themselves and need the text as written to
      * find camel case words (#31).
      */
     @NonNull
-    private String searchable(@NonNull String text) {
-        return mSearchType == AdvancedSearchView.SEARCH_TYPE_CONTAINS ? text.toLowerCase(Locale.ROOT) : text;
+    private static String searchable(@NonNull String text, @AdvancedSearchView.SearchType int type) {
+        return type == AdvancedSearchView.SEARCH_TYPE_CONTAINS ? text.toLowerCase(Locale.ROOT) : text;
     }
 
     @WorkerThread

@@ -882,6 +882,15 @@ public final class Prefs {
             AppPref.set(AppPref.PrefKey.PREF_MAIN_WINDOW_METADATA_FOLLOWS_SORT_BOOL, followsSort);
         }
 
+        /** Whether the app list search also reads names across the Cyrillic and Latin alphabets (#31). Off by default. */
+        public static boolean searchAcrossScripts() {
+            return AppPref.getBoolean(AppPref.PrefKey.PREF_MAIN_WINDOW_CROSS_SCRIPT_SEARCH_BOOL);
+        }
+
+        public static void setSearchAcrossScripts(boolean acrossScripts) {
+            AppPref.set(AppPref.PrefKey.PREF_MAIN_WINDOW_CROSS_SCRIPT_SEARCH_BOOL, acrossScripts);
+        }
+
         @MainListOptions.Filter
         public static int getFilters() {
             return AppPref.getInt(AppPref.PrefKey.PREF_MAIN_WINDOW_FILTER_FLAGS_INT);
