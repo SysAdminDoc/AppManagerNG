@@ -51,4 +51,17 @@
         android:textColor="?attr/colorOnSurfaceVariant"
         tools:text="1" />
 
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/description"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/premium_space_4"
+        android:ellipsize="end"
+        android:maxLines="3"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:visibility="gone"
+        tools:text="@string/settings_key_adb_enabled"
+        tools:visibility="visible" />
+
 </androidx.appcompat.widget.LinearLayoutCompat>

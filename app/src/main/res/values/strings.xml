@@ -3635,6 +3635,129 @@
     <string name="settings_editor_export">Export snapshot</string>
     <string name="settings_editor_exported">Snapshot saved</string>
     <string name="settings_editor_export_failed">Couldn\'t save the snapshot: <xliff:g id="reason" example="No space left">%1$s</xliff:g></string>
+    <string name="settings_editor_counts">Keys: <xliff:g id="total" example="312">%1$d</xliff:g> · Changed here: <xliff:g id="changed" example="4">%2$d</xliff:g></string>
+    <string name="settings_editor_counts_filtered">Showing <xliff:g id="shown" example="12">%3$d</xliff:g> · Keys: <xliff:g id="total" example="312">%1$d</xliff:g> · Changed here: <xliff:g id="changed" example="4">%2$d</xliff:g></string>
+    <string name="settings_editor_categories">Categories</string>
+    <string name="settings_editor_category_display">Display</string>
+    <string name="settings_editor_category_sound">Sound and vibration</string>
+    <string name="settings_editor_category_connectivity">Connectivity</string>
+    <string name="settings_editor_category_animations">Animations</string>
+    <string name="settings_editor_category_developer">Developer</string>
+    <string name="settings_editor_category_accessibility">Accessibility</string>
+    <string name="settings_editor_category_input">Keyboard and input</string>
+    <string name="settings_key_volume">Volume of one audio stream (ring, music, alarm, notification, voice call and so on), from 0 up to that stream\'s maximum, often 15. A suffix like _speaker or _headset is the level for that output.</string>
+    <string name="settings_key_accelerometer_rotation">Auto-rotate screen. 0 = off, 1 = on.</string>
+    <string name="settings_key_user_rotation">The screen\'s rotation while auto-rotate is off. 0 = portrait, 1 = 90 degrees, 2 = upside down, 3 = 270 degrees.</string>
+    <string name="settings_key_screen_brightness">Screen brightness when it\'s set by hand. Usually 1 to 255, some phones use a wider range.</string>
+    <string name="settings_key_screen_brightness_mode">How brightness is set. 0 = by hand, 1 = adaptive (automatic).</string>
+    <string name="settings_key_screen_brightness_for_vr">Screen brightness in VR mode, 1 to 255.</string>
+    <string name="settings_key_screen_auto_brightness_adj">How much brighter or dimmer adaptive brightness runs, from -1.0 to 1.0. 0 is the default.</string>
+    <string name="settings_key_screen_off_timeout">How long the screen stays on without a touch before it turns off, in milliseconds. 30000 is 30 seconds.</string>
+    <string name="settings_key_font_scale">Text size. 1.0 is the default, 1.3 makes text 30 percent bigger.</string>
+    <string name="settings_key_peak_refresh_rate">The highest refresh rate the screen may run at, in Hz, for example 60, 90 or 120.</string>
+    <string name="settings_key_min_refresh_rate">The lowest refresh rate the screen may drop to, in Hz. Setting it to the peak keeps the screen at its highest rate.</string>
+    <string name="settings_key_time_12_24">Clock format. 12 or 24, or empty to follow the language.</string>
+    <string name="settings_key_system_locales">The phone\'s languages in order, as language tags separated by commas, for example ru-RU,en-US.</string>
+    <string name="settings_key_haptic_feedback_enabled">Vibrate on touch for keys and other controls. 0 = off, 1 = on.</string>
+    <string name="settings_key_sound_effects_enabled">Touch sounds. 0 = off, 1 = on.</string>
+    <string name="settings_key_dtmf_tone">Dial pad tones. 0 = off, 1 = on.</string>
+    <string name="settings_key_dtmf_tone_type">How long dial pad tones play on CDMA networks. 0 = normal, 1 = long.</string>
+    <string name="settings_key_lockscreen_sounds_enabled">Sound when the screen locks and unlocks. 0 = off, 1 = on.</string>
+    <string name="settings_key_vibrate_when_ringing">Vibrate for calls as well as ringing. 0 = off, 1 = on.</string>
+    <string name="settings_key_ringtone">The default ringtone, as a content URI such as content://media/internal/audio/media/42. Empty means silent.</string>
+    <string name="settings_key_notification_sound">The default notification sound, as a content URI. Empty means silent.</string>
+    <string name="settings_key_alarm_alert">The default alarm sound, as a content URI.</string>
+    <string name="settings_key_sound_set">Set to 1 once the media scanner picked the default sound from the system image, so it isn\'t picked again. 0 = not picked yet.</string>
+    <string name="settings_key_notification_light_pulse">Blink the notification light when a notification comes in, on phones that have one. 0 = off, 1 = on.</string>
+    <string name="settings_key_hearing_aid">Hearing aid compatibility for calls. 0 = off, 1 = on.</string>
+    <string name="settings_key_hide_rotation_lock_toggle_for_accessibility">Hide the rotation lock switch from the accessibility settings. 0 = shown, 1 = hidden.</string>
+    <string name="settings_key_pointer_location">Developer option that draws the coordinates and trail of every touch on top of the screen. 0 = off, 1 = on.</string>
+    <string name="settings_key_show_touches">Developer option that shows a dot where the screen is touched. 0 = off, 1 = on.</string>
+    <string name="settings_key_pointer_speed">Mouse and touchpad pointer speed, from -7 (slowest) to 7 (fastest). 0 is the default.</string>
+    <string name="settings_key_show_password">Show each character briefly while typing a password. 0 = off, 1 = on.</string>
+    <string name="settings_key_status_bar_show_battery_percent">Show the battery percentage in the status bar. 0 = off, 1 = on. Some versions keep this elsewhere.</string>
+    <string name="settings_key_dim_screen">Old screen dimming switch, not used since Android 4.2.</string>
+    <string name="settings_key_android_id">The ID apps see for this device. Each app gets its own on Android 8 and later. It changes after a factory reset.</string>
+    <string name="settings_key_default_input_method">The keyboard in use, as package/service.</string>
+    <string name="settings_key_enabled_input_methods">Keyboards that are turned on, as package/service entries separated by colons.</string>
+    <string name="settings_key_show_ime_with_hard_keyboard">Keep the on-screen keyboard up while a physical keyboard is connected. 0 = off, 1 = on.</string>
+    <string name="settings_key_long_press_timeout">How long a touch and hold takes, in milliseconds. 400 is short, 1000 and 1500 are the longer choices.</string>
+    <string name="settings_key_accessibility_enabled">Whether any accessibility service is turned on. 0 = no, 1 = yes.</string>
+    <string name="settings_key_enabled_accessibility_services">Accessibility services that are turned on, as package/service entries separated by colons.</string>
+    <string name="settings_key_accessibility_display_magnification_enabled">Magnify the screen with a triple tap. 0 = off, 1 = on.</string>
+    <string name="settings_key_accessibility_display_inversion_enabled">Color inversion. 0 = off, 1 = on.</string>
+    <string name="settings_key_accessibility_display_daltonizer_enabled">Color correction. 0 = off, 1 = on. The kind is in accessibility_display_daltonizer.</string>
+    <string name="settings_key_accessibility_display_daltonizer">The kind of color correction. -1 = off, 0 = grayscale, 11 = red-green (protanomaly), 12 = green-red (deuteranomaly), 13 = blue-yellow (tritanomaly).</string>
+    <string name="settings_key_high_text_contrast_enabled">High contrast text. 0 = off, 1 = on.</string>
+    <string name="settings_key_tts_default_rate">Text-to-speech speed. 100 is normal, 200 is twice as fast.</string>
+    <string name="settings_key_tts_default_pitch">Text-to-speech pitch. 100 is normal.</string>
+    <string name="settings_key_enabled_notification_listeners">Apps allowed to read notifications, as package/service entries separated by colons.</string>
+    <string name="settings_key_location_mode">Location. 0 = off, 1 = sensors only (GPS), 2 = battery saving (network), 3 = high accuracy. Newer Android only tells off (0) from on (3).</string>
+    <string name="settings_key_mock_location">Allow mock locations, before Android 6. 0 = off, 1 = on. Later versions pick a mock location app in Developer options.</string>
+    <string name="settings_key_install_non_market_apps">Unknown sources, before Android 8. 0 = only the store may install apps, 1 = any app may. Later versions ask per app.</string>
+    <string name="settings_key_lock_screen_show_notifications">Show notifications on the lock screen. 0 = off, 1 = on.</string>
+    <string name="settings_key_lock_screen_allow_private_notifications">Show what notifications say on the lock screen, not just that they came. 0 = hide, 1 = show.</string>
+    <string name="settings_key_user_setup_complete">Set to 1 when this user finished the setup wizard.</string>
+    <string name="settings_key_doze_enabled">Ambient display: wake the screen dimly when a notification comes in. 0 = off, 1 = on.</string>
+    <string name="settings_key_doze_always_on">Always-on display. 0 = off, 1 = on.</string>
+    <string name="settings_key_screensaver_enabled">Screen saver while charging or docked. 0 = off, 1 = on.</string>
+    <string name="settings_key_night_display_activated">Night Light is on now. 0 = off, 1 = on.</string>
+    <string name="settings_key_night_display_auto_mode">When Night Light turns on by itself. 0 = never, 1 = at a set time, 2 = sunset to sunrise.</string>
+    <string name="settings_key_night_display_color_temperature">How warm Night Light makes the screen, in kelvin. Lower is warmer.</string>
+    <string name="settings_key_ui_night_mode">Dark theme. 0 = automatic, 1 = off, 2 = on, 3 = on a schedule.</string>
+    <string name="settings_key_display_density_forced">Display size override in dpi. Delete it to go back to the default size.</string>
+    <string name="settings_key_navigation_mode">System navigation. 0 = three buttons, 1 = two buttons, 2 = gestures. Changing it here may not take effect until the matching overlay is turned on.</string>
+    <string name="settings_key_sysui_qs_tiles">The Quick Settings tiles in order, separated by commas. Third-party tiles look like custom(package/service).</string>
+    <string name="settings_key_immersive_mode_confirmations">Apps that already showed the full-screen hint. Delete it to see the hints again.</string>
+    <string name="settings_key_notification_badging">Notification dots on app icons. 0 = off, 1 = on.</string>
+    <string name="settings_key_camera_double_tap_power_gesture_disabled">Press the power button twice to open the camera. 0 = gesture on, 1 = gesture off.</string>
+    <string name="settings_key_skip_first_use_hints">Skip the hints apps show the first time they\'re used. 0 = show them, 1 = skip them.</string>
+    <string name="settings_key_backup_enabled">Android backup. 0 = off, 1 = on.</string>
+    <string name="settings_key_bluetooth_name">The name other devices see over Bluetooth.</string>
+    <string name="settings_key_assistant">The assistant app, as package/service. Empty means none.</string>
+    <string name="settings_key_adb_enabled">USB debugging. 0 = off, 1 = on.</string>
+    <string name="settings_key_adb_wifi_enabled">Wireless debugging, Android 11 and later. 0 = off, 1 = on.</string>
+    <string name="settings_key_development_settings_enabled">Developer options. 0 = hidden and off, 1 = shown and on.</string>
+    <string name="settings_key_always_finish_activities">Don\'t keep activities: close every screen as soon as you leave it. 0 = off, 1 = on.</string>
+    <string name="settings_key_debug_app">The package name of the app picked for debugging in Developer options.</string>
+    <string name="settings_key_wait_for_debugger">Make the debug app wait for a debugger before it starts. 0 = off, 1 = on.</string>
+    <string name="settings_key_enable_freeform_support">Allow freeform (floating) windows. 0 = off, 1 = on. Takes effect after a restart.</string>
+    <string name="settings_key_hidden_api_policy">Which hidden Android APIs apps may call. 0 = all, 1 = all but each use is logged, 2 = blocked as Android normally does. Delete it to go back to the default.</string>
+    <string name="settings_key_settings_enable_monitor_phantom_procs">Android 12L and later stop apps that start too many child processes. false = don\'t stop them (Termux and similar apps), true = the default.</string>
+    <string name="settings_key_window_animation_scale">Speed of window animations. 1.0 = normal, 0.5 = twice as fast, 0 = off.</string>
+    <string name="settings_key_transition_animation_scale">Speed of screen transitions. 1.0 = normal, 0.5 = twice as fast, 0 = off.</string>
+    <string name="settings_key_animator_duration_scale">Speed of animations inside apps. 1.0 = normal, 0.5 = twice as fast, 0 = off.</string>
+    <string name="settings_key_airplane_mode_on">Airplane mode. 0 = off, 1 = on. Writing it doesn\'t tell the radios, so use the Quick Settings tile instead.</string>
+    <string name="settings_key_wifi_on">Whether Wi-Fi is on. 0 = off, other values mean on. Writing it doesn\'t turn Wi-Fi on or off.</string>
+    <string name="settings_key_bluetooth_on">Whether Bluetooth is on. 0 = off, 1 = on. Writing it doesn\'t turn Bluetooth on or off.</string>
+    <string name="settings_key_mobile_data">Mobile data. 0 = off, 1 = on.</string>
+    <string name="settings_key_mobile_data_always_on">Keep mobile data up even on Wi-Fi, for faster switching. 0 = off, 1 = on. Uses more battery.</string>
+    <string name="settings_key_data_roaming">Data roaming. 0 = off, 1 = on.</string>
+    <string name="settings_key_wifi_scan_always_enabled">Let apps scan for Wi-Fi networks to find your location even when Wi-Fi is off. 0 = off, 1 = on.</string>
+    <string name="settings_key_ble_scan_always_enabled">Let apps scan for Bluetooth devices to find your location even when Bluetooth is off. 0 = off, 1 = on.</string>
+    <string name="settings_key_private_dns_mode">Private DNS. off, opportunistic (automatic), or hostname (use the server in private_dns_specifier).</string>
+    <string name="settings_key_private_dns_specifier">The Private DNS server\'s host name, used when private_dns_mode is hostname.</string>
+    <string name="settings_key_captive_portal_mode">Sign-in page detection on Wi-Fi. 0 = don\'t check, 1 = ask to sign in (default), 2 = avoid networks that need it.</string>
+    <string name="settings_key_captive_portal_http_url">The HTTP address Android loads to check a network reaches the internet.</string>
+    <string name="settings_key_captive_portal_https_url">The HTTPS address Android loads to check a network reaches the internet.</string>
+    <string name="settings_key_preferred_network_mode">Preferred mobile network type, a number from the radio\'s list (for example 9 = LTE, 3G or 2G on many phones). One value per SIM, separated by commas.</string>
+    <string name="settings_key_device_name">The device name other devices and the network see.</string>
+    <string name="settings_key_stay_on_while_plugged_in">Keep the screen on while charging. Add up the sources: 1 = AC charger, 2 = USB, 4 = wireless, 8 = dock. 0 = off, 7 = all three chargers.</string>
+    <string name="settings_key_low_power">Battery Saver. 0 = off, 1 = on.</string>
+    <string name="settings_key_low_power_trigger_level">Turn Battery Saver on at this battery percentage. 0 = never.</string>
+    <string name="settings_key_adaptive_battery_management_enabled">Adaptive Battery, which limits apps you rarely use. 0 = off, 1 = on.</string>
+    <string name="settings_key_app_standby_enabled">App standby, which holds back apps that haven\'t been used for a while. 0 = off, 1 = on.</string>
+    <string name="settings_key_charging_sounds_enabled">Sound and vibration when charging starts. 0 = off, 1 = on.</string>
+    <string name="settings_key_auto_time">Take the date and time from the network. 0 = off, 1 = on.</string>
+    <string name="settings_key_auto_time_zone">Take the time zone from the network. 0 = off, 1 = on.</string>
+    <string name="settings_key_zen_mode">Do Not Disturb. 0 = off, 1 = priority only, 2 = total silence, 3 = alarms only.</string>
+    <string name="settings_key_heads_up_notifications_enabled">Pop-up (heads-up) notifications. 0 = off, 1 = on.</string>
+    <string name="settings_key_package_verifier_enable">Check apps as they\'re installed (Play Protect on Google phones). 0 = off, 1 = on.</string>
+    <string name="settings_key_verifier_verify_adb_installs">Check apps installed over ADB too. 0 = off, 1 = on.</string>
+    <string name="settings_key_policy_control">Full screen (immersive) rules before Android 11, for example immersive.full=* hides both bars in every app. Delete it to go back to normal.</string>
+    <string name="settings_key_ota_disable_automatic_update">Stop system updates from installing by themselves on restart. 0 = install them, 1 = wait.</string>
+    <string name="settings_key_device_provisioned">Set to 1 once the device finished its first setup.</string>
+    <string name="settings_key_boot_count">How many times the device has started. Android counts it, so there\'s no need to change it.</string>
     <string name="select_a_dex2oat_compiler_filter"><tt>dex2oat</tt> compiler filter</string>
     <string name="optimize_option_compile_layouts">Compile layout resources</string>
     <string name="optimize_option_clear_profile_data">Clear previous profile data</string>

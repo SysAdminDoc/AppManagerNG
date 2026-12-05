@@ -35,6 +35,7 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
@@ -47,8 +48,10 @@ import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import io.github.muntashirakon.AppManager.BaseActivity;
 import io.github.muntashirakon.AppManager.R;
@@ -76,6 +79,9 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
             });
     private LinearProgressIndicator mProgressIndicator;
     private TextView mModeNote;
+    private TextView mCounts;
+    private View mCategoryScroll;
+    private ChipGroup mCategoryChips;
     private FloatingActionButton mAddButton;
     private RecyclerView mList;
     private TextView mEmptyTitle;
@@ -101,6 +107,9 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
         mProgressIndicator = findViewById(R.id.progress_linear);
         mProgressIndicator.setVisibilityAfterHide(View.GONE);
         mModeNote = findViewById(R.id.mode_note);
+        mCounts = findViewById(R.id.counts);
+        mCategoryScroll = findViewById(R.id.category_scroll);
+        mCategoryChips = findViewById(R.id.category_chips);
         mAddButton = findViewById(R.id.floatingActionButton);
         UiUtils.applyWindowInsetsAsMargin(mAddButton);
         mAddButton.setOnClickListener(v -> showEntryDialog(null));
@@ -115,6 +124,8 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
         mList.setEmptyView(emptyView);
         UiUtils.applyWindowInsetsAsPaddingNoTop(mList);
         mEntryAdapter = new EntryAdapter(this, this::showEntryDialog);
+        mEntryAdapter.setCategory(mViewModel.getCategory());
+        mEntryAdapter.setOnFilteredListener(this::showCounts);
         SettingsEditorViewModel viewModel = mViewModel;
         mChangeAdapter = new ChangeAdapter(viewModel::revert);
 
@@ -216,6 +227,8 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
         if (tab == TAB_CHANGES) {
             mList.setAdapter(mChangeAdapter);
             mModeNote.setVisibility(View.GONE);
+            mCounts.setVisibility(View.GONE);
+            mCategoryScroll.setVisibility(View.GONE);
             mAddButton.hide();
             mEmptyTitle.setText(R.string.settings_editor_changes_empty_title);
             mEmptySummary.setText(R.string.settings_editor_changes_empty_summary);
@@ -238,7 +251,8 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
         }
         mProgressIndicator.hide();
         mState = state;
-        mEntryAdapter.setEntries(state.entries);
+        showCategories(state.entries);
+        mEntryAdapter.setEntries(state.entries, state.changedKeys);
         mEmptyTitle.setText(R.string.settings_editor_empty_title);
         if (state.error != null) {
             mEmptySummary.setText(getString(R.string.settings_editor_read_failed, state.error));
@@ -251,6 +265,67 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
             mAddButton.hide();
         }
         showModeNote(state);
+    }
+
+    /** All, then one chip per category the table has keys in. */
+    private void showCategories(@NonNull List<SettingEntry> entries) {
+        if (mViewModel == null) {
+            return;
+        }
+        Set<SettingDescriptions.Category> present = EnumSet.noneOf(SettingDescriptions.Category.class);
+        for (SettingEntry entry : entries) {
+            present.add(SettingDescriptions.getCategory(entry.key));
+        }
+        SettingDescriptions.Category selected = mViewModel.getCategory();
+        if (selected != null && !present.contains(selected)) {
+            // This table has nothing in the category picked on another one.
+            selected = null;
+            mViewModel.setCategory(null);
+            mEntryAdapter.setCategory(null);
+        }
+        mCategoryChips.setOnCheckedStateChangeListener(null);
+        mCategoryChips.removeAllViews();
+        addCategoryChip(null, selected == null);
+        for (SettingDescriptions.Category category : SettingDescriptions.Category.values()) {
+            if (present.contains(category)) {
+                addCategoryChip(category, category == selected);
+            }
+        }
+        mCategoryChips.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (checkedIds.isEmpty() || mViewModel == null) {
+                return;
+            }
+            Chip chip = group.findViewById(checkedIds.get(0));
+            SettingDescriptions.Category category = chip != null
+                    ? (SettingDescriptions.Category) chip.getTag() : null;
+            mViewModel.setCategory(category);
+            mEntryAdapter.setCategory(category);
+        });
+        // Only worth a row when there's something to pick between.
+        mCategoryScroll.setVisibility(present.size() > 1 ? View.VISIBLE : View.GONE);
+    }
+
+    private void addCategoryChip(@Nullable SettingDescriptions.Category category, boolean checked) {
+        Chip chip = (Chip) getLayoutInflater().inflate(R.layout.item_chip_filter, mCategoryChips, false);
+        chip.setId(View.generateViewId());
+        chip.setTag(category);
+        chip.setText(category != null ? category.label : R.string.all);
+        mCategoryChips.addView(chip);
+        chip.setChecked(checked);
+    }
+
+    /** "Keys: 312 · Changed here: 4", with how many are shown when a search or a category narrows the list. */
+    private void showCounts() {
+        if (mState == null || mViewModel == null || mViewModel.isShowingChanges()) {
+            mCounts.setVisibility(View.GONE);
+            return;
+        }
+        int total = mEntryAdapter.getTotalCount();
+        int changed = mEntryAdapter.getChangedCount();
+        mCounts.setText(mEntryAdapter.isFiltered()
+                ? getString(R.string.settings_editor_counts_filtered, total, changed, mEntryAdapter.getItemCount())
+                : getString(R.string.settings_editor_counts, total, changed));
+        mCounts.setVisibility(View.VISIBLE);
     }
 
     /** One line on what can be changed without root, ADB or Shizuku. */
@@ -343,6 +418,7 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
         TextInputEditText keyField = view.findViewById(R.id.key);
         TextInputEditText valueField = view.findViewById(R.id.value);
         TextView riskNote = view.findViewById(R.id.risk_note);
+        TextView description = view.findViewById(R.id.description);
         if (adding) {
             keyField.addTextChangedListener(new TextWatcher() {
                 @Override
@@ -357,6 +433,7 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
                 public void afterTextChanged(Editable s) {
                     keyLayout.setError(null);
                     showRiskNote(riskNote, s.toString().trim());
+                    showDescription(description, s.toString().trim());
                 }
             });
         } else {
@@ -364,6 +441,7 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
             keyField.setEnabled(false);
             valueField.setText(entry.value);
             showRiskNote(riskNote, entry.key);
+            showDescription(description, entry.key);
         }
         valueField.setEnabled(editable);
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
@@ -420,6 +498,16 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
         }
     }
 
+    private static void showDescription(@NonNull TextView description, @NonNull String key) {
+        int text = SettingDescriptions.getDescription(key);
+        if (text != 0) {
+            description.setText(text);
+            description.setVisibility(View.VISIBLE);
+        } else {
+            description.setVisibility(View.GONE);
+        }
+    }
+
     @NonNull
     static String tableLabel(@NonNull Context context, @NonNull SettingsTable table) {
         switch (table) {
@@ -444,21 +532,35 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
     @VisibleForTesting
     static final class EntryAdapter extends RecyclerView.Adapter<EntryAdapter.ViewHolder> {
         @NonNull
+        private final Context mContext;
+        @NonNull
         private final OnEntryClickListener mListener;
         private final int mHighlightColor;
         @NonNull
         private List<SettingEntry> mAll = Collections.emptyList();
+        @NonNull
+        private Set<String> mChangedKeys = Collections.emptySet();
         private final List<SettingEntry> mShown = new ArrayList<>();
         @NonNull
         private String mQuery = "";
+        @Nullable
+        private SettingDescriptions.Category mCategory;
+        @Nullable
+        private Runnable mOnFiltered;
 
         EntryAdapter(@NonNull Context context, @NonNull OnEntryClickListener listener) {
+            mContext = context;
             mListener = listener;
             mHighlightColor = ColorCodes.getQueryStringHighlightColor(context);
         }
 
         void setEntries(@NonNull List<SettingEntry> entries) {
+            setEntries(entries, Collections.emptySet());
+        }
+
+        void setEntries(@NonNull List<SettingEntry> entries, @NonNull Set<String> changedKeys) {
             mAll = entries;
+            mChangedKeys = changedKeys;
             refilter();
         }
 
@@ -467,16 +569,52 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
             refilter();
         }
 
+        /** Shows only the keys of one category, or all of them for {@code null}. */
+        void setCategory(@Nullable SettingDescriptions.Category category) {
+            mCategory = category;
+            refilter();
+        }
+
+        void setOnFilteredListener(@Nullable Runnable listener) {
+            mOnFiltered = listener;
+        }
+
+        int getTotalCount() {
+            return mAll.size();
+        }
+
+        /** How many keys of this table were changed in the editor, deleted ones included. */
+        int getChangedCount() {
+            return mChangedKeys.size();
+        }
+
+        boolean isFiltered() {
+            return !mQuery.isEmpty() || mCategory != null;
+        }
+
         private void refilter() {
             int previousCount = mShown.size();
             mShown.clear();
             for (SettingEntry entry : mAll) {
+                if (mCategory != null && SettingDescriptions.getCategory(entry.key) != mCategory) {
+                    continue;
+                }
                 if (mQuery.isEmpty() || entry.key.toLowerCase(Locale.ROOT).contains(mQuery)
-                        || (entry.value != null && entry.value.toLowerCase(Locale.ROOT).contains(mQuery))) {
+                        || (entry.value != null && entry.value.toLowerCase(Locale.ROOT).contains(mQuery))
+                        || describes(entry.key, mQuery)) {
                     mShown.add(entry);
                 }
             }
             AdapterUtils.notifyDataSetChanged(this, previousCount, mShown.size());
+            if (mOnFiltered != null) {
+                mOnFiltered.run();
+            }
+        }
+
+        /** A search for "rotation" or "brightness" also finds keys whose description says so. */
+        private boolean describes(@NonNull String key, @NonNull String query) {
+            int description = SettingDescriptions.getDescription(key);
+            return description != 0 && mContext.getString(description).toLowerCase(Locale.ROOT).contains(query);
         }
 
         @NonNull
@@ -495,6 +633,13 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
             holder.value.setText(entry.value != null ? entry.value
                     : context.getString(R.string.settings_editor_not_set));
             holder.riskyChip.setVisibility(RiskyKeys.isRisky(entry.key) ? View.VISIBLE : View.GONE);
+            int description = SettingDescriptions.getDescription(entry.key);
+            if (description != 0) {
+                holder.description.setText(description);
+                holder.description.setVisibility(View.VISIBLE);
+            } else {
+                holder.description.setVisibility(View.GONE);
+            }
             holder.itemView.setOnClickListener(v -> mListener.onEntryClick(entry));
         }
 
@@ -506,12 +651,14 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
         static final class ViewHolder extends RecyclerView.ViewHolder {
             final TextView key;
             final TextView value;
+            final TextView description;
             final Chip riskyChip;
 
             ViewHolder(@NonNull View itemView) {
                 super(itemView);
                 key = itemView.findViewById(R.id.key);
                 value = itemView.findViewById(R.id.value);
+                description = itemView.findViewById(R.id.description);
                 riskyChip = itemView.findViewById(R.id.risky_chip);
             }
         }

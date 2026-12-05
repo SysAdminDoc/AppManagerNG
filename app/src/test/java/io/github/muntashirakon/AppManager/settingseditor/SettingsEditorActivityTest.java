@@ -19,6 +19,8 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.test.core.app.ApplicationProvider;
 
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -176,6 +178,71 @@ public class SettingsEditorActivityTest {
         assertFalse(dialog.findViewById(R.id.value).isEnabled());
         assertEquals(mApp.getString(R.string.copy), dialog.getButton(DialogInterface.BUTTON_POSITIVE).getText());
         assertEquals(View.GONE, dialog.getButton(DialogInterface.BUTTON_NEUTRAL).getVisibility());
+    }
+
+    /** #48, #31: known keys say what they do, in the row and the dialog, and a search reads that too. */
+    @Test
+    public void knownKeysAreDescribedAndFoundByTheirDescription() {
+        SettingsEditorActivity activity = open();
+        selectTab(activity, 1);
+        waitForRows(activity, 2);
+
+        TextView description = row(activity, 0).findViewById(R.id.description);
+        assertEquals(View.VISIBLE, description.getVisibility());
+        assertEquals(mApp.getString(R.string.settings_key_adb_enabled), description.getText().toString());
+        // A vendor or unknown key has nothing to say.
+        assertEquals(View.GONE, row(activity, 1).findViewById(R.id.description).getVisibility());
+
+        click(row(activity, 0));
+        TextView dialogDescription = activity.getOpenDialog().findViewById(R.id.description);
+        assertEquals(View.VISIBLE, dialogDescription.getVisibility());
+        assertEquals(mApp.getString(R.string.settings_key_adb_enabled), dialogDescription.getText().toString());
+        activity.getOpenDialog().dismiss();
+
+        // "USB debugging" is only in adb_enabled's description.
+        activity.onQueryTextChange("USB debugging");
+        waitForRows(activity, 1);
+        assertEquals("adb_enabled", text(row(activity, 0), R.id.key));
+    }
+
+    /** #31: each table counts its keys and the ones changed here, and category chips narrow it. */
+    @Test
+    public void theTableIsCountedAndFilteredByCategory() {
+        SettingsEditorActivity activity = open();
+        selectTab(activity, 1);
+        waitForRows(activity, 2);
+        TextView counts = activity.findViewById(R.id.counts);
+        assertEquals(View.VISIBLE, counts.getVisibility());
+        assertEquals(mApp.getString(R.string.settings_editor_counts, 2, 0), counts.getText().toString());
+
+        ChipGroup chips = activity.findViewById(R.id.category_chips);
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.category_scroll).getVisibility());
+        // All, then only the categories this table has keys in.
+        assertEquals(3, chips.getChildCount());
+        assertEquals(mApp.getString(R.string.all), ((Chip) chips.getChildAt(0)).getText().toString());
+        assertTrue(((Chip) chips.getChildAt(0)).isChecked());
+        assertEquals(mApp.getString(R.string.settings_editor_category_developer),
+                ((Chip) chips.getChildAt(1)).getText().toString());
+        assertEquals(mApp.getString(R.string.security), ((Chip) chips.getChildAt(2)).getText().toString());
+
+        click(chips.getChildAt(2));
+        waitForRows(activity, 1);
+        assertEquals("lock_screen_owner_info", text(row(activity, 0), R.id.key));
+        assertEquals(mApp.getString(R.string.settings_editor_counts_filtered, 2, 0, 1), counts.getText().toString());
+
+        // A change made here counts once, however often the key changes.
+        click(chips.getChildAt(0));
+        waitForRows(activity, 2);
+        click(row(activity, 0));
+        AlertDialog dialog = activity.getOpenDialog();
+        ((TextView) dialog.findViewById(R.id.value)).setText("0");
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        waitFor(() -> mApp.getString(R.string.settings_editor_counts, 2, 1).equals(counts.getText().toString()));
+
+        // The Changes tab has no counts or chips of its own.
+        selectTab(activity, 3);
+        assertEquals(View.GONE, counts.getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.category_scroll).getVisibility());
     }
 
     @NonNull

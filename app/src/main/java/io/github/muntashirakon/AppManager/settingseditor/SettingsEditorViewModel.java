@@ -23,8 +23,10 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -57,14 +59,18 @@ public class SettingsEditorViewModel extends AndroidViewModel {
         public final String error;
         public final boolean privileged;
         public final boolean writable;
+        /** The keys of this table changed in the editor, as the Changes tab lists them. */
+        @NonNull
+        public final Set<String> changedKeys;
 
         TableState(@NonNull SettingsTable table, @NonNull List<SettingEntry> entries, @Nullable String error,
-                   boolean privileged, boolean writable) {
+                   boolean privileged, boolean writable, @NonNull Set<String> changedKeys) {
             this.table = table;
             this.entries = entries;
             this.error = error;
             this.privileged = privileged;
             this.writable = writable;
+            this.changedKeys = changedKeys;
         }
     }
 
@@ -97,6 +103,8 @@ public class SettingsEditorViewModel extends AndroidViewModel {
     @NonNull
     private SettingsTable mTable = SettingsTable.SYSTEM;
     private boolean mShowingChanges;
+    @Nullable
+    private SettingDescriptions.Category mCategory;
 
     public SettingsEditorViewModel(@NonNull Application application) {
         super(application);
@@ -134,6 +142,16 @@ public class SettingsEditorViewModel extends AndroidViewModel {
 
     public boolean isShowingChanges() {
         return mShowingChanges;
+    }
+
+    /** The category chip picked, or {@code null} for all keys. Kept across rotations. */
+    @Nullable
+    public SettingDescriptions.Category getCategory() {
+        return mCategory;
+    }
+
+    public void setCategory(@Nullable SettingDescriptions.Category category) {
+        mCategory = category;
     }
 
     public void showTable(@NonNull SettingsTable table) {
@@ -217,14 +235,27 @@ public class SettingsEditorViewModel extends AndroidViewModel {
     private void loadTable(@NonNull SettingsTable table) {
         SettingsBackend backend = backend();
         boolean writable = backend.canWrite(table);
+        Set<String> changedKeys = changedKeys(auditLog().readNewestFirst(), table);
         try {
             mTableState.postValue(new TableState(table, backend.list(table), null, backend.isPrivileged(),
-                    writable));
+                    writable, changedKeys));
         } catch (IOException e) {
             Log.w(TAG, "Could not list %s", e, table.shellName);
             mTableState.postValue(new TableState(table, Collections.emptyList(), String.valueOf(e.getMessage()),
-                    backend.isPrivileged(), writable));
+                    backend.isPrivileged(), writable, changedKeys));
         }
+    }
+
+    /** Each key of {@code table} changed in the editor once, however many times it was changed. */
+    @NonNull
+    static Set<String> changedKeys(@NonNull List<SettingsChange> changes, @NonNull SettingsTable table) {
+        Set<String> keys = new HashSet<>();
+        for (SettingsChange change : changes) {
+            if (change.table == table && !change.isNoOp()) {
+                keys.add(change.key);
+            }
+        }
+        return Collections.unmodifiableSet(keys);
     }
 
     @WorkerThread
