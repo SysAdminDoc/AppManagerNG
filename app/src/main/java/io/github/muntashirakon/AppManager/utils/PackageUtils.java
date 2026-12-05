@@ -918,7 +918,7 @@ public final class PackageUtils {
             builder.append("\n").append(getTitleText(ctx, ctx.getString(R.string.critical_exts)));
             for (String oid : critSet) {
                 builder.append("\n- ")
-                        .append(getPrimaryText(ctx, getCertificateExtensionLabel(oid) + separator))
+                        .append(getPrimaryText(ctx, getCertificateExtensionLabel(ctx, oid) + separator))
                         .append(getMonospacedText(HexEncoding.encodeToString(certificate.getExtensionValue(oid), false)));
             }
         }
@@ -927,7 +927,7 @@ public final class PackageUtils {
             builder.append("\n").append(getTitleText(ctx, ctx.getString(R.string.non_critical_exts)));
             for (String oid : nonCritSet) {
                 builder.append("\n- ")
-                        .append(getPrimaryText(ctx, getCertificateExtensionLabel(oid) + separator))
+                        .append(getPrimaryText(ctx, getCertificateExtensionLabel(ctx, oid) + separator))
                         .append(getMonospacedText(HexEncoding.encodeToString(certificate.getExtensionValue(oid), false)));
             }
         }
@@ -936,11 +936,11 @@ public final class PackageUtils {
 
     @VisibleForTesting
     @NonNull
-    static String getCertificateExtensionLabel(@NonNull String oid) {
+    static String getCertificateExtensionLabel(@NonNull Context context, @NonNull String oid) {
         String oidName = OidMap.getName(oid);
-        String description = OidMap.getDescription(oid);
+        int description = OidMap.getDescriptionRes(oid);
         String label = oidName != null ? oidName : oid;
-        return description != null ? label + " (" + description + ")" : label;
+        return description != 0 ? label + " (" + context.getString(description) + ")" : label;
     }
 
     @NonNull

@@ -2923,7 +2923,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
             if (certificates != null) {
                 for (X509Certificate certificate : certificates) {
                     AppDetailsItem<X509Certificate> item = new AppDetailsItem<>(certificate);
-                    item.name = "Signer Certificate";
+                    item.name = getApplication().getString(R.string.signer_certificate);
                     appDetailsItems.add(item);
                 }
             } else {
@@ -2935,7 +2935,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 X509Certificate certificate = signerInfo.getSourceStampCert();
                 if (certificate != null) {
                     AppDetailsItem<X509Certificate> item = new AppDetailsItem<>(certificate);
-                    item.name = "SourceStamp Certificate";
+                    item.name = getApplication().getString(R.string.source_stamp_certificate);
                     appDetailsItems.add(item);
                 }
             }
@@ -2944,7 +2944,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
             if (certificates != null) {
                 for (X509Certificate certificate : certificates) {
                     AppDetailsItem<X509Certificate> item = new AppDetailsItem<>(certificate);
-                    item.name = "Certificate for Lineage";
+                    item.name = getApplication().getString(R.string.lineage_certificate);
                     appDetailsItems.add(item);
                 }
             }
