@@ -52,6 +52,51 @@ public class AdvancedSearchViewTest {
                 single, !collection.isEmpty());
     }
 
+    /** #31: Prefix finds the start of any word, after a space, a dot, a dash, an underscore or a camel case capital. */
+    @Test
+    public void prefixMatchesTheStartOfTheTextOrOfAnyWord() {
+        int prefix = AdvancedSearchView.SEARCH_TYPE_PREFIX;
+        assertTrue(AdvancedSearchView.matches("app", "App Manager", prefix));
+        assertTrue(AdvancedSearchView.matches("manager", "App Manager", prefix));
+        assertTrue(AdvancedSearchView.matches("manager ng", "App Manager NG", prefix));
+        assertTrue(AdvancedSearchView.matches("manager", "AppManagerNG", prefix));
+        assertTrue(AdvancedSearchView.matches("server", "HTTPServer", prefix));
+        assertTrue(AdvancedSearchView.matches("google", "com.google.android.gms", prefix));
+        assertTrue(AdvancedSearchView.matches("news", "my-news_reader", prefix));
+        assertTrue(AdvancedSearchView.matches("reader", "my-news_reader", prefix));
+        assertTrue(AdvancedSearchView.matches("com.", "com.termux", prefix));
+        // Not from the middle of a word
+        assertFalse(AdvancedSearchView.matches("droid", "com.google.android.gms", prefix));
+        assertFalse(AdvancedSearchView.matches("anager", "App Manager", prefix));
+        assertFalse(AdvancedSearchView.matches("pp", "AppManagerNG", prefix));
+    }
+
+    /** #31: Suffix finds the end of any word the same way, never the middle of one. */
+    @Test
+    public void suffixMatchesTheEndOfTheTextOrOfAnyWord() {
+        int suffix = AdvancedSearchView.SEARCH_TYPE_SUFFIX;
+        assertTrue(AdvancedSearchView.matches("ng", "App Manager NG", suffix));
+        assertTrue(AdvancedSearchView.matches("manager", "App Manager NG", suffix));
+        assertTrue(AdvancedSearchView.matches("app", "App Manager", suffix));
+        assertTrue(AdvancedSearchView.matches("manager", "AppManagerNG", suffix));
+        assertTrue(AdvancedSearchView.matches("android", "com.google.android.gms", suffix));
+        assertTrue(AdvancedSearchView.matches("gms", "com.google.android.gms", suffix));
+        assertTrue(AdvancedSearchView.matches("news", "my-news_reader", suffix));
+        assertTrue(AdvancedSearchView.matches("nolabel", "com.example.nolabel", suffix));
+        // Never the middle of a word
+        assertFalse(AdvancedSearchView.matches("ndroi", "com.google.android.gms", suffix));
+        assertFalse(AdvancedSearchView.matches("anag", "App Manager", suffix));
+        assertFalse(AdvancedSearchView.matches("oogl", "com.google.android.gms", suffix));
+    }
+
+    /** Callers hand Prefix and Suffix a lower-cased query, and the text as written so camel case still splits. */
+    @Test
+    public void prefixAndSuffixIgnoreCase() {
+        assertTrue(AdvancedSearchView.matches("files", "Material Files", AdvancedSearchView.SEARCH_TYPE_PREFIX));
+        assertTrue(AdvancedSearchView.matches("material", "Material Files", AdvancedSearchView.SEARCH_TYPE_SUFFIX));
+        assertTrue(AdvancedSearchView.matches("files", "material files", AdvancedSearchView.SEARCH_TYPE_PREFIX));
+    }
+
     @Test
     public void relatedWordsMatchByMeaningAndByText() {
         assertTrue(AdvancedSearchView.matches("internet", "Wi-Fi is off", AdvancedSearchView.SEARCH_TYPE_RELATED));

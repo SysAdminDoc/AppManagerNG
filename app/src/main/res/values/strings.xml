@@ -2638,6 +2638,8 @@
     <string name="search_type_suffix">Suffix</string>
     <string name="search_type_regular_expressions">Regex</string>
     <string name="search_type_related">Related words</string>
+    <string name="search_regex_help">Regex help</string>
+    <string name="search_regex_help_text">A regular expression is found anywhere in a name, and it keeps its case. What matches is highlighted.\n\n.   any one character, a.p\n?   the one before it or nothing, ng?\n*   the one before it, any number of times\n+   the one before it, once or more, ap+\n\\. \\? \\+   the character itself\n[abc]   one of these characters\n[^abc]   any character but these\n^   the start of the name, ^com\n$   the end of the name, app$\n\\d   a digit\n\\w   a letter, digit or _\n\\s   a space\n(app|file)   either one\n(?i)   at the start, ignore case\n^[^a]*$   names with no a in them</string>
     <string name="toggle_internet">Use the Internet</string>
     <string name="pref_toggle_internet_msg">Enable optional Internet features in AppManagerNG.</string>
     <string name="pref_toggle_internet_msg_floss_disabled">Optional Internet features are disabled in this FLOSS build. Install the full build from GitHub Releases to enable VirusTotal and debloat-definition auto-updates.</string>

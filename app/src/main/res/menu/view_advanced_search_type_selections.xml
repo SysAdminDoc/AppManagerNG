@@ -22,4 +22,8 @@
         android:title="@string/search_type_related"
         android:visible="false" />
 
+    <item
+        android:id="@+id/action_search_regex_help"
+        android:title="@string/search_regex_help" />
+
 </menu>

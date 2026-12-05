@@ -312,6 +312,11 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
         return mSearchQuery;
     }
 
+    @AdvancedSearchView.SearchType
+    public int getSearchType() {
+        return mSearchType;
+    }
+
     public void setSearchQuery(String searchQuery, @AdvancedSearchView.SearchType int searchType) {
         String normalized = normalizeSearchQuery(searchQuery, searchType);
         // Coalesce: a debounced or repeated callback with an unchanged normalized query/type
@@ -822,21 +827,29 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
             if (ThreadUtils.isInterrupted()) {
                 return;
             }
-            boolean matches = AdvancedSearchView.matches(mSearchQuery,
-                    item.packageName.toLowerCase(Locale.ROOT), mSearchType);
+            boolean matches = AdvancedSearchView.matches(mSearchQuery, searchable(item.packageName), mSearchType);
             if (!matches && mSearchType == AdvancedSearchView.SEARCH_TYPE_CONTAINS) {
                 matches = Utils.containsOrHasInitials(mSearchQuery, item.label);
             } else if (!matches) {
-                matches = AdvancedSearchView.matches(mSearchQuery, item.label.toLowerCase(Locale.ROOT), mSearchType);
+                matches = AdvancedSearchView.matches(mSearchQuery, searchable(item.label), mSearchType);
             }
             if (!matches && !TextUtils.isEmpty(item.userNote)) {
-                matches = AdvancedSearchView.matches(mSearchQuery, item.userNote.toLowerCase(Locale.ROOT), mSearchType);
+                matches = AdvancedSearchView.matches(mSearchQuery, searchable(item.userNote), mSearchType);
             }
             if (matches) {
                 filteredApplicationItems.add(item);
             }
         }
         mApplicationItemsLiveData.postValue(filteredApplicationItems);
+    }
+
+    /**
+     * Contains compares lower-cased text. Prefix and Suffix ignore case themselves and need the text as written to
+     * find camel case words (#31).
+     */
+    @NonNull
+    private String searchable(@NonNull String text) {
+        return mSearchType == AdvancedSearchView.SEARCH_TYPE_CONTAINS ? text.toLowerCase(Locale.ROOT) : text;
     }
 
     @WorkerThread

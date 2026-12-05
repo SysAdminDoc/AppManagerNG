@@ -49,7 +49,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.apk.ApkSource;
@@ -62,6 +61,7 @@ import io.github.muntashirakon.AppManager.crypto.auth.ActionAuthGate;
 import io.github.muntashirakon.AppManager.db.entity.Backup;
 import io.github.muntashirakon.AppManager.details.AppDetailsActivity;
 import io.github.muntashirakon.AppManager.i18n.LanguagePackCompat;
+import io.github.muntashirakon.AppManager.misc.AdvancedSearchView;
 import io.github.muntashirakon.AppManager.revert.OsRevertCountTracker;
 import io.github.muntashirakon.AppManager.self.SelfPermissions;
 import io.github.muntashirakon.AppManager.self.imagecache.ImageLoader;
@@ -89,6 +89,8 @@ public class MainRecyclerAdapter extends MultiSelectionView.Adapter<MainRecycler
 
     private final MainActivity mActivity;
     private String mSearchQuery;
+    @AdvancedSearchView.SearchType
+    private int mSearchType;
     @Nullable
     private RecyclerView mRecyclerView;
     @Nullable
@@ -124,6 +126,16 @@ public class MainRecyclerAdapter extends MultiSelectionView.Adapter<MainRecycler
         mQueryStringHighlight = ColorCodes.getQueryStringHighlightColor(activity);
     }
 
+    /** {@code text} with what the search found in it highlighted, or as is. */
+    @NonNull
+    private CharSequence highlighted(@NonNull String text) {
+        if (TextUtils.isEmpty(mSearchQuery)) {
+            return text;
+        }
+        int[] span = AdvancedSearchView.findMatch(mSearchQuery, text, mSearchType);
+        return span != null ? UIUtils.getHighlightedText(text, span[0], span[1], mQueryStringHighlight) : text;
+    }
+
     private static int getThemeColor(@NonNull Context context, @NonNull String attrName, int fallbackColor) {
         int attrId = context.getResources().getIdentifier(attrName, "attr", context.getPackageName());
         return attrId != 0 ? MaterialColors.getColor(context, attrId, fallbackColor) : fallbackColor;
@@ -135,6 +147,7 @@ public class MainRecyclerAdapter extends MultiSelectionView.Adapter<MainRecycler
         if (mActivity.viewModel == null) return;
         String oldSearchQuery = mSearchQuery;
         mSearchQuery = mActivity.viewModel.getSearchQuery();
+        mSearchType = mActivity.viewModel.getSearchType();
         RecyclerView.LayoutManager layoutManager = mRecyclerView != null ? mRecyclerView.getLayoutManager() : null;
         boolean saveState = AdapterUtils.isStartingSearch(oldSearchQuery, mSearchQuery);
         boolean restoreState = AdapterUtils.isClearingSearch(oldSearchQuery, mSearchQuery);
@@ -396,19 +409,14 @@ public class MainRecyclerAdapter extends MultiSelectionView.Adapter<MainRecycler
         // drive the badge); the OsRevertCountTracker hook is a follow-up.
         bindAttentionBadge(holder, item);
         // Set app label
-        if (!TextUtils.isEmpty(mSearchQuery) && item.label.toLowerCase(Locale.ROOT).contains(mSearchQuery)) {
-            // Highlight searched query
-            holder.label.setText(UIUtils.getHighlightedText(item.label, mSearchQuery, mQueryStringHighlight));
-        } else holder.label.setText(item.label);
+        // Highlight what the search matched, the way its type matches (#31)
+        holder.label.setText(highlighted(item.label));
         // Set app label color to red if clearing user data not allowed
         if (item.isInstalled && !item.allowClearingUserData) {
             holder.label.setTextColor(mColorError);
         } else holder.label.setTextColor(mColorPrimary);
         // Set package name
-        if (!TextUtils.isEmpty(mSearchQuery) && item.packageName.toLowerCase(Locale.ROOT).contains(mSearchQuery)) {
-            // Highlight searched query
-            holder.packageName.setText(UIUtils.getHighlightedText(item.packageName, mSearchQuery, mQueryStringHighlight));
-        } else holder.packageName.setText(item.packageName);
+        holder.packageName.setText(highlighted(item.packageName));
         // Set package name color + show a tracker badge. The visible label carries
         // enough context to scan without opening details; the tint encodes severity:
         // green <= 4, amber 5-19, red >= 20, and green when every tracker is blocked.

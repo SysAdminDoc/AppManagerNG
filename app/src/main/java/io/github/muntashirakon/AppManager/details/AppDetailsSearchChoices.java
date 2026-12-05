@@ -97,8 +97,13 @@ public final class AppDetailsSearchChoices {
         }
     }
 
+    /**
+     * Contains compares lower-cased text. Regex keeps its case, and Prefix and Suffix ignore case themselves and need
+     * the text as written to find camel case words (#31).
+     */
     @NonNull
     private static String normalize(@NonNull CharSequence s, @AdvancedSearchView.SearchType int type) {
-        return type == AdvancedSearchView.SEARCH_TYPE_REGEX ? s.toString() : s.toString().toLowerCase(Locale.ROOT);
+        return type == AdvancedSearchView.SEARCH_TYPE_REGEX || type == AdvancedSearchView.SEARCH_TYPE_PREFIX
+                || type == AdvancedSearchView.SEARCH_TYPE_SUFFIX ? s.toString() : s.toString().toLowerCase(Locale.ROOT);
     }
 }

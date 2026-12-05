@@ -24,10 +24,12 @@ import androidx.annotation.IntDef;
 import androidx.annotation.AnyThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.PopupMenu;
 import androidx.appcompat.widget.TooltipCompat;
 import androidx.customview.view.AbsSavedState;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.internal.ThemeEnforcement;
 
 import java.lang.annotation.Retention;
@@ -36,6 +38,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -61,11 +64,11 @@ public class AdvancedSearchView extends SearchView {
      */
     public static final int SEARCH_TYPE_CONTAINS = 1;
     /**
-     * Search using {@link String#startsWith(String)}.
+     * The start of the text or of any word in it, see {@link #findMatch}.
      */
     public static final int SEARCH_TYPE_PREFIX = 1 << 1;
     /**
-     * Search using {@link String#endsWith(String)}.
+     * The end of the text or of any word in it, see {@link #findMatch}.
      */
     public static final int SEARCH_TYPE_SUFFIX = 1 << 2;
     /**
@@ -118,6 +121,10 @@ public class AdvancedSearchView extends SearchView {
         popupMenu.inflate(R.menu.view_advanced_search_type_selections);
         LanguagePackCompat.translateMenu(getContext(), R.menu.view_advanced_search_type_selections, popupMenu.getMenu());
         popupMenu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == R.id.action_search_regex_help) {
+                showRegexHelp(getContext());
+                return true;
+            }
             int type = typeOf(item.getItemId());
             if (type != 0) {
                 mType = type;
@@ -156,6 +163,17 @@ public class AdvancedSearchView extends SearchView {
         menu.findItem(R.id.action_search_type_suffix).setVisible((enabledTypes & SEARCH_TYPE_SUFFIX) != 0);
         menu.findItem(R.id.action_search_type_regex).setVisible((enabledTypes & SEARCH_TYPE_REGEX) != 0);
         menu.findItem(R.id.action_search_type_related).setVisible((enabledTypes & SEARCH_TYPE_RELATED) != 0);
+        menu.findItem(R.id.action_search_regex_help).setVisible((enabledTypes & SEARCH_TYPE_REGEX) != 0);
+    }
+
+    /** What a regular expression search understands, with examples (#31). */
+    @NonNull
+    static AlertDialog showRegexHelp(@NonNull Context context) {
+        return new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.search_regex_help)
+                .setMessage(R.string.search_regex_help_text)
+                .setPositiveButton(R.string.close, null)
+                .show();
     }
 
     public AdvancedSearchView(@NonNull Context context) {
@@ -365,9 +383,8 @@ public class AdvancedSearchView extends SearchView {
             case SEARCH_TYPE_CONTAINS:
                 return text.contains(query);
             case SEARCH_TYPE_PREFIX:
-                return text.startsWith(query);
             case SEARCH_TYPE_SUFFIX:
-                return text.endsWith(query);
+                return findMatch(query, text, type) != null;
             case SEARCH_TYPE_REGEX:
                 // Guard a malformed pattern (never crash the caller) and use find() so this
                 // overload matches the substring semantics of the collection overloads below
@@ -381,6 +398,82 @@ public class AdvancedSearchView extends SearchView {
                 return TextQuery.of(query, false, true).matches(text);
         }
         return false;
+    }
+
+    /**
+     * Where {@code query} matches {@code text} the way {@code type} searches, as {start, end}, or {@code null}
+     * when it doesn't. Contains, Prefix and Suffix ignore case. Prefix matches the start of the text or of any
+     * word in it, Suffix the end of the text or of any word: words are split at anything that isn't a letter or
+     * a digit (space . - _ and the like) and where camel case turns to a capital. A regular expression keeps its
+     * case and gives its first match that isn't empty.
+     */
+    @Nullable
+    @AnyThread
+    public static int[] findMatch(@NonNull String query, @NonNull String text, @SearchType int type) {
+        int length = query.length();
+        if (length == 0) {
+            return null;
+        }
+        switch (type) {
+            case SEARCH_TYPE_CONTAINS:
+                for (int start = 0; start + length <= text.length(); ++start) {
+                    if (text.regionMatches(true, start, query, 0, length)) {
+                        return new int[]{start, start + length};
+                    }
+                }
+                return null;
+            case SEARCH_TYPE_PREFIX:
+                for (int start = 0; start + length <= text.length(); ++start) {
+                    if (isWordStart(text, start) && text.regionMatches(true, start, query, 0, length)) {
+                        return new int[]{start, start + length};
+                    }
+                }
+                return null;
+            case SEARCH_TYPE_SUFFIX:
+                for (int end = length; end <= text.length(); ++end) {
+                    if (isWordEnd(text, end) && text.regionMatches(true, end - length, query, 0, length)) {
+                        return new int[]{end - length, end};
+                    }
+                }
+                return null;
+            case SEARCH_TYPE_REGEX:
+                try {
+                    Matcher matcher = Pattern.compile(query).matcher(text);
+                    while (matcher.find()) {
+                        if (matcher.end() > matcher.start()) {
+                            return new int[]{matcher.start(), matcher.end()};
+                        }
+                    }
+                } catch (PatternSyntaxException ignore) {
+                }
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    /** A word starts at the text's start, at or right after a separator, and where camel case turns to a capital. */
+    private static boolean isWordStart(@NonNull String text, int index) {
+        if (index == 0) {
+            return true;
+        }
+        char before = text.charAt(index - 1);
+        char at = text.charAt(index);
+        if (!Character.isLetterOrDigit(before) || !Character.isLetterOrDigit(at)) {
+            return true;
+        }
+        if (Character.isLowerCase(before) && Character.isUpperCase(at)) {
+            // appManager: Manager
+            return true;
+        }
+        // HTTPServer: Server
+        return Character.isUpperCase(before) && Character.isUpperCase(at) && index + 1 < text.length()
+                && Character.isLowerCase(text.charAt(index + 1));
+    }
+
+    /** A word ends at the text's end, at or right before a separator, and where the next word starts. */
+    private static boolean isWordEnd(@NonNull String text, int index) {
+        return index == text.length() || isWordStart(text, index);
     }
 
     public interface ChoiceGenerator<T> {

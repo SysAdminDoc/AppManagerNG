@@ -80,6 +80,16 @@ public class UIUtils {
         return spannable;
     }
 
+    /** {@code text} with {@code start} to {@code end} highlighted in {@code color}. */
+    @NonNull
+    public static Spannable getHighlightedText(@NonNull String text, int start, int end, @ColorInt int color) {
+        Spannable spannable = sSpannableFactory.newSpannable(text);
+        if (start >= 0 && start < end && end <= text.length()) {
+            spannable.setSpan(new BackgroundColorSpan(color), start, end, Spannable.SPAN_INCLUSIVE_EXCLUSIVE);
+        }
+        return spannable;
+    }
+
     @NonNull
     public static Spannable getColoredText(@NonNull CharSequence text, int color) {
         Spannable spannable = charSequenceToSpannable(text);
