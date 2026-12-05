@@ -2530,6 +2530,9 @@
     <string name="failed">Failed</string>
     <string name="pref_rules_msg">Component blocking, import, export, and reset.</string>
     <string name="saf">SAF</string>
+    <string name="saf_info">SAF (Storage Access Framework) grants let an app keep using files or folders you picked for it in the system file picker. A folder grant covers everything inside that folder.</string>
+    <string name="saf_type_tree">Folder tree</string>
+    <string name="saf_type_document">Document</string>
     <string name="pref_layout_direction">Layout direction</string>
     <string name="orientation_follow_locale">Follow locale</string>
     <string name="orientation_left_to_right">Left to right</string>
@@ -3915,6 +3918,7 @@
         <item quantity="other">SDK Runtime: %1$d SDKs</item>
     </plurals>
     <string name="sdk_sandbox_dialog_title">SDK Runtime</string>
+    <string name="sdk_sandbox_info">SDK Runtime (Android 14 and later) lets an app run third-party SDKs, such as ad libraries, in a separate sandboxed process. Those SDKs get their own limited permissions and can\'t read the app\'s data directly.</string>
     <string name="sdk_sandbox_dialog_unsupported">Android exposes target SDK Runtime package metadata starting with Android 14. This device is API %1$d.</string>
     <string name="sdk_sandbox_dialog_none">No manifest SDK Runtime library dependencies were found for this package.\n\nThis is target package metadata, not a live list of loaded sandboxed SDKs. Android\'s public getSandboxedSdks() call is scoped to the caller, so AppManagerNG does not use it to audit other apps.</string>
     <string name="sdk_sandbox_dialog_header">Manifest SDK Runtime libraries:</string>
@@ -3926,6 +3930,7 @@
         <item quantity="other">Health Connect: %1$d permissions</item>
     </plurals>
     <string name="health_connect_dialog_title">Health Connect</string>
+    <string name="health_connect_info">Health Connect is Android\'s shared store for health and fitness data. An app needs your permission to read or write each kind of data, such as steps or heart rate.</string>
     <string name="health_connect_dialog_unsupported">Android exposes platform Health Connect permission management starting with Android 14. This device is API %1$d.</string>
     <string name="health_connect_dialog_none">No manifest Health Connect permission requests were found for this package.</string>
     <string name="health_connect_dialog_header">Manifest Health Connect permissions (read: %1$d, write: %2$d):</string>

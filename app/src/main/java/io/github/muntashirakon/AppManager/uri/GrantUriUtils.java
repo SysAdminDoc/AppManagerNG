@@ -54,7 +54,8 @@ public final class GrantUriUtils {
                 .append(getSmallerText(getStyledKeyValue(context, R.string.authority,
                         authority != null ? authority : "?")))
                 .append("\n")
-                .append(getSmallerText(getStyledKeyValue(context, R.string.type, isTree ? "Tree" : "Document")));
+                .append(getSmallerText(getStyledKeyValue(context, R.string.type,
+                        context.getString(isTree ? R.string.saf_type_tree : R.string.saf_type_document))));
         return sb;
     }
 

@@ -2503,7 +2503,10 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                             uriGrants[i] = GrantUriUtils.toLocalisedString(v.getContext(), tagCloud.uriGrants.get(i).uri);
                         }
                         new SearchableItemsDialogBuilder<>(v.getContext(), uriGrants)
-                                .setTitle(R.string.saf)
+                                .setTitle(new DialogTitleBuilder(v.getContext())
+                                        .setTitle(R.string.saf)
+                                        .setSubtitle(R.string.saf_info)
+                                        .build())
                                 .setTextSelectable(true)
                                 .setListBackgroundColorOdd(ColorCodes.getListItemColor0(mActivity))
                                 .setListBackgroundColorEven(ColorCodes.getListItemColor1(mActivity))
@@ -2757,24 +2760,30 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     }
 
     private void showSdkSandboxDialog(@NonNull Context context, @NonNull SdkSandboxInfo info) {
-        String body;
+        new ScrollableDialogBuilder(context)
+                .setTitle(R.string.sdk_sandbox_dialog_title)
+                .setMessage(buildSdkSandboxMessage(context, info))
+                .setPositiveButton(R.string.close, null)
+                .show();
+    }
+
+    /** What SDK Runtime is, then what this package declares for it. */
+    @VisibleForTesting
+    @NonNull
+    static String buildSdkSandboxMessage(@NonNull Context context, @NonNull SdkSandboxInfo info) {
+        StringBuilder builder = new StringBuilder(context.getString(R.string.sdk_sandbox_info)).append("\n\n");
         if (!info.isSupported()) {
-            body = getString(R.string.sdk_sandbox_dialog_unsupported, info.sdkInt);
+            builder.append(context.getString(R.string.sdk_sandbox_dialog_unsupported, info.sdkInt));
         } else if (!info.hasDeclaredSdkLibraries()) {
-            body = getString(R.string.sdk_sandbox_dialog_none);
+            builder.append(context.getString(R.string.sdk_sandbox_dialog_none));
         } else {
-            StringBuilder builder = new StringBuilder(getString(R.string.sdk_sandbox_dialog_header));
+            builder.append(context.getString(R.string.sdk_sandbox_dialog_header));
             for (SdkSandboxInfo.SdkLibrary sdkLibrary : info.declaredSdkLibraries) {
                 builder.append("\n  - ").append(sdkLibrary.toDisplayString());
             }
-            builder.append("\n\n").append(getString(R.string.sdk_sandbox_dialog_scope_note));
-            body = builder.toString();
+            builder.append("\n\n").append(context.getString(R.string.sdk_sandbox_dialog_scope_note));
         }
-        new ScrollableDialogBuilder(context)
-                .setTitle(R.string.sdk_sandbox_dialog_title)
-                .setMessage(body)
-                .setPositiveButton(R.string.close, null)
-                .show();
+        return builder.toString();
     }
 
     private int getHealthConnectChipColor(@NonNull Context context, @NonNull HealthConnectInfo info) {
@@ -2787,23 +2796,9 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     }
 
     private void showHealthConnectDialog(@NonNull Context context, @NonNull HealthConnectInfo info) {
-        String body;
-        if (!info.isSupported()) {
-            body = getString(R.string.health_connect_dialog_unsupported, info.sdkInt);
-        } else if (!info.hasRequestedHealthPermissions()) {
-            body = getString(R.string.health_connect_dialog_none);
-        } else {
-            StringBuilder builder = new StringBuilder(getString(R.string.health_connect_dialog_header,
-                    info.readPermissionCount, info.writePermissionCount));
-            for (HealthConnectInfo.HealthPermission permission : info.requestedPermissions) {
-                builder.append("\n  - ").append(permission.toDisplayString());
-            }
-            builder.append("\n\n").append(getString(R.string.health_connect_dialog_scope_note));
-            body = builder.toString();
-        }
         ScrollableDialogBuilder builder = new ScrollableDialogBuilder(context)
                 .setTitle(R.string.health_connect_dialog_title)
-                .setMessage(body)
+                .setMessage(buildHealthConnectMessage(context, info))
                 .setPositiveButton(R.string.close, null);
         Intent permissionsPage = healthConnectPermissionsIntent(context, info, mPackageName);
         if (permissionsPage != null) {
@@ -2811,6 +2806,26 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                     (dialog, which, isChecked) -> openHealthConnectPermissions(context, permissionsPage));
         }
         builder.show();
+    }
+
+    /** What Health Connect is, then what this package asks of it. */
+    @VisibleForTesting
+    @NonNull
+    static String buildHealthConnectMessage(@NonNull Context context, @NonNull HealthConnectInfo info) {
+        StringBuilder builder = new StringBuilder(context.getString(R.string.health_connect_info)).append("\n\n");
+        if (!info.isSupported()) {
+            builder.append(context.getString(R.string.health_connect_dialog_unsupported, info.sdkInt));
+        } else if (!info.hasRequestedHealthPermissions()) {
+            builder.append(context.getString(R.string.health_connect_dialog_none));
+        } else {
+            builder.append(context.getString(R.string.health_connect_dialog_header,
+                    info.readPermissionCount, info.writePermissionCount));
+            for (HealthConnectInfo.HealthPermission permission : info.requestedPermissions) {
+                builder.append("\n  - ").append(permission.toDisplayString());
+            }
+            builder.append("\n\n").append(context.getString(R.string.health_connect_dialog_scope_note));
+        }
+        return builder.toString();
     }
 
     /**
