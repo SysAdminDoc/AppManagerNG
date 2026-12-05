@@ -18,6 +18,8 @@ import static io.github.muntashirakon.AppManager.apk.installer.PackageInstallerC
 import static io.github.muntashirakon.AppManager.apk.installer.PackageInstallerCompat.STATUS_SUCCESS;
 import static io.github.muntashirakon.AppManager.history.ops.OpHistoryManager.HISTORY_TYPE_INSTALLER;
 
+import android.Manifest;
+import android.app.KeyguardManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
@@ -35,6 +37,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.PendingIntentCompat;
 import androidx.core.app.ServiceCompat;
+import androidx.core.content.ContextCompat;
 
 import java.util.HashMap;
 import java.util.List;
@@ -58,6 +61,7 @@ import io.github.muntashirakon.AppManager.progress.NotificationProgressHandler;
 import io.github.muntashirakon.AppManager.progress.NotificationProgressHandler.NotificationInfo;
 import io.github.muntashirakon.AppManager.progress.ProgressHandler;
 import io.github.muntashirakon.AppManager.rules.compontents.ComponentUtils;
+import io.github.muntashirakon.AppManager.self.SelfPermissions;
 import io.github.muntashirakon.AppManager.sync.lan.LanSyncInstallTracker;
 import io.github.muntashirakon.AppManager.types.ForegroundService;
 import io.github.muntashirakon.AppManager.types.UserPackagePair;
@@ -425,6 +429,10 @@ public class PackageInstallerService extends ForegroundService {
                 PendingIntent.FLAG_ONE_SHOT, false) : null;
         String subject = getStringFromStatus(this, status, appLabel, blockingPackage);
         String recoveryHint = status != STATUS_SUCCESS ? getRecoveryHintFromStatus(this, status) : null;
+        String screenLockTip = getScreenLockTip(this, status);
+        if (screenLockTip != null) {
+            recoveryHint = recoveryHint + "\n\n" + screenLockTip;
+        }
         CharSequence title = appLabel != null ? appLabel : packageName;
         NotificationCompat.Style finalStyle = createFinalNotificationStyle(subject,
                 InstallerStatusMessages.describe(this, statusMessage), recoveryHint);
@@ -554,5 +562,45 @@ public class PackageInstallerService extends ForegroundService {
             default:
                 return context.getString(R.string.installer_recovery_generic);
         }
+    }
+
+    /**
+     * Some system installers, Huawei's and Honor's above all, ask for a cloud account password instead of checking
+     * locally when the device has no screen lock, so a no-root install fails or gets cancelled there. Returns a tip
+     * for that case, or {@code null}.
+     */
+    @Nullable
+    public static String getScreenLockTip(@NonNull Context context, @PackageInstallerCompat.Status int status) {
+        if (status == STATUS_SUCCESS) {
+            return null;
+        }
+        boolean privileged = SelfPermissions.checkSelfOrRemotePermission(Manifest.permission.INSTALL_PACKAGES);
+        if (!shouldShowScreenLockTip(status, privileged, isDeviceSecure(context))) {
+            return null;
+        }
+        return context.getString(R.string.installer_tip_screen_lock);
+    }
+
+    @VisibleForTesting
+    static boolean shouldShowScreenLockTip(@PackageInstallerCompat.Status int status, boolean privileged,
+                                           boolean deviceSecure) {
+        if (privileged || deviceSecure) {
+            return false;
+        }
+        return status == STATUS_FAILURE_ABORTED || status == STATUS_FAILURE_BLOCKED
+                || status == PackageInstaller.STATUS_FAILURE;
+    }
+
+    @VisibleForTesting
+    static boolean isDeviceSecure(@NonNull Context context) {
+        KeyguardManager keyguardManager = ContextCompat.getSystemService(context, KeyguardManager.class);
+        if (keyguardManager == null) {
+            // Unknown, so stay quiet
+            return true;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            return keyguardManager.isDeviceSecure();
+        }
+        return keyguardManager.isKeyguardSecure();
     }
 }

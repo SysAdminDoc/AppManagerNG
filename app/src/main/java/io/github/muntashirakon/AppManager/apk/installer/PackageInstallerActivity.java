@@ -1334,6 +1334,10 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
         SpannableStringBuilder ssb = new SpannableStringBuilder(message);
         if (statusCode != STATUS_SUCCESS) {
             ssb.append("\n\n").append(PackageInstallerService.getRecoveryHintFromStatus(this, statusCode));
+            String screenLockTip = PackageInstallerService.getScreenLockTip(this, statusCode);
+            if (screenLockTip != null) {
+                ssb.append("\n\n").append(screenLockTip);
+            }
         }
         if (statusMessage != null) {
             ssb.append("\n\n").append(UIUtils.getItalicString(InstallerStatusMessages.describe(this, statusMessage)));
