@@ -49,6 +49,27 @@
             android:nextFocusDown="@id/recycler_view"
             tools:hint="permissions" />
 
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/type_risk"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/padding_large"
+            android:textAppearance="?attr/textAppearanceLabelMedium"
+            android:visibility="gone"
+            tools:text="@string/sys_config_risk_high"
+            tools:visibility="visible" />
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/type_description"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/padding_large"
+            android:layout_marginBottom="@dimen/padding_small"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:visibility="gone"
+            tools:text="@string/sys_config_desc_privapp_permissions"
+            tools:visibility="visible" />
+
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent">
