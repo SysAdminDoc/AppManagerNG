@@ -21,9 +21,15 @@ import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.rules.compontents.ComponentUtils;
 import io.github.muntashirakon.AppManager.rules.compontents.TrackerCategory;
+import io.github.muntashirakon.AppManager.utils.LangUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.dialog.BottomSheetAlertDialogFragment;
 import io.github.muntashirakon.util.UiUtils;
@@ -87,6 +93,46 @@ public class TrackerInfoDialog extends BottomSheetAlertDialogFragment {
         return message;
     }
 
+    /** Report languages the Exodus Privacy site serves. Anything else gets the English report. */
+    private static final Set<String> EXODUS_LANGUAGES = new HashSet<>(Arrays.asList("cs", "de", "el", "en", "es",
+            "et", "fr", "id", "it", "ja", "nl", "no", "pl", "pt", "pt-br", "ro", "ru", "sv", "tr", "uk", "zh-hans"));
+
+    /** The Exodus Privacy report for the package, in the app's language when Exodus has it. */
+    @NonNull
+    static String getExodusReportUrl(@NonNull Locale appLocale, @NonNull String packageName) {
+        return String.format(Locale.ROOT, "https://reports.exodus-privacy.eu.org/%s/reports/%s/latest/",
+                getExodusLanguage(appLocale), packageName);
+    }
+
+    @NonNull
+    static String getExodusLanguage(@NonNull Locale locale) {
+        String language = locale.getLanguage().toLowerCase(Locale.ROOT);
+        String country = locale.getCountry().toUpperCase(Locale.ROOT);
+        String code;
+        switch (language) {
+            case "in":
+                // Older Android versions report Indonesian with its legacy code
+                code = "id";
+                break;
+            case "nb":
+                code = "no";
+                break;
+            case "pt":
+                code = "BR".equals(country) ? "pt-br" : "pt";
+                break;
+            case "zh": {
+                String script = locale.getScript();
+                boolean simplified = "Hans".equalsIgnoreCase(script) || (script.isEmpty()
+                        && (country.isEmpty() || "CN".equals(country) || "SG".equals(country)));
+                code = simplified ? "zh-hans" : "en";
+                break;
+            }
+            default:
+                code = language;
+        }
+        return EXODUS_LANGUAGES.contains(code) ? code : "en";
+    }
+
     @Override
     public void onBodyInitialized(@NonNull View bodyView, @Nullable Bundle savedInstanceState) {
         super.onBodyInitialized(bodyView, savedInstanceState);
@@ -99,8 +145,8 @@ public class TrackerInfoDialog extends BottomSheetAlertDialogFragment {
         setTitle(R.string.tracker_details);
         if (packageName != null) {
             setEndIcon(R.drawable.ic_exodusprivacy, R.string.exodus_link, v -> {
-                Uri exodus_link = Uri.parse(String.format(
-                        "https://reports.exodus-privacy.eu.org/en/reports/%s/latest/", packageName));
+                Uri exodus_link = Uri.parse(getExodusReportUrl(LangUtils.getFromPreference(requireContext()),
+                        packageName));
                 Intent intent = new Intent(Intent.ACTION_VIEW, exodus_link);
                 if (intent.resolveActivity(requireContext().getPackageManager()) != null) {
                     startActivity(intent);
