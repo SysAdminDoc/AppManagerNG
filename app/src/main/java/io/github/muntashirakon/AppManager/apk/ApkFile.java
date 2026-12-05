@@ -254,9 +254,6 @@ public final class ApkFile implements AutoCloseable {
 
     public static final List<String> SUPPORTED_EXTENSIONS = Collections.unmodifiableList(
             Arrays.asList("apk", "apkm", "apks", "xapk"));
-    public static final List<String> SUPPORTED_MIMES = Collections.unmodifiableList(
-            Arrays.asList("application/x-apks", "application/vnd.android.package-archive",
-                    "application/vnd.apkm", "application/xapk-package-archive"));
 
     private final int mSparseArrayKey;
     @NonNull
@@ -292,49 +289,29 @@ public final class ApkFile implements AutoCloseable {
         mFileCache = fileCache;
         Context context = ContextUtils.getContext();
         Path apkSource = Paths.get(apkUri);
-        @NonNull String extension;
-        // Check type
+        // What the sender says the file is, which is only a hint: download managers send no type or
+        // a wrong one, chat apps rename app.apk to app.apk.1, and builds arrive zipped. The bytes
+        // decide (#119, #120).
         if (mimeType == null) mimeType = apkSource.getType();
-        if (!SUPPORTED_MIMES.contains(mimeType)) {
-            Log.e(TAG, "Invalid mime: %s", mimeType);
-            // Check extension
-            if (!SUPPORTED_EXTENSIONS.contains(apkSource.getExtension())) {
-                throw new ApkFileException("Invalid package extension.");
-            }
-            extension = Objects.requireNonNull(apkSource.getExtension());
-        } else {
-            switch (mimeType) {
-                case "application/x-apks":
-                    extension = "apks";
-                    break;
-                case "application/xapk-package-archive":
-                    extension = "xapk";
-                    break;
-                case "application/vnd.apkm":
-                    extension = "apkm";
-                    break;
-                default:
-                    extension = "apk";
-                    break;
-            }
-        }
+        String hint = PackageContainers.fromMimeType(mimeType);
+        if (hint == null) hint = PackageContainers.fromName(getNameHint(apkSource));
+        boolean encryptedApkm = false;
         boolean drmFreeApkm = false;
-        if (extension.equals("apkm")) {
+        if ("apkm".equals(hint)) {
             try {
-                if (FileUtils.isZip(apkSource)) {
-                    // DRM-free APKM is a ZIP bundle, but retain its provenance instead of silently
-                    // presenting it as a normal APKS container.
-                    drmFreeApkm = true;
-                    extension = "apks";
-                }
+                // DRM-free APKM is a ZIP bundle, but retain its provenance instead of silently
+                // presenting it as a normal APKS container.
+                drmFreeApkm = FileUtils.isZip(apkSource);
+                encryptedApkm = !drmFreeApkm;
             } catch (IOException | SecurityException e) {
                 throw new ApkFileException(e);
             }
         }
-        mContainerType = getContainerTypeForExtension(extension, drmFreeApkm);
+        @NonNull String extension;
         // Cache the file or use file descriptor for non-APKM files
-        if (extension.equals("apkm")) {
+        if (encryptedApkm) {
             // Convert to APKS
+            extension = "apkm";
             try {
                 mCacheFilePath = mFileCache.createCachedFile("apks");
                 try (ParcelFileDescriptor inputFD = FileUtils.getFdFromUri(context, apkUri, "r");
@@ -353,9 +330,18 @@ public final class ApkFile implements AutoCloseable {
             } else {
                 // A provider or a shared-storage file can change between reads, so read it once
                 // into a private copy. Review, signer checks and the install all read that copy.
-                mCacheFilePath = stagePrivateCopy(apkSource, extension);
+                mCacheFilePath = stagePrivateCopy(apkSource, hint != null && !drmFreeApkm ? hint : "apks");
             }
+            try {
+                extension = PackageContainers.detect(mCacheFilePath, hint);
+            } catch (ApkFileException e) {
+                IoUtils.closeQuietly(mFileCache);
+                throw e;
+            }
+            // A single APK sold as an APKM is just an APK
+            drmFreeApkm &= !extension.equals(PackageContainers.APK);
         }
+        mContainerType = getContainerTypeForExtension(extension, drmFreeApkm);
         if (mPayloadSha256 == null && !preview) {
             recordPayloadDigest(mCacheFilePath);
         }
@@ -480,6 +466,17 @@ public final class ApkFile implements AutoCloseable {
         } catch (IOException | SecurityException ignore) {
         }
         return null;
+    }
+
+    /** The file's name, or {@code null} when the provider won't say, as after a revoked grant. */
+    @Nullable
+    private static String getNameHint(@NonNull Path source) {
+        try {
+            return source.getName();
+        } catch (SecurityException e) {
+            Log.w(TAG, "No name for %s", e, source.getUri());
+            return null;
+        }
     }
 
     @Nullable

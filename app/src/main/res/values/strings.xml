@@ -1461,6 +1461,10 @@
     <string name="installer_tip_screen_lock">Tip: this device has no screen lock. On some devices, Huawei and Honor among them, the system installer then asks for an online account password instead of checking locally. Setting a PIN, pattern or password in the system settings lets installs without root or ADB be confirmed offline.</string>
     <string name="failed_to_fetch_package_info">Could not fetch package info</string>
     <string name="installer_split_unreadable">Couldn\'t read %1$s in this bundle. The file may be damaged.</string>
+    <string name="installer_not_a_package">This file isn\'t an app package or an archive holding one.</string>
+    <string name="installer_no_package_in_archive">There\'s no APK, split APK set or app bundle in this archive.</string>
+    <string name="installer_obb_without_apk">This archive holds only OBB game data and no APK to install it with.</string>
+    <string name="installer_aab_needs_conversion">This is an Android App Bundle (.aab). Android can\'t install one as it is, and turning it into APKs takes Google\'s aapt2 tool, which only runs on a computer. Convert it there with bundletool and open the .apks file here.</string>
     <string name="batch_ops">Batch operations</string>
     <string name="batch_ops_notification_permission_title">Allow batch operation notifications?</string>
     <string name="batch_ops_notification_permission_message">Batch operations can keep working after you leave this screen. Allow notifications so AppManagerNG can show progress, completion, and failures.</string>

@@ -68,6 +68,11 @@ public class PackageInstallerViewModel extends AndroidViewModel {
     // starts, so only the load holding the current number may replace the file or publish what it read.
     @GuardedBy("mApkFileLock")
     private int mLoadGeneration;
+    // Why the last load failed and what it tried to open, for the screen that says so
+    @Nullable
+    private volatile String mLoadFailureReason;
+    @Nullable
+    private volatile String mLoadFailureName;
     private String mPackageName;
     private String mAppLabel;
     private Drawable mAppIcon;
@@ -139,7 +144,15 @@ public class PackageInstallerViewModel extends AndroidViewModel {
                 }
             } catch (Throwable th) { // ApkFileException extends Throwable, not Exception
                 Log.e("PIVM", "Couldn't fetch package info", th);
-                publishFailure(generation);
+                // An ApkFileException's own message says what's wrong with the file (#119, #120); one
+                // that only wraps another exception carries that exception's class name instead
+                String reason = th instanceof ApkFile.ApkFileException
+                        && (th.getCause() == null || !th.getCause().toString().equals(th.getMessage()))
+                        ? th.getMessage() : null;
+                String name = apkQueueItem.getApkSource() != null
+                        ? InstallSessionDetails.apkNameOf(apkQueueItem.getApkSource())
+                        : apkQueueItem.getPackageName();
+                publishFailure(generation, name, reason);
             }
         });
     }
@@ -151,13 +164,31 @@ public class PackageInstallerViewModel extends AndroidViewModel {
      */
     @VisibleForTesting
     boolean publishFailure(int generation) {
+        return publishFailure(generation, null, null);
+    }
+
+    private boolean publishFailure(int generation, @Nullable String name, @Nullable String reason) {
         synchronized (mApkFileLock) {
             if (!isCurrentLoad(generation)) {
                 return false;
             }
+            mLoadFailureName = name;
+            mLoadFailureReason = reason;
             mPackageInfoLiveData.post(generation, null);
             return true;
         }
+    }
+
+    /** What the failed load tried to open, a file name when there is one. */
+    @Nullable
+    public String getLoadFailureName() {
+        return mLoadFailureName;
+    }
+
+    /** Why the last load failed, in words for the user, or {@code null} when there's nothing to add. */
+    @Nullable
+    public String getLoadFailureReason() {
+        return mLoadFailureReason;
     }
 
     /**

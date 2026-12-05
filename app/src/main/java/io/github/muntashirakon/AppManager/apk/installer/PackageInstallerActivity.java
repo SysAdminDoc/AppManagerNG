@@ -395,7 +395,8 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
                     goToNext();
                     return;
                 }
-                mDialogHelper.showParseFailedDialog(v -> triggerCancel());
+                mDialogHelper.showParseFailedDialog(mModel.getLoadFailureName(), mModel.getLoadFailureReason(),
+                        v -> triggerCancel());
                 return;
             }
             mPendingDependencyIssues = collectDependencyIssues(newPackageInfo, false);

@@ -652,6 +652,7 @@
                 <data android:mimeType="application/vnd.android.package-archive" />
                 <data android:mimeType="application/vnd.apkm" />
                 <data android:mimeType="application/xapk-package-archive" />
+                <data android:mimeType="application/zip" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
             <intent-filter>
@@ -666,6 +667,7 @@
                 <data android:mimeType="application/vnd.android.package-archive" />
                 <data android:mimeType="application/vnd.apkm" />
                 <data android:mimeType="application/xapk-package-archive" />
+                <data android:mimeType="application/zip" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
             <intent-filter>
@@ -699,6 +701,22 @@
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.xapk" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.xapk" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.xapk" />
+                <!-- Renamed downloads (.apk.1, .apk+) and app bundles are recognized by content (#120) -->
+                <data android:pathPattern=".*\\.apk\\.1" />
+                <data android:pathPattern=".*\\..*\\.apk\\.1" />
+                <data android:pathPattern=".*\\..*\\..*\\.apk\\.1" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.apk\\.1" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.apk\\.1" />
+                <data android:pathPattern=".*\\.apk+" />
+                <data android:pathPattern=".*\\..*\\.apk+" />
+                <data android:pathPattern=".*\\..*\\..*\\.apk+" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.apk+" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.apk+" />
+                <data android:pathPattern=".*\\.aab" />
+                <data android:pathPattern=".*\\..*\\.aab" />
+                <data android:pathPattern=".*\\..*\\..*\\.aab" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.aab" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.aab" />
             </intent-filter>
         </activity-alias>
 
@@ -792,6 +810,7 @@
                 <data android:mimeType="application/vnd.android.package-archive" />
                 <data android:mimeType="application/vnd.apkm" />
                 <data android:mimeType="application/xapk-package-archive" />
+                <data android:mimeType="application/zip" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
             <intent-filter>
@@ -814,6 +833,7 @@
                 <data android:mimeType="application/vnd.android.package-archive" />
                 <data android:mimeType="application/vnd.apkm" />
                 <data android:mimeType="application/xapk-package-archive" />
+                <data android:mimeType="application/zip" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
             <intent-filter>
@@ -863,6 +883,22 @@
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.xapk" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.xapk" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.xapk" />
+                <!-- Renamed downloads (.apk.1, .apk+) and app bundles are recognized by content (#120) -->
+                <data android:pathPattern=".*\\.apk\\.1" />
+                <data android:pathPattern=".*\\..*\\.apk\\.1" />
+                <data android:pathPattern=".*\\..*\\..*\\.apk\\.1" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.apk\\.1" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.apk\\.1" />
+                <data android:pathPattern=".*\\.apk+" />
+                <data android:pathPattern=".*\\..*\\.apk+" />
+                <data android:pathPattern=".*\\..*\\..*\\.apk+" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.apk+" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.apk+" />
+                <data android:pathPattern=".*\\.aab" />
+                <data android:pathPattern=".*\\..*\\.aab" />
+                <data android:pathPattern=".*\\..*\\..*\\.aab" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.aab" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.aab" />
             </intent-filter>
         </activity>
         <activity

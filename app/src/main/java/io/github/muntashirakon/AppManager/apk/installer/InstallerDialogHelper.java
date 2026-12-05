@@ -6,6 +6,7 @@ import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
 import android.view.View;
 import android.widget.Button;
@@ -96,9 +97,14 @@ public final class InstallerDialogHelper {
         mFragmentContainer.setVisibility(View.GONE);
     }
 
-    public void showParseFailedDialog(View.OnClickListener closeListener) {
-        // Title section
-        mTitleBuilder.setTitle(R.string._undefined)
+    /**
+     * @param name   what failed to open, usually its file name; the installer's name when unknown
+     * @param reason what's wrong with it, shown under the general failure line
+     */
+    public void showParseFailedDialog(@Nullable CharSequence name, @Nullable CharSequence reason,
+                                      View.OnClickListener closeListener) {
+        // Title section: never "Undefined" (#119)
+        mTitleBuilder.setTitle(!TextUtils.isEmpty(name) ? name : mContext.getString(R.string.package_installer))
                 .setStartIcon(R.drawable.ic_get_app)
                 .setSubtitle(null)
                 .setEndIcon(null, null);
@@ -111,7 +117,8 @@ public final class InstallerDialogHelper {
         // Body
         mLayout.setVisibility(View.GONE);
         mMessage.setVisibility(View.VISIBLE);
-        mMessage.setText(R.string.failed_to_fetch_package_info);
+        CharSequence failed = mContext.getString(R.string.failed_to_fetch_package_info);
+        mMessage.setText(TextUtils.isEmpty(reason) ? failed : failed + "\n\n" + reason);
         mFragmentContainer.setVisibility(View.GONE);
     }
 
