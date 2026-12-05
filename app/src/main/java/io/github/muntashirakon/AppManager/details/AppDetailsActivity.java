@@ -13,6 +13,7 @@ import android.os.Parcelable;
 import android.os.UserHandleHidden;
 import android.view.MenuItem;
 
+import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
@@ -454,6 +455,17 @@ public class AppDetailsActivity extends BaseActivity {
     private void invalidateLoadedTabs() {
         if (mLoadedTabs != null) {
             Arrays.fill(mLoadedTabs, false);
+        }
+    }
+
+    /**
+     * Opens Uses Permissions showing only the dangerous permissions; its menu shows them all again.
+     */
+    @MainThread
+    public void showDangerousPermissions() {
+        model.setDangerousPermissionsOnly(true);
+        if (mViewPager != null) {
+            mViewPager.setCurrentItem(AppDetailsFragment.USES_PERMISSIONS, true);
         }
     }
 

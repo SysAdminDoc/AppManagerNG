@@ -2810,6 +2810,7 @@
         <item quantity="one">All <xliff:g id="count" example="1">%1$d</xliff:g> tracker blocked</item>
         <item quantity="other">All <xliff:g id="count" example="24">%1$d</xliff:g> trackers blocked</item>
     </plurals>
+    <string name="dangerous_permissions_only">Dangerous only</string>
     <string name="tracker_cta_subtitle_unblocked">Block ad, analytics, and crash-reporting components.</string>
     <string name="tracker_cta_subtitle_all_blocked">Blocked from running. Restore if needed.</string>
     <string name="tracker_chip_safe_to_block_hint">Known tracking, advertising or analytics SDK. Safe to disable for most apps.</string>

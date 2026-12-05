@@ -357,6 +357,11 @@ public class AppDetailsViewModel extends AndroidViewModel {
     private int mSearchType;
     private boolean mWaitForBlocker;
     private boolean mExternalApk = false;
+    /**
+     * Whether Uses Permissions lists only dangerous (runtime) permissions. Set by the App Info permissions row and
+     * the tab's own menu; it lasts as long as the screen.
+     */
+    private volatile boolean mDangerousPermissionsOnly = false;
 
     public AppDetailsViewModel(@NonNull Application application) {
         super(application);
@@ -640,6 +645,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
                                         AppDetailsSearchChoices.forUsesPermission(item, mSearchType), mSearchType);
                     } else appDetailsItems = new ArrayList<>(mUsesPermissionItems);
                 }
+                appDetailsItems = keepDangerousOnly(appDetailsItems, mDangerousPermissionsOnly);
                 Collections.sort(appDetailsItems, (o1, o2) -> {
                     switch (mSortOrderPermissions) {
                         case AppDetailsFragment.SORT_BY_NAME:
@@ -670,6 +676,40 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 // do nothing
                 break;
         }
+    }
+
+    @AnyThread
+    public boolean isDangerousPermissionsOnly() {
+        return mDangerousPermissionsOnly;
+    }
+
+    /**
+     * Lists only dangerous permissions in Uses Permissions, or all of them again, and refilters the tab.
+     */
+    @AnyThread
+    public void setDangerousPermissionsOnly(boolean dangerousOnly) {
+        mDangerousPermissionsOnly = dangerousOnly;
+        filterAndSortItems(AppDetailsFragment.USES_PERMISSIONS);
+    }
+
+    /**
+     * The permission rows Uses Permissions shows: all of them, or with {@code dangerousOnly} just the dangerous
+     * (runtime) ones. The given list is left alone.
+     */
+    @VisibleForTesting
+    @NonNull
+    static List<AppDetailsPermissionItem> keepDangerousOnly(@NonNull List<AppDetailsPermissionItem> items,
+                                                           boolean dangerousOnly) {
+        if (!dangerousOnly) {
+            return new ArrayList<>(items);
+        }
+        List<AppDetailsPermissionItem> dangerous = new ArrayList<>();
+        for (AppDetailsPermissionItem item : items) {
+            if (item.isDangerous) {
+                dangerous.add(item);
+            }
+        }
+        return dangerous;
     }
 
     @SuppressLint("WrongThreadInterprocedural") // AdvancedSearchView's matcher is pure and does not touch the widget.

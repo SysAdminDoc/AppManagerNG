@@ -218,6 +218,11 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
         if (sortItem != null) {
             sortItem.setChecked(true);
         }
+        MenuItem dangerousOnly = menu.findItem(R.id.action_dangerous_only);
+        if (dangerousOnly != null) {
+            dangerousOnly.setVisible(mNeededProperty == USES_PERMISSIONS);
+            dangerousOnly.setChecked(viewModel.isDangerousPermissionsOnly());
+        }
     }
 
     @Override
@@ -289,6 +294,11 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
             if (viewModel == null) return true;
             showProgress(true);
             viewModel.revokeDangerousPermissionsAsync(mNeededProperty);
+        } else if (id == R.id.action_dangerous_only) {  // permissions
+            if (viewModel == null) return true;
+            boolean dangerousOnly = !item.isChecked();
+            item.setChecked(dangerousOnly);
+            viewModel.setDangerousPermissionsOnly(dangerousOnly);
         } else if (id == R.id.action_open_privacy_dashboard) {
             openPrivacyDashboardForInspectedPackage();
             // Sorting

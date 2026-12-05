@@ -1714,6 +1714,16 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     }
 
     /**
+     * Wires a summary row: the row (its label) opens the details, and only its button acts.
+     */
+    @VisibleForTesting
+    static void bindRowClicks(@NonNull View row, @NonNull View button, @NonNull View.OnClickListener onRow,
+                              @NonNull View.OnClickListener onButton) {
+        button.setOnClickListener(onButton);
+        row.setOnClickListener(onRow);
+    }
+
+    /**
      * Render the prominent "🛡 N trackers detected · BLOCK" / "All N trackers blocked · UNBLOCK"
      * call-to-action card above the tag cloud. The existing tag-cloud chip stays for users who
      * want fine-grained selection; this is the one-tap path for the common case of "block
@@ -1783,6 +1793,15 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     }
 
     /**
+     * Opens Uses Permissions in this screen, showing only the dangerous permissions.
+     */
+    @MainThread
+    private void openDangerousPermissions() {
+        if (mPackageName == null || mActivity == null) return;
+        mActivity.showDangerousPermissions();
+    }
+
+    /**
      * Render the prominent "N of T dangerous perms granted · REVOKE" CTA card
      * mirroring the tracker CTA pattern. Hidden when:
      *   - the app declares no dangerous permissions,
@@ -1814,16 +1833,19 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                 && io.github.muntashirakon.AppManager.self.SelfPermissions
                         .canModifyAppComponentStates(mUserId, mPackageName,
                                 mMainModel.isTestOnlyApp());
+        // The row opens the dangerous permissions; only the button revokes
+        View.OnClickListener openList = v -> openDangerousPermissions();
         if (canRevoke) {
             mPermsCtaSubtitle.setText(R.string.perms_cta_subtitle_can_revoke);
             mPermsCtaAction.setText(R.string.revoke);
             mPermsCtaAction.setEnabled(true);
-            View.OnClickListener handler = v -> {
+            View.OnClickListener revoke = v -> {
                 if (mMainModel == null || !isAdded()) return;
+                AppDetailsViewModel model = mMainModel;
                 showProgressIndicator(true);
                 mPermsCtaAction.setEnabled(false);
                 ThreadUtils.postOnBackgroundThread(() -> {
-                    boolean ok = mMainModel.revokeDangerousPermissions();
+                    boolean ok = model.revokeDangerousPermissions();
                     ThreadUtils.postOnMainThread(() -> {
                         if (!isAdded()) return;
                         showProgressIndicator(false);
@@ -1834,22 +1856,15 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                     });
                 });
             };
-            mPermsCtaCard.setOnClickListener(handler);
-            mPermsCtaAction.setOnClickListener(handler);
+            bindRowClicks(mPermsCtaCard, mPermsCtaAction, openList, revoke);
         } else {
             // No-root user: keep the CTA visible (the count is informative) but
-            // disable the action and explain. Tap the card to jump to the
-            // permissions tab so they can still see what's granted.
+            // disable the action and explain. Both open the permissions so they
+            // can still see what's granted.
             mPermsCtaSubtitle.setText(R.string.perms_cta_subtitle_no_privilege);
             mPermsCtaAction.setText(R.string.view);
             mPermsCtaAction.setEnabled(true);
-            View.OnClickListener jump = v -> {
-                if (mPackageName == null) return;
-                startActivity(io.github.muntashirakon.AppManager.details.AppDetailsActivity
-                        .getIntentForPermissions(requireContext(), mPackageName, mUserId));
-            };
-            mPermsCtaCard.setOnClickListener(jump);
-            mPermsCtaAction.setOnClickListener(jump);
+            bindRowClicks(mPermsCtaCard, mPermsCtaAction, openList, openList);
         }
     }
 
@@ -1976,11 +1991,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                     tagCloud.dangerousPermissionGranted, tagCloud.dangerousPermissionTotal);
             TagItem permTag = new TagItem();
             permTag.setText(label).setColor(grantedColor)
-                    .setOnClickListener(v -> {
-                        if (mPackageName == null) return;
-                        startActivity(io.github.muntashirakon.AppManager.details.AppDetailsActivity
-                                .getIntentForPermissions(requireContext(), mPackageName, mUserId));
-                    });
+                    .setOnClickListener(v -> openDangerousPermissions());
             tagItems.add(permTag);
         }
         if (tagCloud.isSystemApp) {

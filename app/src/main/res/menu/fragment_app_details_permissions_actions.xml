@@ -16,6 +16,13 @@
         app:showAsAction="never" />
 
     <item
+        android:id="@+id/action_dangerous_only"
+        android:checkable="true"
+        android:title="@string/dangerous_permissions_only"
+        android:visible="false"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/action_open_privacy_dashboard"
         android:icon="@drawable/ic_security"
         android:title="@string/action_open_privacy_dashboard"
