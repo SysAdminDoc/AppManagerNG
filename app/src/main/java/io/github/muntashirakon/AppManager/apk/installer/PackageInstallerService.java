@@ -403,7 +403,7 @@ public class PackageInstallerService extends ForegroundService {
         // Local sync offers its own ways out (Android's installer, Downloads) for apps it sent here
         LanSyncInstallTracker.onInstallFinished(this, packageName, status,
                 getStringFromStatus(this, status, appLabel != null ? appLabel : packageName, blockingPackage),
-                statusMessage);
+                InstallerStatusMessages.describe(this, statusMessage));
         if (mOnInstallFinished != null) {
             ThreadUtils.postOnMainThread(() -> {
                 if (mOnInstallFinished != null) {
@@ -426,7 +426,8 @@ public class PackageInstallerService extends ForegroundService {
         String subject = getStringFromStatus(this, status, appLabel, blockingPackage);
         String recoveryHint = status != STATUS_SUCCESS ? getRecoveryHintFromStatus(this, status) : null;
         CharSequence title = appLabel != null ? appLabel : packageName;
-        NotificationCompat.Style finalStyle = createFinalNotificationStyle(subject, statusMessage, recoveryHint);
+        NotificationCompat.Style finalStyle = createFinalNotificationStyle(subject,
+                InstallerStatusMessages.describe(this, statusMessage), recoveryHint);
         NotificationInfo notificationInfo = new NotificationInfo()
                 .setAutoCancel(true)
                 .setTime(System.currentTimeMillis())

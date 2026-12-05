@@ -19,6 +19,7 @@ import java.util.List;
 
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.apk.installer.ApkQueueItem;
+import io.github.muntashirakon.AppManager.apk.installer.InstallerStatusMessages;
 import io.github.muntashirakon.AppManager.apk.installer.PackageInstallerCompat;
 import io.github.muntashirakon.AppManager.apk.installer.PackageInstallerService;
 import io.github.muntashirakon.AppManager.batchops.BatchOpsManager;
@@ -150,7 +151,7 @@ public final class OperationJournalMetadata implements IJsonSerializer {
         if (!success) {
             String failureMessage = PackageInstallerService.getStringFromStatus(context, status, label, blockingPackage);
             if (statusMessage != null) {
-                failureMessage += "\n" + statusMessage;
+                failureMessage += "\n" + InstallerStatusMessages.describe(context, statusMessage);
             }
             builder.setFailureMessage(failureMessage);
         }

@@ -1336,7 +1336,7 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
             ssb.append("\n\n").append(PackageInstallerService.getRecoveryHintFromStatus(this, statusCode));
         }
         if (statusMessage != null) {
-            ssb.append("\n\n").append(UIUtils.getItalicString(statusMessage));
+            ssb.append("\n\n").append(UIUtils.getItalicString(InstallerStatusMessages.describe(this, statusMessage)));
         }
         Intent intent = PackageManagerCompat.getLaunchIntentForPackage(packageName, UserHandleHidden.myUserId());
         boolean isFailure = statusCode != STATUS_SUCCESS;

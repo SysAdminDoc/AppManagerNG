@@ -1419,6 +1419,19 @@
     <string name="installer_recovery_incompatible_rom">Use Android confirmation or another installer mode; this ROM is not compatible with Rootless Installer.</string>
     <string name="installer_recovery_signer_pin">Get the APK from a source you trust. If the developer really changed keys, review the new key under App info, Signatures, Signer pin.</string>
     <string name="installer_recovery_generic">Review the diagnostic details, verify the APK source, and retry.</string>
+    <!-- Installer: Android's own detail for a failed install, translated. Package names and numbers come from the system. -->
+    <string name="installer_status_deprecated_sdk">The app targets API level <xliff:g id="found" example="22">%2$s</xliff:g>, but this Android version only installs apps that target API level <xliff:g id="minimum" example="23">%1$s</xliff:g> or newer.</string>
+    <string name="installer_status_older_sdk">The app needs API level <xliff:g id="required" example="34">%1$s</xliff:g> or newer. This device has API level <xliff:g id="current" example="33">%2$s</xliff:g>.</string>
+    <string name="installer_status_missing_split">A split APK that <xliff:g id="package" example="com.example">%1$s</xliff:g> needs is missing.</string>
+    <string name="installer_status_missing_base">The base app isn\'t installed, so split APKs can\'t be added to it.</string>
+    <string name="installer_status_full_install_needs_base">A full install has to include the base APK.</string>
+    <string name="installer_status_version_downgrade">The APK has version code <xliff:g id="new" example="10">%1$s</xliff:g>, which is older than the installed version code <xliff:g id="installed" example="12">%2$s</xliff:g>.</string>
+    <string name="installer_status_signatures_mismatch">The installed <xliff:g id="package" example="com.example">%1$s</xliff:g> is signed with a different key than this APK.</string>
+    <string name="installer_status_test_only">The APK is marked test-only, and Android installs it only with the test flag.</string>
+    <string name="installer_status_duplicate_permission"><xliff:g id="package" example="com.example">%1$s</xliff:g> declares the permission <xliff:g id="permission" example="com.example.permission.READ">%2$s</xliff:g>, which <xliff:g id="owner" example="com.other">%3$s</xliff:g> already owns.</string>
+    <string name="installer_status_conflicting_provider">The content provider <xliff:g id="provider" example="com.example.provider">%1$s</xliff:g> in <xliff:g id="package" example="com.example">%2$s</xliff:g> is already used by <xliff:g id="owner" example="com.other">%3$s</xliff:g>.</string>
+    <string name="installer_status_no_matching_abis">The APK has no native code for this device\'s processor.</string>
+    <string name="installer_hint_low_target_sdk">Android 14 and newer refuse apps that target old Android versions. Installing in root, ADB or Shizuku mode skips this block, the same way <xliff:g id="flag">adb install --bypass-low-target-sdk-block</xliff:g> does. Android blocks these apps because they lack newer privacy and security protections, so go ahead only if you trust this app.</string>
     <string name="failed_to_fetch_package_info">Could not fetch package info</string>
     <string name="batch_ops">Batch operations</string>
     <string name="batch_ops_notification_permission_title">Allow batch operation notifications?</string>
