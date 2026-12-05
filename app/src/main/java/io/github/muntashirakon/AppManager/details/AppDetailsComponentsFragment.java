@@ -408,17 +408,20 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
         String componentStatus = block
                 ? ComponentRule.COMPONENT_TO_BE_BLOCKED_IFW_DISABLE
                 : ComponentRule.COMPONENT_TO_BE_DEFAULTED;
-        viewModel.updateRulesForComponents(snapshot, ruleTypeForCurrentTab(), componentStatus, mNeededProperty);
-        if (!showUndo || getView() == null) {
-            return;
-        }
-        int count = snapshot.size();
-        String message = getResources().getQuantityString(block
-                ? R.plurals.app_details_trackers_blocked_snackbar
-                : R.plurals.app_details_trackers_unblocked_snackbar, count, count);
-        Snackbar.make(requireView(), message, Snackbar.LENGTH_LONG)
-                .setAction(R.string.undo, v -> applyScopedTrackerRules(!block, snapshot, false))
-                .show();
+        // The snackbar waits for Android's answer: a block it refused is reported by the view model instead
+        viewModel.updateRulesForComponents(snapshot, ruleTypeForCurrentTab(), componentStatus, mNeededProperty,
+                applied -> {
+                    if (!applied || !showUndo || getView() == null) {
+                        return;
+                    }
+                    int count = snapshot.size();
+                    String message = getResources().getQuantityString(block
+                            ? R.plurals.app_details_trackers_blocked_snackbar
+                            : R.plurals.app_details_trackers_unblocked_snackbar, count, count);
+                    Snackbar.make(requireView(), message, Snackbar.LENGTH_LONG)
+                            .setAction(R.string.undo, v -> applyScopedTrackerRules(!block, snapshot, false))
+                            .show();
+                });
     }
 
     private void configureEmptyState() {

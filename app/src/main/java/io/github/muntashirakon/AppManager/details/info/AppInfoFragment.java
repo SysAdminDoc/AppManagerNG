@@ -1773,7 +1773,12 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     private void finishTrackerAction(boolean success) {
         if (!isAdded()) return;
         showProgressIndicator(false);
-        displayShortToast(success ? R.string.done : R.string.failed);
+        if (success) {
+            displayShortToast(R.string.done);
+        } else {
+            // The rules stay saved; the components tab's banner offers to apply them again
+            displayLongToast(R.string.rules_apply_failed);
+        }
         refreshDetails();
     }
 

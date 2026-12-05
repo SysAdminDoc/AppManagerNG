@@ -40,6 +40,7 @@ import androidx.annotation.UiThread;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 import androidx.core.content.pm.PermissionInfoCompat;
+import androidx.core.util.Consumer;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
@@ -930,7 +931,11 @@ public class AppDetailsViewModel extends AndroidViewModel {
     private boolean applyComponentRules(boolean apply) {
         boolean applied = mBlocker.applyRules(apply);
         if (!applied) {
-            ThreadUtils.postOnMainThread(() -> UIUtils.displayShortToast(R.string.failed));
+            // ComponentsBlocker has logged each component Android refused. Nothing is rolled back: the rules stay
+            // saved, so the banner offers to apply them again.
+            Log.w(TAG, "Android refused part of %s the rules of %s; they stay saved.", apply ? "applying" : "removing",
+                    mPackageName);
+            ThreadUtils.postOnMainThread(() -> UIUtils.displayLongToast(R.string.rules_apply_failed));
         }
         return applied;
     }
@@ -1009,10 +1014,12 @@ public class AppDetailsViewModel extends AndroidViewModel {
     public void updateRulesForComponents(@NonNull List<AppDetailsComponentItem> componentItems,
                                          @NonNull RuleType type,
                                          @ComponentRule.ComponentStatus String componentStatus,
-                                         @AppDetailsFragment.Property int propertyToReload) {
+                                         @AppDetailsFragment.Property int propertyToReload,
+                                         @Nullable Consumer<Boolean> onResult) {
         if (mExternalApk || componentItems.isEmpty()) return;
         mExecutor.submit(() -> {
             Optional.ofNullable(mReceiver).ifPresent(PackageIntentReceiver::pauseWatcher);
+            boolean applied = false;
             synchronized (mBlockerLocker) {
                 try {
                     waitForBlockerOrExit();
@@ -1024,7 +1031,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
                         }
                         mBlocker.addComponent(componentName, type, componentStatus);
                     }
-                    boolean applied = applyComponentRules(true);
+                    applied = applyComponentRules(true);
                     setRuleApplicationStatus();
                     mBlocker.commit();
                     for (AppDetailsComponentItem componentItem : componentItems) {
@@ -1037,6 +1044,11 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 }
             }
             load(propertyToReload);
+            if (onResult != null) {
+                // Only after the work: a "blocked" snackbar shown up front claimed success for rules Android refused
+                boolean result = applied;
+                ThreadUtils.postOnMainThread(() -> onResult.accept(result));
+            }
         });
     }
 
@@ -1050,6 +1062,12 @@ public class AppDetailsViewModel extends AndroidViewModel {
         }
     }
 
+    /**
+     * Saves blocking rules for the given components and applies them when asked to, when instant blocking is on or
+     * when the saved rules are already in effect.
+     *
+     * @return {@code false} when the rules had to be applied and Android refused one of them
+     */
     @WorkerThread
     @GuardedBy("blockerLocker")
     public boolean addRules(List<? extends RuleEntry> entries, boolean forceApply) {
@@ -1085,6 +1103,12 @@ public class AppDetailsViewModel extends AndroidViewModel {
         }
     }
 
+    /**
+     * Removes the blocking rules of the given components, restoring each one's default state when the rules have to
+     * be applied (see {@link #addRules(List, boolean)}).
+     *
+     * @return {@code false} when the change had to be applied and Android refused part of it
+     */
     @WorkerThread
     @GuardedBy("blockerLocker")
     public boolean removeRules(List<? extends RuleEntry> entries, boolean forceApply) {

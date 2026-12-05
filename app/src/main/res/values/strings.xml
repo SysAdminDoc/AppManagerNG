@@ -490,6 +490,7 @@
     <string name="failed_to_enable_op">Could not enable the requested app op</string>
     <string name="failed_to_disable_op">Could not disable the requested app op</string>
     <string name="rules_not_applied">Saved component rules are inactive. New edits apply automatically; use the menu to apply older saved rules.</string>
+    <string name="rules_apply_failed">Android didn\'t apply every rule. They\'re saved, and the log lists the components it refused.</string>
     <string name="str_logo">Logo</string>
     <string name="pref_global_blocking_enabled">Instant component blocking</string>
     <string name="pref_global_blocking_enabled_msg">Lets you block any component of any app without explicitly turning on blocking for the app.</string>
