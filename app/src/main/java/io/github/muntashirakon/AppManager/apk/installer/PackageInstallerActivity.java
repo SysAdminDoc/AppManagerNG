@@ -82,6 +82,7 @@ import io.github.muntashirakon.AppManager.adb.AdbUtils;
 import io.github.muntashirakon.AppManager.apk.ApkFile;
 import io.github.muntashirakon.AppManager.apk.ApkSource;
 import io.github.muntashirakon.AppManager.apk.CachedApkSource;
+import io.github.muntashirakon.AppManager.apk.installer.sandbox.InstallSandboxes;
 import io.github.muntashirakon.AppManager.apk.splitapk.SplitApkChooser;
 import io.github.muntashirakon.AppManager.apk.whatsnew.WhatsNewFragment;
 import io.github.muntashirakon.AppManager.compat.ApplicationInfoCompat;
@@ -748,7 +749,9 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
             holdsReviewedFile = reviewedApkFile.acquire();
         }
         mCurrentItem.setHoldsReviewedFile(holdsReviewedFile);
-        mLastUserId = userId == UserHandleHidden.USER_ALL ? UserHandleHidden.myUserId() : userId;
+        // A new sandbox gets its user ID only in the service; the result screen stays with this user
+        mLastUserId = userId == UserHandleHidden.USER_ALL || userId == InstallSandboxes.NEW_SANDBOX_USER
+                ? UserHandleHidden.myUserId() : userId;
         boolean canDisplayNotification = Utils.canDisplayNotification(this);
         boolean alwaysOnBackground = canDisplayNotification && Prefs.Installer.installInBackground();
         Intent intent = new Intent(this, PackageInstallerService.class);

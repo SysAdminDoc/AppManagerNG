@@ -51,6 +51,12 @@
             app:title="@string/installer_app"
             tools:summary="App Manager" />
 
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="installer_sandboxes"
+            app:summary="@string/install_sandboxes_summary"
+            app:title="@string/install_sandboxes" />
+
         <SwitchPreferenceCompat
             app:iconSpaceReserved="false"
             app:key="installer_disable_verification"

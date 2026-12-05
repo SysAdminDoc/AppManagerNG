@@ -912,6 +912,11 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".apk.installer.sandbox.InstallSandboxesActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="false"
+            android:label="@string/install_sandboxes" />
+        <activity
             android:name=".crypto.OpenPGPCryptoActivity"
             android:enableOnBackInvokedCallback="false"
             android:excludeFromRecents="true"

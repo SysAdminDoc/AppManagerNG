@@ -37,6 +37,7 @@ import java.util.Objects;
 import io.github.muntashirakon.AppManager.BuildConfig;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.utils.MotionUtils;
+import io.github.muntashirakon.AppManager.apk.installer.sandbox.InstallSandboxesActivity;
 import io.github.muntashirakon.AppManager.apk.signing.Signer;
 import io.github.muntashirakon.AppManager.self.SelfPermissions;
 import io.github.muntashirakon.AppManager.utils.PackageUtils;
@@ -154,6 +155,11 @@ public class InstallerPreferences extends PreferenceFragment {
                         mInstallerAppPref.setSummary(PackageUtils.getPackageLabel(mPm, mInstallerApp));
                     })
                     .show();
+            return true;
+        });
+        // Isolated install sandboxes (#124); the screen itself says when root or ADB is missing
+        Objects.requireNonNull((Preference) findPreference("installer_sandboxes")).setOnPreferenceClickListener(preference -> {
+            startActivity(new Intent(requireContext(), InstallSandboxesActivity.class));
             return true;
         });
         // Disable verification

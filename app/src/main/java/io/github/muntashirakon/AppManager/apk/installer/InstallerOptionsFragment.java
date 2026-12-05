@@ -47,9 +47,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.muntashirakon.AppManager.BuildConfig;
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.apk.installer.sandbox.InstallSandboxes;
 import io.github.muntashirakon.AppManager.compat.ManifestCompat;
 import io.github.muntashirakon.AppManager.db.entity.App;
 import io.github.muntashirakon.AppManager.db.utils.AppDb;
@@ -59,6 +61,7 @@ import io.github.muntashirakon.AppManager.users.UserInfo;
 import io.github.muntashirakon.AppManager.users.Users;
 import io.github.muntashirakon.AppManager.utils.PackageUtils;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
+import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.adapters.SelectedArrayAdapter;
 import io.github.muntashirakon.dialog.SearchableSingleChoiceDialogBuilder;
 import io.github.muntashirakon.dialog.TextInputDialogBuilder;
@@ -209,8 +212,9 @@ public class InstallerOptionsFragment extends DialogFragment {
     private void initUserSpinner(boolean canInstallForOtherUsers) {
         int selectedUser = getSelectedUserId(canInstallForOtherUsers);
         List<UserInfo> userInfoList = Users.getUsers();
-        CharSequence[] userNames = new String[userInfoList.size() + 1];
-        Integer[] userIds = new Integer[userInfoList.size() + 1];
+        // All users, every existing user (work profiles included), then a new isolated sandbox (#124)
+        CharSequence[] userNames = new String[userInfoList.size() + 2];
+        Integer[] userIds = new Integer[userInfoList.size() + 2];
         userNames[0] = getString(R.string.backup_all_users);
         userIds[0] = UserHandleHidden.USER_ALL;
         int i = 1;
@@ -223,20 +227,51 @@ public class InstallerOptionsFragment extends DialogFragment {
             }
             ++i;
         }
+        userNames[i] = getString(R.string.install_sandbox_new);
+        userIds[i] = InstallSandboxes.NEW_SANDBOX_USER;
+        if (selectedUser == InstallSandboxes.NEW_SANDBOX_USER) {
+            selectedUserPosition = i;
+        }
+        String sandboxUnavailable = InstallSandboxes.getUnavailableReason(requireContext());
         ArrayAdapter<CharSequence> userAdapter = new SelectedArrayAdapter<>(requireContext(),
                 io.github.muntashirakon.ui.R.layout.auto_complete_dropdown_item_small, userNames);
         mUserSelectionSpinner.setAdapter(userAdapter);
         mUserSelectionSpinner.setSelection(selectedUserPosition);
+        AtomicInteger lastPosition = new AtomicInteger(selectedUserPosition);
         mUserSelectionSpinner.setOnItemClickListener((parent, view, position, id) -> {
             int userId = userIds[position];
+            if (userId == InstallSandboxes.NEW_SANDBOX_USER && sandboxUnavailable != null) {
+                // Shown but not selectable without root or ADB: say why and keep the last choice
+                UIUtils.displayLongToast(sandboxUnavailable);
+                mUserSelectionSpinner.setSelection(lastPosition.get());
+                return;
+            }
+            lastPosition.set(position);
             mOptions.setUserId(userId);
+            updateUserHelperText(userId, canInstallForOtherUsers, sandboxUnavailable);
             // Update block trackers option
             updateBlockTrackersOption(userId);
         });
         mUserSelectionSpinner.setEnabled(canInstallForOtherUsers);
+        updateUserHelperText(selectedUser, canInstallForOtherUsers, sandboxUnavailable);
+    }
+
+    private void updateUserHelperText(int userId, boolean canInstallForOtherUsers, @Nullable String sandboxUnavailable) {
+        if (userId == InstallSandboxes.NEW_SANDBOX_USER) {
+            mUserSelectionSpinner.setHelperText(getString(R.string.install_sandbox_selected));
+        } else if (!canInstallForOtherUsers || sandboxUnavailable != null) {
+            mUserSelectionSpinner.setHelperText(sandboxUnavailable != null ? sandboxUnavailable
+                    : getString(R.string.install_sandbox_needs_privileges));
+        } else {
+            mUserSelectionSpinner.setHelperText(null);
+        }
     }
 
     private void updateBlockTrackersOption(int userId) {
+        if (userId == InstallSandboxes.NEW_SANDBOX_USER) {
+            // The sandbox user doesn't exist yet; it's created by this app's own privileged shell
+            userId = UserHandleHidden.myUserId();
+        }
         boolean canBlockTrackers = SelfPermissions.canModifyAppComponentStates(userId, mPackageName, mIsTestOnly);
         mBlockTrackersSwitch.setChecked(canBlockTrackers && mOptions.isBlockTrackers());
         mBlockTrackersSwitch.setEnabled(canBlockTrackers);

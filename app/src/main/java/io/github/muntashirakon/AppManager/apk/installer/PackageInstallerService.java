@@ -51,6 +51,7 @@ import io.github.muntashirakon.AppManager.apk.ApkFile;
 import io.github.muntashirakon.AppManager.apk.ApkSource;
 import io.github.muntashirakon.AppManager.apk.CachedApkSource;
 import io.github.muntashirakon.AppManager.apk.dexopt.DexOptimizer;
+import io.github.muntashirakon.AppManager.apk.installer.sandbox.InstallSandboxes;
 import io.github.muntashirakon.AppManager.compat.PackageManagerCompat;
 import io.github.muntashirakon.AppManager.history.ops.OperationJournalMetadata;
 import io.github.muntashirakon.AppManager.history.ops.OpHistoryManager;
@@ -195,7 +196,22 @@ public class PackageInstallerService extends ForegroundService {
         List<String> selectedSplitIds = Objects.requireNonNull(apkQueueItem.getSelectedSplits());
         try (InstallerPrivilegeCascade.Activation ignored = options.isForceAdbInstall()
                 ? InstallerPrivilegeCascade.activateAdbForDeveloperVerification(this, mProgressHandler)
-                : InstallerPrivilegeCascade.activateBestAvailable(this, mProgressHandler)) {
+                : InstallerPrivilegeCascade.activateBestAvailable(this, mProgressHandler);
+             // Closed first, while the privileges are still up: removes a sandbox the install didn't keep
+             InstallSandboxes.PendingSandbox pendingSandbox = new InstallSandboxes.PendingSandbox(this)) {
+            if (options.getUserId() == InstallSandboxes.NEW_SANDBOX_USER) {
+                // A new isolated sandbox is a new Android user, made now through the privileged shell (#124)
+                try {
+                    options.setUserId(pendingSandbox.create(apkQueueItem.getAppLabel() != null
+                            ? apkQueueItem.getAppLabel() : String.valueOf(apkQueueItem.getPackageName())));
+                } catch (InstallSandboxes.SandboxException e) {
+                    Log.w(TAG, "Could not create a sandbox user", e);
+                    String packageName = apkQueueItem.getPackageName();
+                    finishInstallation(packageName != null ? packageName : "Unknown Package",
+                            STATUS_FAILURE_SESSION_CREATE, apkQueueItem.getAppLabel(), null, e.getMessage());
+                    return;
+                }
+            }
             // Install package
             PackageInstallerCompat installer = PackageInstallerCompat.getNewInstance();
             installer.setAppLabel(apkQueueItem.getAppLabel());
@@ -224,6 +240,8 @@ public class PackageInstallerService extends ForegroundService {
                             // Ignore the result because it's irrelevant
                             new DexOptimizer(PackageManagerCompat.getPackageManager(), packageName).forceDexOpt();
                         }
+                        // Keeps a sandbox for Promote and Purge and starts its user so the app can run
+                        pendingSandbox.keep(packageName, apkQueueItem.getAppLabel());
                     }
                     finishInstallation(packageName, result, apkQueueItem.getAppLabel(), blockingPackage, statusMessage);
                 }
