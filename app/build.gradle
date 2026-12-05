@@ -74,7 +74,8 @@ android {
             shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig = signingConfigs.release
-            resValue "string", "app_name", "AppManagerNG"
+            // app_name lives in src/main/res/values/strings.xml so translators can localize it;
+            // debug builds override it from src/debug/res.
         }
         debug {
             applicationIdSuffix = '.debug'
@@ -82,7 +83,6 @@ android {
             if (file('dev_keystore.jks').exists()) {
                 signingConfig = signingConfigs.debug
             }
-            resValue "string", "app_name", "AM-NG Debug"
             // Generate pseudolocale resources (`en_XA` accented + bracketed, `en_XB` RTL mirror)
             // so debug builds can be switched to a pseudolocale via `adb shell setprop persist.sys.locale en-XA`
             // and surface i18n breakage (truncation, missing-translatable strings, RTL layout breaks)
