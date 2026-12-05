@@ -49,14 +49,16 @@ public final class AppDetailsSearchChoices {
     }
 
     /**
-     * A requested permission: its name and the short label under it, like "Music and audio".
+     * A requested permission: its name, the short label under it, like "Music and audio", and the description the
+     * row shows.
      */
     @NonNull
     public static List<String> forUsesPermission(@NonNull AppDetailsPermissionItem item,
                                                  @AdvancedSearchView.SearchType int type) {
-        List<String> choices = new ArrayList<>(2);
+        List<String> choices = new ArrayList<>(3);
         choices.add(normalize(item.name, type));
         addIfPresent(choices, item.label, type);
+        addIfPresent(choices, item.description, type);
         return choices;
     }
 
@@ -74,15 +76,17 @@ public final class AppDetailsSearchChoices {
     }
 
     /**
-     * An app op: its name and the permission its row names.
+     * An app op: its name, the permission its row names, and that permission's label and description.
      */
     @NonNull
     public static List<String> forAppOp(@NonNull AppDetailsAppOpItem item, @AdvancedSearchView.SearchType int type) {
-        List<String> choices = new ArrayList<>(2);
+        List<String> choices = new ArrayList<>(4);
         choices.add(normalize(item.name, type));
         if (item.permissionInfo != null) {
             addIfPresent(choices, item.permissionInfo.name, type);
         }
+        addIfPresent(choices, item.label, type);
+        addIfPresent(choices, item.description, type);
         return choices;
     }
 

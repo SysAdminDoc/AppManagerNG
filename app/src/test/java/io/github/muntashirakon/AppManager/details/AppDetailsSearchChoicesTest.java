@@ -122,6 +122,46 @@ public class AppDetailsSearchChoicesTest {
         assertTrue(AppDetailsSearchChoices.forAppOp(item, CONTAINS).contains(item.name.toLowerCase(Locale.ROOT)));
     }
 
+    /**
+     * Issue 107: a permission is found by what its row says it does, not only by its name and short label.
+     */
+    @Test
+    public void aPermissionIsFoundByItsDescription() {
+        PermissionInfo info = new PermissionInfo();
+        info.name = "android.permission.RECORD_AUDIO";
+        AppDetailsPermissionItem item = new AppDetailsPermissionItem(info,
+                new ReadOnlyPermission(info.name, true, AppOpsManagerCompat.OP_NONE, false, 0), 0);
+        item.name = info.name;
+        item.label = "Microphone";
+        item.description = "Allows the app to record audio at any time.";
+
+        List<AppDetailsPermissionItem> found = AdvancedSearchView.matches(query("any time", CONTAINS),
+                Collections.singletonList(item), (AdvancedSearchView.ChoicesGenerator<AppDetailsPermissionItem>)
+                        it -> AppDetailsSearchChoices.forUsesPermission(it, CONTAINS), CONTAINS);
+
+        assertEquals(1, found.size());
+    }
+
+    /**
+     * Issue 107: an app op is found by its permission's label and description, the text a person reads.
+     */
+    @Test
+    public void anAppOpIsFoundByItsLabelAndDescription() {
+        PermissionInfo info = new PermissionInfo();
+        info.name = "android.permission.CAMERA";
+        info.protectionLevel = PermissionInfo.PROTECTION_DANGEROUS;
+        AppDetailsAppOpItem item = new AppDetailsAppOpItem(OP_CAMERA, info, true, 0, true);
+        item.label = "Lens";
+        item.description = "Take pictures and videos.";
+
+        for (String typed : new String[]{"lens", "pictures and"}) {
+            List<AppDetailsAppOpItem> found = AdvancedSearchView.matches(query(typed, CONTAINS),
+                    Collections.singletonList(item), (AdvancedSearchView.ChoicesGenerator<AppDetailsAppOpItem>)
+                            it -> AppDetailsSearchChoices.forAppOp(it, CONTAINS), CONTAINS);
+            assertEquals(typed, 1, found.size());
+        }
+    }
+
     @NonNull
     private static List<AppDetailsItem<ComponentInfo>> findComponents(@NonNull String typed, int type,
                                                                       @NonNull AppDetailsActivityItem item) {

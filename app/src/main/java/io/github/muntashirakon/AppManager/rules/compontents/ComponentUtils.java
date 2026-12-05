@@ -94,6 +94,22 @@ public final class ComponentUtils {
         return names[idx];
     }
 
+    /**
+     * The tracker database's code signature (a class-name prefix like {@code com.google.firebase.analytics.}) that
+     * marks a component as a tracker, or {@code null} if none does. The first match wins, as in
+     * {@link #getTrackerLabel(String)}.
+     */
+    @Nullable
+    public static String getTrackerSignature(String componentName) {
+        int[] matches = StaticDataset.getSearchableTrackerSignatures().search(componentName);
+        if (matches.length == 0) {
+            return null;
+        }
+        String[] signatures = StaticDataset.getTrackerCodeSignatures();
+        int idx = matches[0];
+        return idx >= 0 && idx < signatures.length ? signatures[idx] : null;
+    }
+
     public static int getTrackerComponentsCountForPackage(PackageInfo packageInfo) {
         HashMap<String, RuleType> components = PackageUtils.collectComponentClassNames(packageInfo);
         return (int) components.keySet().stream()

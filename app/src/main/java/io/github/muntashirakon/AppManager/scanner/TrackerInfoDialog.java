@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
 import android.text.method.LinkMovementMethod;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -13,6 +14,7 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.widget.LinearLayoutCompat;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -20,6 +22,9 @@ import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.rules.compontents.ComponentUtils;
+import io.github.muntashirakon.AppManager.rules.compontents.TrackerCategory;
+import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.dialog.BottomSheetAlertDialogFragment;
 import io.github.muntashirakon.util.UiUtils;
 import io.github.muntashirakon.widget.MaterialAlertView;
@@ -30,6 +35,7 @@ public class TrackerInfoDialog extends BottomSheetAlertDialogFragment {
     private static final String ARG_HAS_SECOND_DEGREE = "sec_deg";
     private static final String ARG_FILTER_LABELS = "filter_labels";
     private static final String ARG_FILTER_MESSAGES = "filter_messages";
+    private static final String ARG_PACKAGE_NAME = "pkg";
 
     @NonNull
     public static TrackerInfoDialog getInstance(@NonNull CharSequence subtitle, @NonNull CharSequence message,
@@ -44,12 +50,50 @@ public class TrackerInfoDialog extends BottomSheetAlertDialogFragment {
         return dialog;
     }
 
+    /**
+     * The tracker details for one component row in App Details: the tracker, its category, the database signature
+     * that matched and the component's class name, with the Exodus link for the app. Nothing is fetched; the link
+     * only opens when tapped.
+     */
+    @NonNull
+    public static TrackerInfoDialog getInstanceForComponent(@NonNull Context context, @NonNull String packageName,
+                                                            @NonNull String componentName) {
+        TrackerInfoDialog dialog = new TrackerInfoDialog();
+        Bundle args = getArgs(null, null, buildComponentMessage(context, componentName));
+        args.putString(ARG_PACKAGE_NAME, packageName);
+        dialog.setArguments(args);
+        return dialog;
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static CharSequence buildComponentMessage(@NonNull Context context, @NonNull String componentName) {
+        String label = ComponentUtils.getTrackerLabel(componentName);
+        String signature = ComponentUtils.getTrackerSignature(componentName);
+        SpannableStringBuilder message = new SpannableStringBuilder(UIUtils.getPrimaryText(context,
+                label != null ? label : context.getString(R.string.tracker)));
+        if (label != null) {
+            TrackerCategory category = TrackerCategory.categorize(label);
+            if (category != TrackerCategory.OTHER) {
+                message.append("\n").append(context.getString(category.getLabelRes()));
+            }
+        }
+        if (signature != null) {
+            message.append("\n").append(UIUtils.getMonospacedText(signature));
+        }
+        message.append("\n").append(UIUtils.getStyledKeyValue(context, R.string.class_name, componentName));
+        message.append("\n\n").append(ScannerFragment.getTrackerDatabaseSummary(context));
+        message.append("\n").append(UIUtils.getSmallerText(context.getString(R.string.scanner_detection_method)));
+        return message;
+    }
+
     @Override
     public void onBodyInitialized(@NonNull View bodyView, @Nullable Bundle savedInstanceState) {
         super.onBodyInitialized(bodyView, savedInstanceState);
-        ScannerViewModel viewModel = new ViewModelProvider(requireActivity()).get(ScannerViewModel.class);
-        String packageName = viewModel.getPackageName();
         Bundle args = requireArguments();
+        // App Details passes the package; the Scanner has it in its view model
+        String packageName = args.containsKey(ARG_PACKAGE_NAME) ? args.getString(ARG_PACKAGE_NAME)
+                : new ViewModelProvider(requireActivity()).get(ScannerViewModel.class).getPackageName();
         boolean hasSecondDegree = requireArguments().getBoolean(ARG_HAS_SECOND_DEGREE, false);
 
         setTitle(R.string.tracker_details);

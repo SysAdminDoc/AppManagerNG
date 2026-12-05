@@ -720,8 +720,9 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                         context.getString(R.string.permission_name),
                         LangUtils.getSeparatorString(),
                         permissionInfo.name));
-                // Description
-                CharSequence description = permissionInfo.loadDescription(packageManager);
+                // Description: the one the loader found, which the search also reads
+                CharSequence description = item.description != null ? item.description
+                        : permissionInfo.loadDescription(packageManager);
                 if (description != null) {
                     holder.textView2.setVisibility(View.VISIBLE);
                     holder.textView2.setText(description);
@@ -783,9 +784,10 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                     viewModel.setAppOpModeAsync(mNeededProperty, item, nextMode);
                 }
             });
-            // Long-press: the full mode picker, plus the watcher rules for this op.
-            List<WatchRuleMenu.Extra> extras = Collections.singletonList(
-                    new WatchRuleMenu.Extra(R.string.set_app_op_mode, () -> showAppOpModePicker(item)));
+            // Long-press: the full mode picker, copying what the row says, plus the watcher rules for this op.
+            List<WatchRuleMenu.Extra> extras = Arrays.asList(
+                    new WatchRuleMenu.Extra(R.string.set_app_op_mode, () -> showAppOpModePicker(item)),
+                    copyRowExtra(holder.itemView, item.name));
             holder.itemView.setOnLongClickListener(v -> {
                 showWatchMenu(v, WatchRule.TYPE_APP_OP, item.name, item.getOp(), extras, true, rule -> {
                     if (rule == null || !mCanModifyAppOpMode || viewModel == null
@@ -800,6 +802,16 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                 return true;
             });
             AppDetailsAdapterUtils.passLongPressToRow(holder.itemView, true);
+        }
+
+        /**
+         * The long-press menu's Copy: every line the row shows, so a permission's name and description can be
+         * pasted without selecting them one at a time.
+         */
+        @NonNull
+        private WatchRuleMenu.Extra copyRowExtra(@NonNull View row, @NonNull CharSequence label) {
+            return new WatchRuleMenu.Extra(R.string.copy, () -> Utils.copyToClipboard(row.getContext(), label,
+                    AppDetailsAdapterUtils.rowText((ViewGroup) row)));
         }
 
         private void showAppOpModePicker(@NonNull AppDetailsAppOpItem item) {
@@ -943,15 +955,18 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                     holder.settingButton.setVisibility(View.GONE);
                 }
             }
-            // Long-press: the permission flags, plus the watcher rules when the permission can change at all.
+            // Long-press: the permission flags, copying what the row says, plus the watcher rules when the
+            // permission can change at all.
             int flags = permissionItem.permission.getFlags();
-            List<WatchRuleMenu.Extra> extras = flags == 0 ? Collections.emptyList()
-                    : Collections.singletonList(new WatchRuleMenu.Extra(R.string.permission_flags,
-                    () -> showPermissionFlags(flags)));
+            List<WatchRuleMenu.Extra> extras = new ArrayList<>(2);
+            if (flags != 0) {
+                extras.add(new WatchRuleMenu.Extra(R.string.permission_flags, () -> showPermissionFlags(flags)));
+            }
+            extras.add(copyRowExtra(holder.itemView, permName));
             boolean watchable = !mIsExternalApk && (!permissionItem.permission.isReadOnly()
                     || permissionItem.permission.affectsAppOp());
-            boolean longPressable = watchable || !extras.isEmpty();
-            holder.itemView.setOnLongClickListener(!longPressable ? null : v -> {
+            // Copy is always there, so every row has a long-press menu
+            holder.itemView.setOnLongClickListener(v -> {
                 showWatchMenu(v, WatchRule.TYPE_PERMISSION, permName, AppOpsManagerCompat.OP_NONE, extras, watchable,
                         rule -> {
                             if (rule == null || !canGrantOrRevokePermission || viewModel == null
@@ -964,8 +979,8 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                         });
                 return true;
             });
-            holder.itemView.setLongClickable(longPressable);
-            AppDetailsAdapterUtils.passLongPressToRow(holder.itemView, longPressable);
+            holder.itemView.setLongClickable(true);
+            AppDetailsAdapterUtils.passLongPressToRow(holder.itemView, true);
         }
 
 

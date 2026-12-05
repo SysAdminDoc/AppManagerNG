@@ -72,6 +72,7 @@ import io.github.muntashirakon.AppManager.intercept.ActivityInterceptor;
 import io.github.muntashirakon.AppManager.rules.RuleType;
 import io.github.muntashirakon.AppManager.rules.compontents.ComponentUtils;
 import io.github.muntashirakon.AppManager.rules.struct.ComponentRule;
+import io.github.muntashirakon.AppManager.scanner.TrackerInfoDialog;
 import io.github.muntashirakon.AppManager.self.SelfPermissions;
 import io.github.muntashirakon.AppManager.self.imagecache.ImageLoader;
 import io.github.muntashirakon.AppManager.settings.FeatureController;
@@ -624,6 +625,8 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
         if (!item.isTracker()) {
             chip.setVisibility(View.GONE);
             TooltipCompat.setTooltipText(chip, null);
+            chip.setOnClickListener(null);
+            chip.setOnLongClickListener(null);
             return;
         }
         String label = item.getTrackerLabel();
@@ -642,6 +645,16 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
             TooltipCompat.setTooltipText(chip,
                     getString(R.string.tracker_chip_safe_to_block_hint_with_name, label));
         }
+        // The badge opens what the Scanner knows about this tracker, for this one component, and a long press
+        // copies the tracker's name with the component's. Set after the tooltip: below Android 8 TooltipCompat
+        // takes the long press for itself.
+        chip.setOnClickListener(v -> TrackerInfoDialog.getInstanceForComponent(v.getContext(), mPackageName, item.name)
+                .show(getParentFragmentManager(), TrackerInfoDialog.TAG));
+        chip.setOnLongClickListener(v -> {
+            CharSequence trackerName = label == null || label.isEmpty() ? getString(R.string.tracker) : label;
+            Utils.copyToClipboard(v.getContext(), trackerName, trackerName + "\n" + item.name);
+            return true;
+        });
         chip.setVisibility(View.VISIBLE);
     }
 

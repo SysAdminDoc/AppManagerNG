@@ -2,8 +2,10 @@
 
 package io.github.muntashirakon.AppManager.details;
 
+import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -42,6 +44,39 @@ final class AppDetailsAdapterUtils {
      */
     static void passLongPressToRow(@NonNull ViewGroup row, boolean rowHasAction) {
         passLongPressToRow(row, row, rowHasAction);
+    }
+
+    /**
+     * The text a row's Copy item puts on the clipboard: each line the row shows, top to bottom, one per line.
+     * Hidden lines and the row's buttons are left out.
+     */
+    @NonNull
+    static String rowText(@NonNull ViewGroup row) {
+        StringBuilder text = new StringBuilder();
+        appendRowText(row, text);
+        return text.toString();
+    }
+
+    private static void appendRowText(@NonNull ViewGroup parent, @NonNull StringBuilder text) {
+        for (int i = 0; i < parent.getChildCount(); ++i) {
+            View child = parent.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            if (child instanceof ViewGroup) {
+                appendRowText((ViewGroup) child, text);
+            } else if (child instanceof TextView && !(child instanceof Button)) {
+                TextView line = (TextView) child;
+                // The row's lines are selectable text; a label-only TextView (a chip, a badge) is not
+                if (!line.isTextSelectable() || TextUtils.isEmpty(line.getText())) {
+                    continue;
+                }
+                if (text.length() > 0) {
+                    text.append('\n');
+                }
+                text.append(line.getText());
+            }
+        }
     }
 
     private static void passLongPressToRow(@NonNull View row, @NonNull ViewGroup parent, boolean rowHasAction) {

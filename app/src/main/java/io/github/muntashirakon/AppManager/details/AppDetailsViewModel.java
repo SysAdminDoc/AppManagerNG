@@ -2348,6 +2348,21 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 UserHandleHidden.myUserId());
     }
 
+    /**
+     * Gives an app op row its permission's label and description, the text the search also looks at.
+     */
+    @WorkerThread
+    private void describeAppOp(@NonNull AppDetailsAppOpItem item) {
+        if (item.permissionInfo == null) return;
+        try {
+            item.label = PermissionTexts.shortLabel(getApplication(), item.permissionInfo);
+            item.description = PermissionTexts.description(getApplication(), item.permissionInfo);
+        } catch (RuntimeException e) {
+            // The row still shows the op and its permission name without them
+            Log.w(TAG, "Couldn't load the label of %s", e, item.permissionInfo.name);
+        }
+    }
+
     @NonNull
     private final MutableLiveData<List<AppDetailsAppOpItem>> mAppOps = new MutableLiveData<>();
     @NonNull
@@ -2430,6 +2445,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
                         appDetailsItem = new AppDetailsAppOpItem(entry);
                     }
                     appDetailsItem.setReference(getAppOpReference(appDetailsItem.getOp()));
+                    describeAppOp(appDetailsItem);
                     mAppOpItems.add(appDetailsItem);
                 }
                 // Add other ops
@@ -2453,6 +2469,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
                         appDetailsItem = new AppDetailsAppOpItem(op);
                     }
                     appDetailsItem.setReference(getAppOpReference(appDetailsItem.getOp()));
+                    describeAppOp(appDetailsItem);
                     mAppOpItems.add(appDetailsItem);
                 }
             } catch (Throwable e) {

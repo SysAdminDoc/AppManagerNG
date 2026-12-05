@@ -41,6 +41,16 @@ public class AppDetailsAppOpItem extends AppDetailsItem<Integer> {
     public boolean hasReference;
     @AppOpsManagerCompat.Mode
     public int referenceMode;
+    /**
+     * The short name Settings shows for the op's permission, like "Camera", worked out on the loader thread.
+     */
+    @Nullable
+    public CharSequence label;
+    /**
+     * The description of the op's permission that the row shows, worked out on the loader thread.
+     */
+    @Nullable
+    public CharSequence description;
 
     @Nullable
     private AppOpsManagerCompat.OpEntry mOpEntry;
