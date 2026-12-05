@@ -144,13 +144,22 @@ public class AndroidBinXmlDecoder {
     public static ResXmlDocument readDocument(@NonNull byte[] data) throws IOException {
         byte[] readable = BinaryXmlBounds.check(data);
         try (BlockReader reader = new BlockReader(readable)) {
-            ResXmlDocument document = new ResXmlDocument();
+            ResXmlDocument document = sDocumentFactory.create();
             document.readBytes(reader);
             return document;
         } catch (RuntimeException e) {
             throw malformed(e);
         }
     }
+
+    @VisibleForTesting
+    interface DocumentFactory {
+        @NonNull
+        ResXmlDocument create();
+    }
+
+    @VisibleForTesting
+    static volatile DocumentFactory sDocumentFactory = ResXmlDocument::new;
 
     @NonNull
     private static IOException malformed(@NonNull Throwable cause) {
