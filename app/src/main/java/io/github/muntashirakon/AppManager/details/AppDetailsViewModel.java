@@ -674,12 +674,15 @@ public class AppDetailsViewModel extends AndroidViewModel {
     @SuppressLint("WrongThreadInterprocedural") // AdvancedSearchView's matcher is pure and does not touch the widget.
     @WorkerThread
     @Nullable
-    private List<AppDetailsItem<ComponentInfo>> filterAndSortComponents(
+    @VisibleForTesting
+    List<AppDetailsItem<ComponentInfo>> filterAndSortComponents(
             @Nullable List<AppDetailsItem<ComponentInfo>> appDetailsItems) {
         if (appDetailsItems == null) return null;
         if (TextUtils.isEmpty(mSearchQuery)) {
-            sortComponents(appDetailsItems);
-            return appDetailsItems;
+            // A copy: the tab's adapter diffs the posted list on the main thread while a reload refills this one
+            List<AppDetailsItem<ComponentInfo>> copy = new ArrayList<>(appDetailsItems);
+            sortComponents(copy);
+            return copy;
         }
         List<AppDetailsItem<ComponentInfo>> appDetailsItemsInt = AdvancedSearchView.matches(mSearchQuery, appDetailsItems,
                 (ChoicesGenerator<AppDetailsItem<ComponentInfo>>) item ->
@@ -691,12 +694,15 @@ public class AppDetailsViewModel extends AndroidViewModel {
     @SuppressLint("WrongThreadInterprocedural") // AdvancedSearchView's matcher is pure and does not touch the widget.
     @WorkerThread
     @Nullable
-    private List<AppDetailsItem<PermissionInfo>> filterAndSortPermissions(
+    @VisibleForTesting
+    List<AppDetailsItem<PermissionInfo>> filterAndSortPermissions(
             @Nullable List<AppDetailsItem<PermissionInfo>> appDetailsItems) {
         if (appDetailsItems == null) return null;
         if (TextUtils.isEmpty(mSearchQuery)) {
-            Collections.sort(appDetailsItems, (o1, o2) -> o1.name.compareToIgnoreCase(o2.name));
-            return appDetailsItems;
+            // A copy, for the same reason as filterAndSortComponents
+            List<AppDetailsItem<PermissionInfo>> copy = new ArrayList<>(appDetailsItems);
+            Collections.sort(copy, (o1, o2) -> o1.name.compareToIgnoreCase(o2.name));
+            return copy;
         }
         List<AppDetailsItem<PermissionInfo>> appDetailsItemsInt = AdvancedSearchView.matches(mSearchQuery,
                 appDetailsItems, (ChoicesGenerator<AppDetailsItem<PermissionInfo>>) item ->
@@ -1237,6 +1243,15 @@ public class AppDetailsViewModel extends AndroidViewModel {
         if (mExternalApk) return false;
         PackageInfo packageInfo = getPackageInfoInternal();
         if (packageInfo == null) return false;
+        boolean loaded;
+        synchronized (mUsesPermissionItems) {
+            loaded = !mUsesPermissionItems.isEmpty();
+        }
+        if (!loaded) {
+            // App Info offers this before the Uses Permissions tab has ever loaded, so there was nothing to walk and
+            // the revoke reported success without revoking anything
+            loadUsesPermissions();
+        }
         List<AppDetailsPermissionItem> revokedPermissions = new ArrayList<>();
         boolean isSuccessful = true;
         synchronized (mUsesPermissionItems) {
@@ -1941,7 +1956,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
             mActivityItems.clear();
             PackageInfo packageInfo = getPackageInfoInternal();
             if (packageInfo == null || packageInfo.activities == null) {
-                mActivities.postValue(mActivityItems);
+                mActivities.postValue(new ArrayList<>(mActivityItems));
                 return;
             }
             Map<String, ComponentIntentDetails> allIntentDetails = collectAllIntentDetails(packageInfo);
@@ -2491,7 +2506,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
             PackageInfo packageInfo = getPackageInfoInternal();
             if (packageInfo == null) {
                 // No custom permissions
-                mPermissions.postValue(mPermissionItems);
+                mPermissions.postValue(new ArrayList<>(mPermissionItems));
                 return;
             }
             Set<String> visitedPerms = new HashSet<>();
