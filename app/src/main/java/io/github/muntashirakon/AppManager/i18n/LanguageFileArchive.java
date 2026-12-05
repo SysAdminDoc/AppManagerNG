@@ -11,7 +11,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -64,8 +68,27 @@ public final class LanguageFileArchive {
     /** Packs one language file into a zip, under {@code entryName}. */
     @NonNull
     public static byte[] zip(@NonNull String entryName, @NonNull byte[] json) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream(json.length / 3 + 256);
-        write(out, entryName, json);
+        Map<String, byte[]> files = new LinkedHashMap<>(1);
+        files.put(entryName, json);
+        return zip(files);
+    }
+
+    /** Packs language files into one zip, each under its own name and in the order given. */
+    @NonNull
+    public static byte[] zip(@NonNull Map<String, byte[]> files) throws IOException {
+        int size = 256;
+        for (byte[] json : files.values()) {
+            size += json.length / 3;
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream(size);
+        ZipOutputStream zos = new ZipOutputStream(out);
+        for (Map.Entry<String, byte[]> file : files.entrySet()) {
+            zos.putNextEntry(new ZipEntry(file.getKey()));
+            zos.write(file.getValue());
+            zos.closeEntry();
+        }
+        zos.finish();
+        zos.flush();
         return out.toByteArray();
     }
 
@@ -86,10 +109,26 @@ public final class LanguageFileArchive {
      */
     @NonNull
     public static Picked pick(@NonNull byte[] zip) throws LanguagePackException {
+        return scan(zip, false).get(0);
+    }
+
+    /**
+     * Returns every .json in the zip that {@link LanguagePackReader} accepts, in the zip's order, so
+     * a zip with a language's app strings and its Debloater descriptions, or with several languages,
+     * can be imported in one go (#31). The caps on entries and inflated size cover the whole zip.
+     * When none is accepted, the first one's problem is thrown.
+     */
+    @NonNull
+    public static List<Picked> pickAll(@NonNull byte[] zip) throws LanguagePackException {
+        return scan(zip, true);
+    }
+
+    @NonNull
+    private static List<Picked> scan(@NonNull byte[] zip, boolean all) throws LanguagePackException {
         int entries = 0;
         int jsonFiles = 0;
         long total = 0;
-        Picked picked = null;
+        List<Picked> picked = new ArrayList<>();
         LanguagePackException firstProblem = null;
         try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zip))) {
             ZipEntry entry;
@@ -103,7 +142,7 @@ public final class LanguageFileArchive {
                     continue;
                 }
                 ++jsonFiles;
-                if (picked != null) {
+                if (!all && !picked.isEmpty()) {
                     // Only counted, so the user can be told which file was used.
                     continue;
                 }
@@ -124,7 +163,7 @@ public final class LanguageFileArchive {
                 }
                 try {
                     LanguagePackReader.read(data);
-                    picked = new Picked(displayName(name), data, 0);
+                    picked.add(new Picked(displayName(name), data, 0));
                 } catch (LanguagePackException e) {
                     if (firstProblem == null) {
                         firstProblem = e;
@@ -135,8 +174,12 @@ public final class LanguageFileArchive {
             // A damaged zip, or one whose entry names aren't valid in any charset Java reads.
             throw new LanguagePackException(LanguagePackException.Reason.NOT_A_PACK, "Not a readable zip", e);
         }
-        if (picked != null) {
-            return new Picked(picked.entryName, picked.data, jsonFiles);
+        if (!picked.isEmpty()) {
+            List<Picked> out = new ArrayList<>(picked.size());
+            for (Picked p : picked) {
+                out.add(new Picked(p.entryName, p.data, jsonFiles));
+            }
+            return out;
         }
         if (firstProblem != null) {
             throw firstProblem;

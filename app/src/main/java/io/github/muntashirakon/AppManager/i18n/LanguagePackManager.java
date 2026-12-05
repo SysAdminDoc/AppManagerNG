@@ -32,10 +32,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -72,6 +75,10 @@ public final class LanguagePackManager {
     private static final String REMOVED_SUFFIX = ".removed";
     private static final String TEMP_SUFFIX = ".tmp";
     private static final String FILE_PREFIX = "AppManagerNG-";
+    /** Exports are named AppManagerNG_<code>_<version>_<date>_<translator> (#31). */
+    private static final String EXPORT_PREFIX = "AppManagerNG_";
+    /** The most letters one part of an export's name takes from a translator's name. */
+    private static final int MAX_NAME_PART = 32;
     /** The string with the file instructions, used to tell whether the app shows them in English. */
     private static final String INSTRUCTIONS_KEY = "language_files_instructions";
     /** Bumped whenever {@link ArscWriter} output changes, so cached tables are rebuilt. */
@@ -93,9 +100,13 @@ public final class LanguagePackManager {
          */
         public final int debloatTranslated;
         public final int debloatTotal;
+        /** Who the file says made it, for the names its exports get. */
+        @NonNull
+        public final List<String> translators;
 
         Installed(@NonNull String code, @NonNull String name, int translated, int total, int outdated,
-                  int needsFix, boolean inUse, int debloatTranslated, int debloatTotal) {
+                  int needsFix, boolean inUse, int debloatTranslated, int debloatTotal,
+                  @NonNull List<String> translators) {
             this.code = code;
             this.name = name;
             this.translated = translated;
@@ -105,6 +116,66 @@ public final class LanguagePackManager {
             this.inUse = inUse;
             this.debloatTranslated = debloatTranslated;
             this.debloatTotal = debloatTotal;
+            this.translators = translators;
+        }
+    }
+
+    /**
+     * A language file in what the user picked to import: the file itself, or one of the files in a
+     * zip. A zip with more than one is shown as a checklist of these (#31).
+     */
+    public static final class ImportFile {
+        /** The file's name inside the zip, or {@code null} for a plain file. */
+        @Nullable
+        public final String entryName;
+        /** How many .json files the zip had, 0 for a plain file. */
+        public final int archiveJsonFiles;
+        @NonNull
+        public final String code;
+        @NonNull
+        public final String name;
+        /** Only Debloater descriptions, which add to a language file instead of being one. */
+        public final boolean debloatOnly;
+        @NonNull
+        final byte[] data;
+        @NonNull
+        final LanguagePack pack;
+
+        ImportFile(@Nullable String entryName, int archiveJsonFiles, @NonNull byte[] data, @NonNull LanguagePack pack) {
+            this.entryName = entryName;
+            this.archiveJsonFiles = archiveJsonFiles;
+            this.data = data;
+            this.pack = pack;
+            this.code = canonicalCode(pack.code);
+            this.name = pack.name;
+            this.debloatOnly = pack.entries.isEmpty() && !pack.debloat.isEmpty();
+        }
+    }
+
+    /** What importing several files at once did. */
+    public static final class BatchResult {
+        @NonNull
+        public final List<ImportResult> imported;
+        /** The files that couldn't be imported, in the order they were tried. */
+        @NonNull
+        public final List<Failure> failed;
+
+        BatchResult(@NonNull List<ImportResult> imported, @NonNull List<Failure> failed) {
+            this.imported = imported;
+            this.failed = failed;
+        }
+    }
+
+    public static final class Failure {
+        @NonNull
+        public final ImportFile file;
+        /** A {@link LanguagePackException} says what's wrong with the file, anything else is a read or write error. */
+        @NonNull
+        public final Exception problem;
+
+        Failure(@NonNull ImportFile file, @NonNull Exception problem) {
+            this.file = file;
+            this.problem = problem;
         }
     }
 
@@ -332,7 +403,8 @@ public final class LanguagePackManager {
                 Progress debloatProgress = debloat.isEmpty() ? new Progress(0, 0)
                         : debloatProgress(new DebloatTranslations(debloat));
                 out.add(new Installed(code, pack.name, report.usable, report.sourceCount, report.outdated,
-                        report.needsFix, code.equals(inUse), debloatProgress.translated, debloatProgress.total));
+                        report.needsFix, code.equals(inUse), debloatProgress.translated, debloatProgress.total,
+                        pack.translators));
             } catch (LanguagePackException e) {
                 Log.w(TAG, "Skipping " + fileName, e);
             }
@@ -341,38 +413,96 @@ public final class LanguagePackManager {
         return out;
     }
 
-    /** Imports a language file, or a zip with one in it. */
+    /**
+     * The language files in what the user picked: the file itself, or every one in a zip that
+     * reads as a language file, so a zip with several can be offered as a checklist (#31).
+     */
     @WorkerThread
     @NonNull
-    public ImportResult importPack(@NonNull Uri uri) throws IOException, LanguagePackException {
-        byte[] data;
-        try (InputStream in = mContext.getContentResolver().openInputStream(uri)) {
-            if (in == null) {
-                throw new IOException("Can't open " + uri);
-            }
-            data = readCapped(in);
-        }
-        return importPack(data);
+    public List<ImportFile> readImport(@NonNull Uri uri) throws IOException, LanguagePackException {
+        return readImport(readUri(uri));
     }
 
     @WorkerThread
     @NonNull
+    List<ImportFile> readImport(@NonNull byte[] data) throws LanguagePackException {
+        if (!LanguageFileArchive.isZip(data)) {
+            return Collections.singletonList(new ImportFile(null, 0, data, LanguagePackReader.read(data)));
+        }
+        List<ImportFile> files = new ArrayList<>();
+        for (LanguageFileArchive.Picked picked : LanguageFileArchive.pickAll(data)) {
+            files.add(new ImportFile(picked.entryName, picked.jsonFiles, picked.data,
+                    LanguagePackReader.read(picked.data)));
+        }
+        return files;
+    }
+
+    /**
+     * Imports the files picked from {@link #readImport}. Language files go first, so Debloater
+     * descriptions packed with the language they belong to find it, and a file that can't be
+     * imported doesn't stop the others.
+     */
+    @WorkerThread
+    @NonNull
+    public BatchResult importFiles(@NonNull List<ImportFile> files) {
+        List<ImportFile> ordered = new ArrayList<>(files.size());
+        for (ImportFile file : files) {
+            if (!file.debloatOnly) {
+                ordered.add(file);
+            }
+        }
+        for (ImportFile file : files) {
+            if (file.debloatOnly) {
+                ordered.add(file);
+            }
+        }
+        List<ImportResult> imported = new ArrayList<>(ordered.size());
+        List<Failure> failed = new ArrayList<>();
+        for (ImportFile file : ordered) {
+            try {
+                imported.add(importFile(file));
+            } catch (IOException | LanguagePackException e) {
+                Log.w(TAG, "Couldn't import " + (file.entryName != null ? file.entryName : file.code), e);
+                failed.add(new Failure(file, e));
+            }
+        }
+        return new BatchResult(imported, failed);
+    }
+
+    /** Imports a language file, or the first one a zip has that can be read. */
+    @WorkerThread
+    @NonNull
     ImportResult importPack(@NonNull byte[] data) throws IOException, LanguagePackException {
-        String archiveEntry = null;
-        int archiveJsonFiles = 0;
         if (LanguageFileArchive.isZip(data)) {
             LanguageFileArchive.Picked picked = LanguageFileArchive.pick(data);
-            data = picked.data;
-            archiveEntry = picked.entryName;
-            archiveJsonFiles = picked.jsonFiles;
+            return importFile(new ImportFile(picked.entryName, picked.jsonFiles, picked.data,
+                    LanguagePackReader.read(picked.data)));
         }
-        LanguagePack pack = LanguagePackReader.read(data);
-        String code = canonicalCode(pack.code);
-        pack = pack.withCode(code);
+        return importFile(new ImportFile(null, 0, data, LanguagePackReader.read(data)));
+    }
+
+    @NonNull
+    private byte[] readUri(@NonNull Uri uri) throws IOException {
+        try (InputStream in = mContext.getContentResolver().openInputStream(uri)) {
+            if (in == null) {
+                throw new IOException("Can't open " + uri);
+            }
+            return readCapped(in);
+        }
+    }
+
+    @WorkerThread
+    @NonNull
+    private ImportResult importFile(@NonNull ImportFile file) throws IOException, LanguagePackException {
+        byte[] data = file.data;
+        String archiveEntry = file.entryName;
+        int archiveJsonFiles = file.archiveJsonFiles;
+        String code = file.code;
+        LanguagePack pack = file.pack.withCode(code);
         LanguagePackValidator.Report report = LanguagePackValidator.check(pack, source());
         File target = packFile(code);
         if (report.usable == 0) {
-            if (pack.entries.isEmpty() && !pack.debloat.isEmpty() && target.isFile()) {
+            if (file.debloatOnly && target.isFile()) {
                 // Debloater descriptions on their own, for a language that's already here
                 writeAtomically(debloatFile(code), data);
                 forgetDebloat();
@@ -382,6 +512,9 @@ public final class LanguagePackManager {
             throw new LanguagePackException(LanguagePackException.Reason.NOTHING_USABLE, "No usable entries");
         }
         boolean replaced = target.exists();
+        if (replaced && pack.debloat.isEmpty()) {
+            keepDebloat(code);
+        }
         writeAtomically(target, data);
         if (!pack.debloat.isEmpty()) {
             // The new file has descriptions of its own, which replace any imported before
@@ -391,6 +524,28 @@ public final class LanguagePackManager {
         forgetDebloat();
         return new ImportResult(code, pack.name, replaced, code.equals(inUseCode()), archiveEntry, archiveJsonFiles,
                 pack.debloat.size());
+    }
+
+    /**
+     * A file without Debloater descriptions is about to replace {@code code}'s, which has some of its own. They
+     * move to the file that descriptions imported on their own go to, so importing a zip's app strings without
+     * the Debloater file next to them keeps what was translated (#31).
+     */
+    @WorkerThread
+    private void keepDebloat(@NonNull String code) throws IOException {
+        LanguagePack old;
+        try {
+            old = readStored(code);
+        } catch (LanguagePackException e) {
+            return;
+        }
+        if (old.debloat.isEmpty()) {
+            // Anything it has is in that file already
+            return;
+        }
+        String json = LanguagePackWriter.debloatTemplate(code, old.name, madeWith(),
+                debloatRows(new DebloatTranslations(readDebloatEntries(code)), false));
+        writeAtomically(debloatFile(code), json.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -655,60 +810,140 @@ public final class LanguagePackManager {
     /**
      * Writes an installed file back out with every string, marking what still needs work, as a
      * .json or as a zip with the .json in it. With {@code withDebloat} it also lists every
-     * Debloater description to translate.
+     * Debloater description to translate: in the same .json, or in a zip as a file of their own
+     * next to the app strings (#31).
      */
     @WorkerThread
     public void exportPack(@NonNull String code, @NonNull Uri uri, boolean zip, boolean withDebloat,
                            @Nullable LanguagePackWriter.LocalInstructions local)
             throws IOException, LanguagePackException {
-        writeToUri(uri, exportBytes(code, zip, withDebloat, local));
+        writeToUri(uri, exportBytes(code, zip, withDebloat, local, System.currentTimeMillis()));
     }
 
     @WorkerThread
     @NonNull
     byte[] exportBytes(@NonNull String code, boolean zip, boolean withDebloat) throws IOException, LanguagePackException {
-        return exportBytes(code, zip, withDebloat, null);
+        return exportBytes(code, zip, withDebloat, null, System.currentTimeMillis());
     }
 
     @WorkerThread
     @NonNull
     byte[] exportBytes(@NonNull String code, boolean zip, boolean withDebloat,
-                       @Nullable LanguagePackWriter.LocalInstructions local) throws IOException, LanguagePackException {
-        byte[] json = forEditing(code, withDebloat, local).getBytes(StandardCharsets.UTF_8);
-        return zip ? LanguageFileArchive.zip(jsonFileName(code), json) : json;
+                       @Nullable LanguagePackWriter.LocalInstructions local, long time)
+            throws IOException, LanguagePackException {
+        if (!zip) {
+            return forEditing(code, withDebloat ? DEBLOAT_EVERY : DEBLOAT_TRANSLATED, local)
+                    .getBytes(StandardCharsets.UTF_8);
+        }
+        List<String> translators = readStored(code).translators;
+        Map<String, byte[]> files = new LinkedHashMap<>(2);
+        // With the Debloater's own file next to it, the app strings leave its descriptions to that file
+        files.put(exportName(code, translators, time, false, PACK_SUFFIX),
+                forEditing(code, withDebloat ? DEBLOAT_NONE : DEBLOAT_TRANSLATED, local)
+                        .getBytes(StandardCharsets.UTF_8));
+        if (withDebloat) {
+            files.put(exportName(code, translators, time, true, PACK_SUFFIX),
+                    debloatForEditing(code, local).getBytes(StandardCharsets.UTF_8));
+        }
+        return LanguageFileArchive.zip(files);
     }
 
     @WorkerThread
     @NonNull
     String forEditing(@NonNull String code) throws IOException, LanguagePackException {
-        return forEditing(code, false, null);
+        return forEditing(code, DEBLOAT_TRANSLATED, null);
     }
+
+    /** No Debloater descriptions, the translated ones, or every one there is. */
+    private static final int DEBLOAT_NONE = 0;
+    private static final int DEBLOAT_TRANSLATED = 1;
+    private static final int DEBLOAT_EVERY = 2;
 
     @WorkerThread
     @NonNull
-    private String forEditing(@NonNull String code, boolean withDebloat,
+    private String forEditing(@NonNull String code, int debloatMode,
                               @Nullable LanguagePackWriter.LocalInstructions local)
             throws IOException, LanguagePackException {
         LanguagePack pack = readStored(code);
         AndroidSourceStrings source = source();
         LanguagePackValidator.Report report = LanguagePackValidator.check(pack, source);
-        // What was translated always goes along, so nothing is lost on the way back in
-        List<LanguagePackWriter.DebloatRow> debloat = debloatRows(debloatTranslations(code), withDebloat);
+        // What was translated goes along unless it has a file of its own, so nothing is lost on the way back in
+        List<LanguagePackWriter.DebloatRow> debloat = debloatMode == DEBLOAT_NONE ? Collections.emptyList()
+                : debloatRows(debloatTranslations(code), debloatMode == DEBLOAT_EVERY);
         return LanguagePackWriter.forEditing(pack, report, source,
                 AndroidSourceStrings.pluralKeywords(Locale.forLanguageTag(code)), madeWith(), debloat,
                 unlessEnglish(local));
     }
 
-    /** The file name an export of {@code code} gets. */
+    /** Every Debloater description to translate, with {@code code}'s translations filled in, as a file of its own. */
+    @WorkerThread
+    @NonNull
+    private String debloatForEditing(@NonNull String code, @Nullable LanguagePackWriter.LocalInstructions local)
+            throws IOException, LanguagePackException {
+        return LanguagePackWriter.debloatForEditing(readStored(code), madeWith(),
+                debloatRows(debloatTranslations(code), true), unlessEnglish(local));
+    }
+
+    /** The file name a template for {@code code} gets. */
     @NonNull
     public static String jsonFileName(@NonNull String code) {
         return FILE_PREFIX + code + PACK_SUFFIX;
     }
 
-    /** The zip holding {@link #jsonFileName}: the same name with .zip added. */
+    /**
+     * The name #31 asked exports to have, {@code AppManagerNG_<code>_<version>_<YYYYMMDD>_<translator>} with
+     * {@code debloat_} before the code for the Debloater's file. The date tells revisions made with the same
+     * version apart and the first translator tells people's files apart; a file without one leaves that part out.
+     */
     @NonNull
-    public static String zipFileName(@NonNull String code) {
-        return jsonFileName(code) + LanguageFileArchive.ZIP_SUFFIX;
+    public static String exportName(@NonNull String code, @NonNull List<String> translators, long time,
+                                    boolean debloat, @NonNull String suffix) {
+        StringBuilder sb = new StringBuilder(EXPORT_PREFIX);
+        if (debloat) {
+            sb.append("debloat_");
+        }
+        sb.append(fileNamePart(code)).append('_').append(fileNamePart(BuildConfig.VERSION_NAME)).append('_')
+                .append(new SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(new Date(time)));
+        String translator = translators.isEmpty() ? "" : fileNamePart(translators.get(0));
+        if (!translator.isEmpty()) {
+            sb.append('_').append(translator);
+        }
+        return sb.append(suffix).toString();
+    }
+
+    /**
+     * {@code text} as one part of a file name: letters, digits, dots and hyphens, with spaces as hyphens and
+     * anything after a bracket, comma or semicolon dropped ({@code "Anna (github.com/anna)"} gives {@code Anna}).
+     */
+    @VisibleForTesting
+    @NonNull
+    static String fileNamePart(@NonNull String text) {
+        StringBuilder sb = new StringBuilder();
+        int count = 0;
+        for (int i = 0; i < text.length() && count < MAX_NAME_PART; ) {
+            int c = text.codePointAt(i);
+            i += Character.charCount(c);
+            if (c == '(' || c == '<' || c == '[' || c == ',' || c == ';') {
+                break;
+            }
+            if (Character.isLetterOrDigit(c) || c == '.') {
+                sb.appendCodePoint(c);
+                ++count;
+            } else if ((c == '-' || Character.isWhitespace(c)) && sb.length() > 0
+                    && sb.charAt(sb.length() - 1) != '-') {
+                sb.append('-');
+                ++count;
+            }
+        }
+        int start = 0;
+        int end = sb.length();
+        while (start < end && (sb.charAt(start) == '.' || sb.charAt(start) == '-')) {
+            ++start;
+        }
+        while (end > start && (sb.charAt(end - 1) == '.' || sb.charAt(end - 1) == '-')) {
+            --end;
+        }
+        return sb.substring(start, end);
     }
 
     /**

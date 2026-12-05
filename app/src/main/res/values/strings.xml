@@ -1288,7 +1288,7 @@
     <string name="language_files">Language files</string>
     <string name="language_files_summary">Import and share translations people make themselves</string>
     <string name="language_files_import">Import a language file</string>
-    <string name="language_files_import_summary">Pick a .json file someone shared or one you made, or a .zip with one in it. It only holds text, so it can\'t run anything.</string>
+    <string name="language_files_import_summary">Pick a .json file someone shared or one you made, or a .zip with one or more in it. It only holds text, so it can\'t run anything.</string>
     <string name="language_files_start">Start a translation</string>
     <string name="language_files_start_summary">Save a file with every English string to fill in, or start from a built-in translation to correct it</string>
     <string name="language_files_start_from">Start from</string>
@@ -1326,7 +1326,7 @@
     <string name="language_files_stop_using">Stop using it</string>
     <string name="language_files_export">Export for editing</string>
     <string name="language_files_export_zip">Export as a zip</string>
-    <string name="language_files_export_debloat">Export with Debloater descriptions</string>
+    <string name="language_files_export_debloat">Export as a zip with Debloater descriptions</string>
     <string name="language_files_added">Added %s</string>
     <string name="language_files_updated">Updated %s</string>
     <plurals name="language_files_debloat_added">
@@ -1337,6 +1337,15 @@
         <item quantity="one">Imported %1$s from the zip, which had %2$d language file</item>
         <item quantity="other">Imported %1$s from the zip, which had %2$d language files</item>
     </plurals>
+    <!-- Importing a zip with several language files: a checklist of them, every one ticked -->
+    <string name="language_files_zip_choose">Import from the zip</string>
+    <string name="language_files_zip_part_app">%1$s, app strings</string>
+    <string name="language_files_zip_part_debloat">%1$s, Debloater descriptions</string>
+    <plurals name="language_files_zip_imported">
+        <item quantity="one">Imported %1$d file from the zip</item>
+        <item quantity="other">Imported %1$d files from the zip</item>
+    </plurals>
+    <string name="language_files_zip_file_failed">Couldn\'t import %1$s. %2$s</string>
     <string name="language_files_removed">Removed %s</string>
     <string name="language_files_save_failed">Couldn\'t save the file</string>
     <string name="language_files_use_failed">Couldn\'t switch to that language file</string>

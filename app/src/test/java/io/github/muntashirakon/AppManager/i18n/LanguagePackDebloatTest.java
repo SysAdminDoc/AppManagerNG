@@ -31,9 +31,13 @@ import java.io.File;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import io.github.muntashirakon.AppManager.BuildConfig;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.StaticDataset;
 import io.github.muntashirakon.AppManager.debloat.BloatwareDetailsDialog;
@@ -241,6 +245,80 @@ public class LanguagePackDebloatTest {
         assertEquals(2, template.getJSONObject("debloat").length());
         assertEquals("Shows ads on the lock screen.", template.getJSONObject("debloat").getJSONObject(BLOAT)
                 .getJSONObject("description").getString("original"));
+    }
+
+    @Test
+    public void aZipExportGivesTheDebloaterDescriptionsAFileOfTheirOwn() throws Exception {
+        LanguagePackManager manager = new LanguagePackManager(mContext);
+        manager.importPack(new String(pack("de", DEBLOAT_SECTION, CANCEL), StandardCharsets.UTF_8)
+                .replace("\"schema_version\": 1,", "\"schema_version\": 1, \"translators\": [\"QSGQ (4pda)\"],")
+                .getBytes(StandardCharsets.UTF_8));
+        Calendar day = Calendar.getInstance();
+        day.clear();
+        day.set(2026, Calendar.NOVEMBER, 24, 12, 0);
+        byte[] zip = manager.exportBytes("de", true, true, null, day.getTimeInMillis());
+        String version = LanguagePackManager.fileNamePart(BuildConfig.VERSION_NAME);
+
+        List<LanguageFileArchive.Picked> files = LanguageFileArchive.pickAll(zip);
+        assertEquals(2, files.size());
+        assertEquals("AppManagerNG_de_" + version + "_20261124_QSGQ.json", files.get(0).entryName);
+        assertEquals("AppManagerNG_debloat_de_" + version + "_20261124_QSGQ.json", files.get(1).entryName);
+        LanguagePack strings = LanguagePackReader.read(files.get(0).data);
+        assertEquals("Abbrechen", strings.entries.get("cancel").translation.string());
+        assertTrue(strings.debloat.isEmpty());
+        LanguagePack descriptions = LanguagePackReader.read(files.get(1).data);
+        assertTrue(descriptions.entries.isEmpty());
+        assertEquals("de", descriptions.code);
+        assertEquals(Collections.singletonList("QSGQ (4pda)"), descriptions.translators);
+        assertEquals("Zeigt Werbung auf dem Sperrbildschirm.", descriptions.debloat.get(BLOAT).description);
+        // Every description is there to fill in
+        JSONObject section = new JSONObject(new String(files.get(1).data, StandardCharsets.UTF_8))
+                .getJSONObject("debloat");
+        assertEquals(2, section.length());
+
+        // A zip without them keeps the translated ones in the one file, as before
+        List<LanguageFileArchive.Picked> one = LanguageFileArchive.pickAll(
+                manager.exportBytes("de", true, false, null, day.getTimeInMillis()));
+        assertEquals(1, one.size());
+        assertEquals(files.get(0).entryName, one.get(0).entryName);
+        assertFalse(LanguagePackReader.read(one.get(0).data).debloat.isEmpty());
+
+        // Imported back with every file ticked, in any order: the strings go first, so the descriptions find them
+        manager.remove("de", "Deutsch");
+        List<LanguagePackManager.ImportFile> found = manager.readImport(zip);
+        assertEquals(2, found.size());
+        assertFalse(found.get(0).debloatOnly);
+        assertTrue(found.get(1).debloatOnly);
+        LanguagePackManager.BatchResult batch = manager.importFiles(Arrays.asList(found.get(1), found.get(0)));
+        assertTrue(batch.failed.isEmpty());
+        assertEquals(2, batch.imported.size());
+        assertEquals(1, manager.list().size());
+        DebloatTranslations translations = manager.debloatTranslations("de");
+        assertNotNull(translations);
+        assertEquals("Zeigt Werbung auf dem Sperrbildschirm.",
+                translations.description(BLOAT, "Shows ads on the lock screen."));
+    }
+
+    @Test
+    public void appStringsWithoutDescriptionsKeepTheOnesTheLanguageHad() throws Exception {
+        LanguagePackManager manager = new LanguagePackManager(mContext);
+        manager.importPack(pack("de", DEBLOAT_SECTION, CANCEL));
+        // Only the app strings of a zip export were ticked
+        manager.importPack(pack("de", null, CANCEL));
+        DebloatTranslations translations = manager.debloatTranslations("de");
+        assertNotNull(translations);
+        assertEquals("Zeigt Werbung auf dem Sperrbildschirm.",
+                translations.description(BLOAT, "Shows ads on the lock screen."));
+        assertEquals("Ohne sie gehen die Widgets nicht.",
+                translations.warning(BLOAT, "Turning it off stops the lock screen widgets."));
+        assertEquals(1, manager.list().get(0).translated);
+
+        // A file with descriptions of its own still replaces them
+        manager.importPack(pack("de", DEBLOAT_SECTION.replace("Zeigt Werbung auf dem Sperrbildschirm.", "Werbung."),
+                CANCEL));
+        translations = manager.debloatTranslations("de");
+        assertNotNull(translations);
+        assertEquals("Werbung.", translations.description(BLOAT, "Shows ads on the lock screen."));
     }
 
     @Test

@@ -141,6 +141,19 @@ public final class LanguagePackWriter {
         return sb.toString();
     }
 
+    /**
+     * {@code pack}'s Debloater descriptions as a file of their own, with its version and translators, so they can
+     * travel next to its app strings and be worked on apart from them (#31).
+     */
+    @NonNull
+    public static String debloatForEditing(@NonNull LanguagePack pack, @Nullable String madeWith,
+                                           @NonNull List<DebloatRow> rows, @Nullable LocalInstructions local) {
+        StringBuilder sb = new StringBuilder(rows.size() * 256 + 1024);
+        header(sb, pack.code, pack.name, pack.version, pack.translators, madeWith, true, local);
+        footer(sb, rows);
+        return sb.toString();
+    }
+
     /** {@code pack} as a file to keep working on, with every string the app has in the app's order. */
     @NonNull
     public static String forEditing(@NonNull LanguagePack pack, @NonNull LanguagePackValidator.Report report,

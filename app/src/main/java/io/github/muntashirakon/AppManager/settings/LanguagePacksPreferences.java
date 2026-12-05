@@ -32,6 +32,7 @@ import com.google.android.material.snackbar.Snackbar;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -94,22 +95,23 @@ public class LanguagePacksPreferences extends PreferenceFragment {
     private final ActivityResultLauncher<String> mSavePack = registerForActivityResult(
             new ActivityResultContracts.CreateDocument(MIME_JSON), uri -> {
                 String code = mExportCode;
+                mExportCode = null;
+                mExportDebloat = false;
+                if (uri != null && code != null) {
+                    LanguagePackWriter.LocalInstructions local = localInstructions();
+                    save(() -> mManager.exportPack(code, uri, false, false, local));
+                }
+            });
+    /** A zip with the app strings, and with the Debloater's descriptions as a file of their own when asked (#31). */
+    private final ActivityResultLauncher<String> mSaveZip = registerForActivityResult(
+            new ActivityResultContracts.CreateDocument(LanguageFileArchive.MIME_ZIP), uri -> {
+                String code = mExportCode;
                 boolean withDebloat = mExportDebloat;
                 mExportCode = null;
                 mExportDebloat = false;
                 if (uri != null && code != null) {
                     LanguagePackWriter.LocalInstructions local = localInstructions();
-                    save(() -> mManager.exportPack(code, uri, false, withDebloat, local));
-                }
-            });
-    private final ActivityResultLauncher<String> mSaveZip = registerForActivityResult(
-            new ActivityResultContracts.CreateDocument(LanguageFileArchive.MIME_ZIP), uri -> {
-                String code = mExportCode;
-                mExportCode = null;
-                mExportDebloat = false;
-                if (uri != null && code != null) {
-                    LanguagePackWriter.LocalInstructions local = localInstructions();
-                    save(() -> mManager.exportPack(code, uri, true, false, local));
+                    save(() -> mManager.exportPack(code, uri, true, withDebloat, local));
                 }
             });
 
@@ -277,18 +279,19 @@ public class LanguagePacksPreferences extends PreferenceFragment {
         actions.add(() -> {
             mExportCode = pack.code;
             mExportDebloat = false;
-            mSavePack.launch(LanguagePackManager.jsonFileName(pack.code));
+            mSavePack.launch(exportName(pack, ".json"));
         });
         labels.add(getString(R.string.language_files_export_zip));
         actions.add(() -> {
             mExportCode = pack.code;
-            mSaveZip.launch(LanguagePackManager.zipFileName(pack.code));
+            mExportDebloat = false;
+            mSaveZip.launch(exportName(pack, LanguageFileArchive.ZIP_SUFFIX));
         });
         labels.add(getString(R.string.language_files_export_debloat));
         actions.add(() -> {
             mExportCode = pack.code;
             mExportDebloat = true;
-            mSavePack.launch(LanguagePackManager.jsonFileName(pack.code));
+            mSaveZip.launch(exportName(pack, LanguageFileArchive.ZIP_SUFFIX));
         });
         labels.add(getString(R.string.item_remove));
         actions.add(() -> remove(pack));
@@ -400,11 +403,16 @@ public class LanguagePacksPreferences extends PreferenceFragment {
                 .append(UIUtils.getSmallerText(UIUtils.getSecondaryText(context, progress)));
     }
 
+    @NonNull
+    private static String exportName(@NonNull LanguagePackManager.Installed pack, @NonNull String suffix) {
+        return LanguagePackManager.exportName(pack.code, pack.translators, System.currentTimeMillis(), false, suffix);
+    }
+
     private void importPack(@NonNull Uri uri) {
         ThreadUtils.postOnBackgroundThread(() -> {
-            LanguagePackManager.ImportResult result;
+            List<LanguagePackManager.ImportFile> files;
             try {
-                result = mManager.importPack(uri);
+                files = mManager.readImport(uri);
             } catch (LanguagePackException e) {
                 Log.w(LanguagePackManager.TAG, "Import rejected", e);
                 failImport(reasonText(e.reason));
@@ -414,35 +422,125 @@ public class LanguagePacksPreferences extends PreferenceFragment {
                 failImport(R.string.language_files_error_read);
                 return;
             }
-            if (result.inUse) {
-                // The file the app is showing changed, so load the new text right away
-                LanguagePackManager.ImportResult inUse = result;
-                ThreadUtils.postOnMainThread(() -> showArchiveChoice(inUse));
-                use(result.code);
-                return;
+            if (files.size() == 1) {
+                importOne(files.get(0), false);
+            } else {
+                ThreadUtils.postOnMainThread(() -> {
+                    if (isAdded()) {
+                        chooseFromZip(files);
+                    }
+                });
             }
-            LanguagePackManager.ImportResult imported = result;
-            ThreadUtils.postOnMainThread(() -> {
-                if (!isAdded()) {
-                    return;
-                }
-                reload();
-                showArchiveChoice(imported);
-                String message = imported.debloatEntries > 0 && imported.replaced
-                        ? getResources().getQuantityString(R.plurals.language_files_debloat_added,
-                        imported.debloatEntries, imported.debloatEntries, imported.name)
-                        : getString(imported.replaced ? R.string.language_files_updated
-                        : R.string.language_files_added, imported.name);
-                Snackbar.make(requireView(), message, Snackbar.LENGTH_LONG)
-                        .setAction(R.string.language_files_use, v -> use(imported.code))
-                        .show();
-            });
         });
     }
 
+    /** A zip with several language files: every one is ticked, so importing all of them is one tap (#31). */
+    @MainThread
+    private void chooseFromZip(@NonNull List<LanguagePackManager.ImportFile> files) {
+        CharSequence[] labels = new CharSequence[files.size()];
+        boolean[] checked = new boolean[files.size()];
+        for (int i = 0; i < labels.length; ++i) {
+            LanguagePackManager.ImportFile file = files.get(i);
+            String part = getString(file.debloatOnly ? R.string.language_files_zip_part_debloat
+                    : R.string.language_files_zip_part_app, file.name);
+            labels[i] = templateLabel(requireContext(), part, file.entryName != null ? file.entryName : file.code);
+            checked[i] = true;
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.language_files_zip_choose)
+                .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
+                .setPositiveButton(R.string.action_import, (dialog, which) -> {
+                    List<LanguagePackManager.ImportFile> chosen = new ArrayList<>(files.size());
+                    for (int i = 0; i < checked.length; ++i) {
+                        if (checked[i]) {
+                            chosen.add(files.get(i));
+                        }
+                    }
+                    if (chosen.size() == 1) {
+                        ThreadUtils.postOnBackgroundThread(() -> importOne(chosen.get(0), true));
+                    } else if (!chosen.isEmpty()) {
+                        ThreadUtils.postOnBackgroundThread(() -> importSeveral(chosen));
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    @WorkerThread
+    private void importSeveral(@NonNull List<LanguagePackManager.ImportFile> files) {
+        LanguagePackManager.BatchResult batch = mManager.importFiles(files);
+        String inUse = null;
+        for (LanguagePackManager.ImportResult result : batch.imported) {
+            if (result.inUse) {
+                inUse = result.code;
+            }
+        }
+        ThreadUtils.postOnMainThread(() -> {
+            if (!isAdded()) {
+                return;
+            }
+            if (!batch.imported.isEmpty()) {
+                // A toast, since switching to a file in use rebuilds the screen
+                int count = batch.imported.size();
+                UIUtils.displayLongToastPl(R.plurals.language_files_zip_imported, count, count);
+            }
+            for (LanguagePackManager.Failure failure : batch.failed) {
+                String file = failure.file.entryName != null ? failure.file.entryName : failure.file.name;
+                UIUtils.displayLongToast(getString(R.string.language_files_zip_file_failed, file,
+                        getString(problemText(failure.problem))));
+            }
+            reload();
+        });
+        if (inUse != null) {
+            // A file the app is showing changed, so load the new text right away
+            use(inUse);
+        }
+    }
+
+    /**
+     * Imports one file. {@code picked} is true when the user ticked it in {@link #chooseFromZip}, so there's no
+     * need to say which of the zip's files was used.
+     */
+    @WorkerThread
+    private void importOne(@NonNull LanguagePackManager.ImportFile file, boolean picked) {
+        LanguagePackManager.BatchResult batch = mManager.importFiles(Collections.singletonList(file));
+        if (batch.imported.isEmpty()) {
+            failImport(problemText(batch.failed.get(0).problem));
+            return;
+        }
+        LanguagePackManager.ImportResult result = batch.imported.get(0);
+        if (result.inUse) {
+            // The file the app is showing changed, so load the new text right away
+            ThreadUtils.postOnMainThread(() -> showArchiveChoice(result, picked));
+            use(result.code);
+            return;
+        }
+        ThreadUtils.postOnMainThread(() -> {
+            if (!isAdded()) {
+                return;
+            }
+            reload();
+            showArchiveChoice(result, picked);
+            String message = result.debloatEntries > 0 && result.replaced
+                    ? getResources().getQuantityString(R.plurals.language_files_debloat_added,
+                    result.debloatEntries, result.debloatEntries, result.name)
+                    : getString(result.replaced ? R.string.language_files_updated
+                    : R.string.language_files_added, result.name);
+            Snackbar.make(requireView(), message, Snackbar.LENGTH_LONG)
+                    .setAction(R.string.language_files_use, v -> use(result.code))
+                    .show();
+        });
+    }
+
+    @StringRes
+    private static int problemText(@NonNull Exception problem) {
+        return problem instanceof LanguagePackException ? reasonText(((LanguagePackException) problem).reason)
+                : R.string.language_files_error_read;
+    }
+
     /** A zip with more than one language file: say which one was taken. */
-    private void showArchiveChoice(@NonNull LanguagePackManager.ImportResult result) {
-        if (result.archiveEntry != null && result.archiveJsonFiles > 1) {
+    private void showArchiveChoice(@NonNull LanguagePackManager.ImportResult result, boolean picked) {
+        if (!picked && result.archiveEntry != null && result.archiveJsonFiles > 1) {
             UIUtils.displayLongToastPl(R.plurals.language_files_zip_picked, result.archiveJsonFiles,
                     result.archiveEntry, result.archiveJsonFiles);
         }
