@@ -40,6 +40,7 @@ import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.i18n.LanguageFileArchive;
 import io.github.muntashirakon.AppManager.i18n.LanguagePackException;
 import io.github.muntashirakon.AppManager.i18n.LanguagePackManager;
+import io.github.muntashirakon.AppManager.i18n.LanguagePackWriter;
 import io.github.muntashirakon.AppManager.utils.LangUtils;
 import io.github.muntashirakon.AppManager.utils.MotionUtils;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
@@ -81,11 +82,12 @@ public class LanguagePacksPreferences extends PreferenceFragment {
                 String tag = mTemplateTag;
                 mTemplateTag = null;
                 if (uri != null && tag != null) {
+                    LanguagePackWriter.LocalInstructions local = localInstructions();
                     if (TEMPLATE_DEBLOAT.equals(tag)) {
-                        save(() -> mManager.exportDebloatTemplate(uri, null));
+                        save(() -> mManager.exportDebloatTemplate(uri, null, local));
                     } else {
                         String builtIn = TEMPLATE_SCRATCH.equals(tag) ? null : tag;
-                        save(() -> mManager.exportTemplate(uri, builtIn));
+                        save(() -> mManager.exportTemplate(uri, builtIn, local));
                     }
                 }
             });
@@ -96,7 +98,8 @@ public class LanguagePacksPreferences extends PreferenceFragment {
                 mExportCode = null;
                 mExportDebloat = false;
                 if (uri != null && code != null) {
-                    save(() -> mManager.exportPack(code, uri, false, withDebloat));
+                    LanguagePackWriter.LocalInstructions local = localInstructions();
+                    save(() -> mManager.exportPack(code, uri, false, withDebloat, local));
                 }
             });
     private final ActivityResultLauncher<String> mSaveZip = registerForActivityResult(
@@ -105,7 +108,8 @@ public class LanguagePacksPreferences extends PreferenceFragment {
                 mExportCode = null;
                 mExportDebloat = false;
                 if (uri != null && code != null) {
-                    save(() -> mManager.exportPack(code, uri, true, false));
+                    LanguagePackWriter.LocalInstructions local = localInstructions();
+                    save(() -> mManager.exportPack(code, uri, true, false, local));
                 }
             });
 
@@ -562,6 +566,16 @@ public class LanguagePacksPreferences extends PreferenceFragment {
                     LanguageFileArchive.MIME_ZIP, "application/x-zip-compressed", "text/plain",
                     "application/octet-stream"});
         }
+    }
+
+    /**
+     * The file instructions in the language this screen shows, read here because the activity's resources are
+     * the ones a language file in use translates. The manager drops them when they're the English text.
+     */
+    @NonNull
+    private LanguagePackWriter.LocalInstructions localInstructions() {
+        return new LanguagePackWriter.LocalInstructions(getString(R.string.language_files_instructions),
+                getString(R.string.language_files_instructions_debloat));
     }
 
     private interface Save {

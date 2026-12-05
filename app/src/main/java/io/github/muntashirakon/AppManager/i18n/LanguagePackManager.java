@@ -72,6 +72,8 @@ public final class LanguagePackManager {
     private static final String REMOVED_SUFFIX = ".removed";
     private static final String TEMP_SUFFIX = ".tmp";
     private static final String FILE_PREFIX = "AppManagerNG-";
+    /** The string with the file instructions, used to tell whether the app shows them in English. */
+    private static final String INSTRUCTIONS_KEY = "language_files_instructions";
     /** Bumped whenever {@link ArscWriter} output changes, so cached tables are rebuilt. */
     private static final int TABLE_FORMAT = 1;
 
@@ -527,13 +529,21 @@ public final class LanguagePackManager {
      * that built-in translation, ready to be corrected or finished.
      */
     @WorkerThread
-    public void exportTemplate(@NonNull Uri uri, @Nullable String builtInTag) throws IOException {
-        writeToUri(uri, template(builtInTag).getBytes(StandardCharsets.UTF_8));
+    public void exportTemplate(@NonNull Uri uri, @Nullable String builtInTag,
+                               @Nullable LanguagePackWriter.LocalInstructions local) throws IOException {
+        writeToUri(uri, template(builtInTag, local).getBytes(StandardCharsets.UTF_8));
     }
 
     @WorkerThread
     @NonNull
     String template(@Nullable String builtInTag) throws IOException {
+        return template(builtInTag, null);
+    }
+
+    @WorkerThread
+    @NonNull
+    String template(@Nullable String builtInTag, @Nullable LanguagePackWriter.LocalInstructions local)
+            throws IOException {
         AndroidSourceStrings source = source();
         String code = "";
         String name = "";
@@ -546,7 +556,26 @@ public final class LanguagePackManager {
             prefill = source.builtInTranslation(mContext, locale);
             keywords = AndroidSourceStrings.pluralKeywords(locale);
         }
-        return LanguagePackWriter.template(code, name, source, prefill, keywords, madeWith());
+        return LanguagePackWriter.template(code, name, source, prefill, keywords, madeWith(), unlessEnglish(local));
+    }
+
+    /**
+     * {@code local}, or {@code null} when it's the English text anyway: the app shows English, or its language
+     * hasn't translated the instructions yet.
+     */
+    @WorkerThread
+    @Nullable
+    LanguagePackWriter.LocalInstructions unlessEnglish(@Nullable LanguagePackWriter.LocalInstructions local)
+            throws IOException {
+        if (local == null) {
+            return null;
+        }
+        SourceString english = source().get(INSTRUCTIONS_KEY);
+        TextValue value = english != null ? english.toMarkupValue() : null;
+        if (value != null && !value.isForms() && value.string().trim().equals(local.main)) {
+            return null;
+        }
+        return local;
     }
 
     /**
@@ -554,13 +583,21 @@ public final class LanguagePackManager {
      * language file they belong to.
      */
     @WorkerThread
-    public void exportDebloatTemplate(@NonNull Uri uri, @Nullable String builtInTag) throws IOException {
-        writeToUri(uri, debloatTemplate(builtInTag).getBytes(StandardCharsets.UTF_8));
+    public void exportDebloatTemplate(@NonNull Uri uri, @Nullable String builtInTag,
+                                      @Nullable LanguagePackWriter.LocalInstructions local) throws IOException {
+        writeToUri(uri, debloatTemplate(builtInTag, local).getBytes(StandardCharsets.UTF_8));
     }
 
     @WorkerThread
     @NonNull
-    String debloatTemplate(@Nullable String builtInTag) {
+    String debloatTemplate(@Nullable String builtInTag) throws IOException {
+        return debloatTemplate(builtInTag, null);
+    }
+
+    @WorkerThread
+    @NonNull
+    String debloatTemplate(@Nullable String builtInTag, @Nullable LanguagePackWriter.LocalInstructions local)
+            throws IOException {
         String code = "";
         String name = "";
         if (builtInTag != null) {
@@ -568,7 +605,8 @@ public final class LanguagePackManager {
             name = displayName(Locale.forLanguageTag(builtInTag));
         }
         DebloatTranslations translations = code.isEmpty() ? null : debloatTranslations(code);
-        return LanguagePackWriter.debloatTemplate(code, name, madeWith(), debloatRows(translations, true));
+        return LanguagePackWriter.debloatTemplate(code, name, madeWith(), debloatRows(translations, true),
+                unlessEnglish(local));
     }
 
     /**
@@ -608,34 +646,45 @@ public final class LanguagePackManager {
      * Debloater description to translate.
      */
     @WorkerThread
-    public void exportPack(@NonNull String code, @NonNull Uri uri, boolean zip, boolean withDebloat)
+    public void exportPack(@NonNull String code, @NonNull Uri uri, boolean zip, boolean withDebloat,
+                           @Nullable LanguagePackWriter.LocalInstructions local)
             throws IOException, LanguagePackException {
-        writeToUri(uri, exportBytes(code, zip, withDebloat));
+        writeToUri(uri, exportBytes(code, zip, withDebloat, local));
     }
 
     @WorkerThread
     @NonNull
     byte[] exportBytes(@NonNull String code, boolean zip, boolean withDebloat) throws IOException, LanguagePackException {
-        byte[] json = forEditing(code, withDebloat).getBytes(StandardCharsets.UTF_8);
+        return exportBytes(code, zip, withDebloat, null);
+    }
+
+    @WorkerThread
+    @NonNull
+    byte[] exportBytes(@NonNull String code, boolean zip, boolean withDebloat,
+                       @Nullable LanguagePackWriter.LocalInstructions local) throws IOException, LanguagePackException {
+        byte[] json = forEditing(code, withDebloat, local).getBytes(StandardCharsets.UTF_8);
         return zip ? LanguageFileArchive.zip(jsonFileName(code), json) : json;
     }
 
     @WorkerThread
     @NonNull
     String forEditing(@NonNull String code) throws IOException, LanguagePackException {
-        return forEditing(code, false);
+        return forEditing(code, false, null);
     }
 
     @WorkerThread
     @NonNull
-    private String forEditing(@NonNull String code, boolean withDebloat) throws IOException, LanguagePackException {
+    private String forEditing(@NonNull String code, boolean withDebloat,
+                              @Nullable LanguagePackWriter.LocalInstructions local)
+            throws IOException, LanguagePackException {
         LanguagePack pack = readStored(code);
         AndroidSourceStrings source = source();
         LanguagePackValidator.Report report = LanguagePackValidator.check(pack, source);
         // What was translated always goes along, so nothing is lost on the way back in
         List<LanguagePackWriter.DebloatRow> debloat = debloatRows(debloatTranslations(code), withDebloat);
         return LanguagePackWriter.forEditing(pack, report, source,
-                AndroidSourceStrings.pluralKeywords(Locale.forLanguageTag(code)), madeWith(), debloat);
+                AndroidSourceStrings.pluralKeywords(Locale.forLanguageTag(code)), madeWith(), debloat,
+                unlessEnglish(local));
     }
 
     /** The file name an export of {@code code} gets. */

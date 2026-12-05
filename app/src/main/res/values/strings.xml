@@ -1294,6 +1294,9 @@
     <string name="language_files_start_from">Start from</string>
     <string name="language_files_start_scratch">Nothing, every string empty</string>
     <string name="language_files_start_debloat">Only the Debloater descriptions, to add to a language file</string>
+    <!-- Written into exported language files as instructions_translated, next to the English instructions. Keep language_code and language_name as they are, they're field names. -->
+    <string name="language_files_instructions">Fill in each translation field and leave the original as it is. Placeholders that start with a percent sign have to stay exactly as they are in the original, and HTML tags should wrap the matching words. An empty translation keeps the English. For plurals, fill in the forms your language uses and leave the others empty. Set language_code (like de or pt-BR) and language_name, then import the file in Settings, Appearance, Language files.</string>
+    <string name="language_files_instructions_debloat">The debloat section has the Debloater\'s descriptions by package name. Translate them the same way, or leave them empty to keep the English.</string>
     <plurals name="language_files_start_debloat_count">
         <item quantity="one">+ %d string</item>
         <item quantity="other">+ %d strings</item>
