@@ -18,7 +18,14 @@ import io.github.muntashirakon.AppManager.rules.struct.ComponentRule;
  */
 public class AppDetailsComponentItem extends AppDetailsItem<ComponentInfo> {
     public CharSequence label;
+    /**
+     * Whether the row's action (launch, start, send, query) can be used in the current mode.
+     */
     public boolean canLaunch;
+    /**
+     * Whether the row's action needs root, Shizuku or ADB because the unprivileged route is closed to it.
+     */
+    public boolean needsPrivilege;
 
     private boolean mIsTracker;
     @Nullable

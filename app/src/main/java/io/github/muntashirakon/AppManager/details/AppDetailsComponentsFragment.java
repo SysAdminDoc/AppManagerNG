@@ -69,6 +69,7 @@ import io.github.muntashirakon.AppManager.details.struct.AppDetailsItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsServiceItem;
 import io.github.muntashirakon.AppManager.i18n.LanguagePackCompat;
 import io.github.muntashirakon.AppManager.intercept.ActivityInterceptor;
+import io.github.muntashirakon.AppManager.ipc.LocalServices;
 import io.github.muntashirakon.AppManager.rules.RuleType;
 import io.github.muntashirakon.AppManager.rules.compontents.ComponentUtils;
 import io.github.muntashirakon.AppManager.rules.struct.ComponentRule;
@@ -80,6 +81,7 @@ import io.github.muntashirakon.AppManager.settings.Prefs;
 import io.github.muntashirakon.AppManager.shortcut.CreateShortcutDialogFragment;
 import io.github.muntashirakon.AppManager.utils.ContextUtils;
 import io.github.muntashirakon.AppManager.utils.InvisibleChars;
+import io.github.muntashirakon.AppManager.utils.LiveDataChanges;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.AppManager.utils.Utils;
@@ -231,6 +233,12 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
             } else alertView.hide();
             updateBlockMenuItem(status);
         });
+        // What each row can start, send or query depends on root, Shizuku or ADB being there right now, which can
+        // change while the tab is open. Swipe to refresh used to be the only way to catch up.
+        LiveDataChanges.observe(LocalServices.state(), getViewLifecycleOwner(), () -> {
+            refreshDetails();
+            requireActivity().invalidateMenu();
+        });
     }
 
     @Override
@@ -264,8 +272,17 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
             launchableOnly.setVisible(offered);
             launchableOnly.setChecked(offered && Prefs.AppDetailsPage.showLaunchableActivitiesOnly());
         }
+        MenuItem runFilter = menu.findItem(R.id.action_run_filter);
+        if (runFilter != null) {
+            // An APK that isn't installed runs nothing in any mode
+            runFilter.setVisible(viewModel != null && !viewModel.isExternalApk());
+        }
         if (viewModel == null || viewModel.isExternalApk()) {
             return;
+        }
+        MenuItem runFilterItem = menu.findItem(runFilterMenuId(viewModel.getComponentRunFilter()));
+        if (runFilterItem != null) {
+            runFilterItem.setChecked(true);
         }
         MenuItem sortItem = menu.findItem(AppDetailsFragment.sSortMenuItemIdsMap[viewModel.getSortOrder(mNeededProperty)]);
         if (sortItem != null) {
@@ -307,6 +324,12 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
             if (viewModel != null) {
                 viewModel.filterAndSortItems(mNeededProperty);
             }
+        } else if (id == R.id.action_run_filter_all) {  // Components
+            setRunFilter(ComponentRunFilter.ALL, item);
+        } else if (id == R.id.action_run_filter_can_run) {  // Components
+            setRunFilter(ComponentRunFilter.CAN_RUN, item);
+        } else if (id == R.id.action_run_filter_needs_privilege) {  // Components
+            setRunFilter(ComponentRunFilter.NEEDS_PRIVILEGE, item);
         } else if (id == R.id.action_sort_by_name) {  // All
             setSortBy(AppDetailsFragment.SORT_BY_NAME);
             item.setChecked(true);
@@ -318,6 +341,25 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
             item.setChecked(true);
         } else return false;
         return true;
+    }
+
+    private void setRunFilter(@ComponentRunFilter.Mode int mode, @NonNull MenuItem item) {
+        item.setChecked(true);
+        if (viewModel != null) {
+            viewModel.setComponentRunFilter(mode);
+        }
+    }
+
+    private static int runFilterMenuId(@ComponentRunFilter.Mode int mode) {
+        switch (mode) {
+            case ComponentRunFilter.CAN_RUN:
+                return R.id.action_run_filter_can_run;
+            case ComponentRunFilter.NEEDS_PRIVILEGE:
+                return R.id.action_run_filter_needs_privilege;
+            case ComponentRunFilter.ALL:
+            default:
+                return R.id.action_run_filter_all;
+        }
     }
 
     @Override
@@ -669,6 +711,10 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
         private int mUserId;
         private boolean mCanModifyComponentStates;
         private boolean mCanStartAnyActivity;
+        /**
+         * Whether root, Shizuku or ADB answered when the list was handed over.
+         */
+        private boolean mPrivileged;
         private final int mBlockedIndicatorColor;
         private final int mBlockedExternallyIndicatorColor;
         private final int mTrackerIndicatorColor;
@@ -689,10 +735,12 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
             ThreadUtils.postOnBackgroundThread(() -> {
                 mRequestedProperty = mNeededProperty;
                 mCanStartAnyActivity = SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.START_ANY_ACTIVITY);
+                mPrivileged = SelfPermissions.isSystemOrRootOrShell();
                 if (viewModel != null) {
+                    // The user first: the first list was checked against user 0, whoever's app it was
+                    mUserId = viewModel.getUserId();
                     mCanModifyComponentStates = !mIsExternalApk && SelfPermissions.canModifyAppComponentStates(mUserId, viewModel.getPackageName(), viewModel.isTestOnlyApp());
                     mConstraint = viewModel.getSearchQuery();
-                    mUserId = viewModel.getUserId();
                 } else {
                     mCanModifyComponentStates = false;
                     mConstraint = null;
@@ -1108,15 +1156,18 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
                         getString(R.string.process_name), processName));
             } else holder.processNameView.setVisibility(View.GONE);
             if (!mIsExternalApk) {
+                // Checked against the mode the list was drawn in: the loader may have seen root, Shizuku or ADB
+                // that's gone now
+                boolean canStart = ComponentRunFilter.canRunNow(serviceItem, mPrivileged);
                 holder.launchBtn.setText(R.string.start_service);
                 holder.launchBtn.setIconResource(R.drawable.ic_play_arrow);
-                holder.launchBtn.setEnabled(serviceItem.canLaunch);
+                holder.launchBtn.setEnabled(canStart);
                 holder.launchBtn.setOnClickListener(v -> {
-                    if (serviceItem.canLaunch) {
+                    if (canStart) {
                         confirmServiceAction(context, serviceInfo, true);
                     }
                 });
-                TooltipCompat.setTooltipText(holder.launchBtn, getString(serviceItem.canLaunch
+                TooltipCompat.setTooltipText(holder.launchBtn, getString(canStart
                         ? R.string.start_service
                         : R.string.service_action_start_unavailable));
                 holder.launchBtn.setVisibility(View.VISIBLE);

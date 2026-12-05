@@ -2817,6 +2817,8 @@
     </plurals>
     <string name="tracker_checklist_title">Tracker components: <xliff:g id="active" example="5">%1$d</xliff:g> of <xliff:g id="total" example="24">%2$d</xliff:g> active</string>
     <string name="dangerous_permissions_only">Dangerous only</string>
+    <string name="component_run_filter_can_run">Can run in current mode</string>
+    <string name="component_run_filter_needs_privilege">Needs root, Shizuku or ADB</string>
     <string name="tracker_cta_subtitle_unblocked">Block ad, analytics, and crash-reporting components.</string>
     <string name="tracker_cta_subtitle_all_blocked">Blocked from running. Restore if needed.</string>
     <string name="tracker_chip_safe_to_block_hint">Known tracking, advertising or analytics SDK. Safe to disable for most apps.</string>

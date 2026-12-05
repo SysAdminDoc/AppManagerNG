@@ -93,6 +93,7 @@ import io.github.muntashirakon.AppManager.details.struct.AppDetailsLibraryItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsOverlayItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsPermissionItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsServiceItem;
+import io.github.muntashirakon.AppManager.details.components.ProviderQueryUtils;
 import io.github.muntashirakon.AppManager.details.components.ReceiverBroadcastUtils;
 import io.github.muntashirakon.AppManager.details.components.ServiceActionUtils;
 import io.github.muntashirakon.AppManager.history.ops.MutationRecorder;
@@ -362,6 +363,8 @@ public class AppDetailsViewModel extends AndroidViewModel {
      * the tab's own menu; it lasts as long as the screen.
      */
     private volatile boolean mDangerousPermissionsOnly = false;
+    @ComponentRunFilter.Mode
+    private volatile int mComponentRunFilter = ComponentRunFilter.ALL;
 
     public AppDetailsViewModel(@NonNull Application application) {
         super(application);
@@ -588,23 +591,23 @@ public class AppDetailsViewModel extends AndroidViewModel {
             case AppDetailsFragment.ACTIVITIES:
                 synchronized (mActivityItems) {
                     List<AppDetailsItem<ComponentInfo>> activities = filterAndSortComponents(mActivityItems);
-                    mActivities.postValue(activities == null ? null : ComponentListFilter.launchableOnly(
-                            activities, !mExternalApk && Prefs.AppDetailsPage.showLaunchableActivitiesOnly()));
+                    mActivities.postValue(activities == null ? null : runFilter(ComponentListFilter.launchableOnly(
+                            activities, !mExternalApk && Prefs.AppDetailsPage.showLaunchableActivitiesOnly())));
                 }
                 break;
             case AppDetailsFragment.PROVIDERS:
                 synchronized (mProviderItems) {
-                    mProviders.postValue(filterAndSortComponents(mProviderItems));
+                    mProviders.postValue(runFilter(filterAndSortComponents(mProviderItems)));
                 }
                 break;
             case AppDetailsFragment.RECEIVERS:
                 synchronized (mReceiverItems) {
-                    mReceivers.postValue(filterAndSortComponents(mReceiverItems));
+                    mReceivers.postValue(runFilter(filterAndSortComponents(mReceiverItems)));
                 }
                 break;
             case AppDetailsFragment.SERVICES:
                 synchronized (mServiceItems) {
-                    mServices.postValue(filterAndSortComponents(mServiceItems));
+                    mServices.postValue(runFilter(filterAndSortComponents(mServiceItems)));
                 }
                 break;
             case AppDetailsFragment.APP_OPS: {
@@ -692,6 +695,28 @@ public class AppDetailsViewModel extends AndroidViewModel {
         filterAndSortItems(AppDetailsFragment.USES_PERMISSIONS);
     }
 
+    @AnyThread
+    @ComponentRunFilter.Mode
+    public int getComponentRunFilter() {
+        return mComponentRunFilter;
+    }
+
+    /**
+     * Filters the four component tabs by what the current mode can do with a row, and refilters them all, so a tab
+     * opened next shows the same filter its menu has checked.
+     */
+    @AnyThread
+    public void setComponentRunFilter(@ComponentRunFilter.Mode int mode) {
+        mComponentRunFilter = mode;
+        mExecutor.submit(() -> {
+            // A tab that hasn't loaded yet gets the filter when it does
+            if (mActivities.getValue() != null) filterAndSortItemsInternal(AppDetailsFragment.ACTIVITIES);
+            if (mServices.getValue() != null) filterAndSortItemsInternal(AppDetailsFragment.SERVICES);
+            if (mReceivers.getValue() != null) filterAndSortItemsInternal(AppDetailsFragment.RECEIVERS);
+            if (mProviders.getValue() != null) filterAndSortItemsInternal(AppDetailsFragment.PROVIDERS);
+        });
+    }
+
     /**
      * The permission rows Uses Permissions shows: all of them, or with {@code dangerousOnly} just the dangerous
      * (runtime) ones. The given list is left alone.
@@ -710,6 +735,14 @@ public class AppDetailsViewModel extends AndroidViewModel {
             }
         }
         return dangerous;
+    }
+
+    /**
+     * The rows the component tabs' run filter keeps, as a new list.
+     */
+    @Nullable
+    private List<AppDetailsItem<ComponentInfo>> runFilter(@Nullable List<AppDetailsItem<ComponentInfo>> items) {
+        return items == null ? null : ComponentRunFilter.apply(items, mComponentRunFilter);
     }
 
     @SuppressLint("WrongThreadInterprocedural") // AdvancedSearchView's matcher is pure and does not touch the widget.
@@ -2087,9 +2120,11 @@ public class AppDetailsViewModel extends AndroidViewModel {
                         && !componentItem.isDisabled() && !componentItem.isBlocked();
                 componentItem.canLaunchAssist = !mExternalApk && canStartViaAssist && !componentItem.isDisabled()
                         && !componentItem.isBlocked();
+                // Only START_ANY_ACTIVITY, which takes root, Shizuku or ADB, opens an activity that isn't exported
+                componentItem.needsPrivilege = !activityInfo.exported;
                 mActivityItems.add(componentItem);
             }
-            mActivities.postValue(filterAndSortComponents(mActivityItems));
+            filterAndSortItemsInternal(AppDetailsFragment.ACTIVITIES);
         }
     }
 
@@ -2141,9 +2176,10 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 // 3) App or the service is not disabled and/or blocked
                 serviceItem.canLaunch = !mExternalApk && canLaunchService(serviceInfo, mUserId) && !serviceItem.isDisabled()
                         && !serviceItem.isBlocked();
+                serviceItem.needsPrivilege = serviceNeedsPrivilege(serviceInfo, mUserId);
                 mServiceItems.add(serviceItem);
             }
-            mServices.postValue(filterAndSortComponents(mServiceItems));
+            filterAndSortItemsInternal(AppDetailsFragment.SERVICES);
         }
     }
 
@@ -2165,6 +2201,8 @@ public class AppDetailsViewModel extends AndroidViewModel {
             }
             Map<String, ComponentIntentDetails> receiverIntentDetails = collectAllIntentDetails(packageInfo);
             CharSequence appLabel = packageInfo.applicationInfo.loadLabel(mPackageManager);
+            boolean privileged = SelfPermissions.isSystemOrRootOrShell();
+            int myUserId = UserHandleHidden.myUserId();
             for (ActivityInfo activityInfo : packageInfo.receivers) {
                 AppDetailsComponentItem componentItem = new AppDetailsComponentItem(activityInfo);
                 componentItem.label = getComponentLabel(activityInfo, appLabel);
@@ -2182,9 +2220,14 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 componentItem.setTracker(activityTrackerLabel != null);
                 componentItem.setTrackerLabel(activityTrackerLabel);
                 componentItem.setDisabled(isComponentDisabled(activityInfo));
+                // The same rule the Send broadcast dialog follows, for a broadcast with no protected action
+                componentItem.needsPrivilege = ReceiverBroadcastUtils.needsPrivilegedDispatch(null,
+                        activityInfo.exported, mUserId, myUserId);
+                componentItem.canLaunch = !mExternalApk && (!componentItem.needsPrivilege || privileged)
+                        && !componentItem.isDisabled() && !componentItem.isBlocked();
                 mReceiverItems.add(componentItem);
             }
-            mReceivers.postValue(filterAndSortComponents(mReceiverItems));
+            filterAndSortItemsInternal(AppDetailsFragment.RECEIVERS);
         }
     }
 
@@ -2266,9 +2309,11 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 componentItem.setTracker(providerTrackerLabel != null);
                 componentItem.setTrackerLabel(providerTrackerLabel);
                 componentItem.setDisabled(isComponentDisabled(providerInfo));
+                // The Query button has no privileged route: a provider it can't read stays closed in every mode
+                componentItem.canLaunch = !mExternalApk && canQueryProvider(providerInfo);
                 mProviderItems.add(componentItem);
             }
-            mProviders.postValue(filterAndSortComponents(mProviderItems));
+            filterAndSortItemsInternal(AppDetailsFragment.PROVIDERS);
         }
     }
 
@@ -2339,13 +2384,33 @@ public class AppDetailsViewModel extends AndroidViewModel {
     }
 
     private static boolean canLaunchService(@NonNull ServiceInfo info, int userId) {
-        if (SelfPermissions.isSystemOrRootOrShell()) {
-            return true;
-        }
+        return SelfPermissions.isSystemOrRootOrShell() || !serviceNeedsPrivilege(info, userId);
+    }
+
+    /**
+     * Whether starting the service takes root, Shizuku or ADB, whatever the current mode is.
+     */
+    @WorkerThread
+    private static boolean serviceNeedsPrivilege(@NonNull ServiceInfo info, int userId) {
         boolean hasPermission = info.permission != null
                 && SelfPermissions.checkSelfOrRemotePermission(info.permission, Users.getSelfOrRemoteUid());
-        return ServiceActionUtils.canUseUnprivilegedRoute(info.exported, info.permission, hasPermission, userId,
+        return ServiceActionUtils.needsPrivilegedDispatch(info.exported, info.permission, hasPermission, userId,
                 UserHandleHidden.myUserId());
+    }
+
+    /**
+     * The provider row's Query button rule, as the tab checks it.
+     */
+    @WorkerThread
+    private boolean canQueryProvider(@NonNull ProviderInfo info) {
+        if (ProviderQueryUtils.parseAuthorities(info.authority).isEmpty()) {
+            return false;
+        }
+        boolean hasReadPermission = info.readPermission == null
+                || SelfPermissions.checkSelfPermission(info.readPermission);
+        String providerPackageName = info.packageName == null ? mPackageName : info.packageName;
+        return ProviderQueryUtils.canUseUnprivilegedQuery(info.exported, info.readPermission, hasReadPermission,
+                providerPackageName, getApplication().getPackageName(), mUserId, UserHandleHidden.myUserId());
     }
 
     /**

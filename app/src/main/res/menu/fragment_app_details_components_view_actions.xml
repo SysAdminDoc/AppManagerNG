@@ -16,4 +16,33 @@
         android:visible="false"
         app:showAsAction="never" />
 
+    <item
+        android:id="@+id/action_run_filter"
+        android:icon="@drawable/ic_filter_list"
+        android:title="@string/filter"
+        app:showAsAction="never">
+
+        <menu>
+
+            <group android:checkableBehavior="single">
+
+                <item
+                    android:id="@+id/action_run_filter_all"
+                    android:checked="true"
+                    android:title="@string/all" />
+
+                <item
+                    android:id="@+id/action_run_filter_can_run"
+                    android:title="@string/component_run_filter_can_run" />
+
+                <item
+                    android:id="@+id/action_run_filter_needs_privilege"
+                    android:title="@string/component_run_filter_needs_privilege" />
+
+            </group>
+
+        </menu>
+
+    </item>
+
 </menu>
