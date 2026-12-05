@@ -12,7 +12,21 @@ const NATIVE_LIBS_XML = __DIR__ . '/../app/src/main/res/values/native_libs.xml';
 
 $libs = parse_libs_file(LIBS_FILE);
 
-update_trackers($libs);
+// The app shows this date as the age of its tracker list (Scanner). It's kept as it is unless
+// --tracker-version=YYYY-MM-DD gives a new one (scripts/update_definitions.py passes today's date when
+// the tracker list changed).
+$tracker_version = current_tracker_version();
+foreach (array_slice($argv, 1) as $arg) {
+    if (str_starts_with($arg, '--tracker-version=')) {
+        $tracker_version = substr($arg, strlen('--tracker-version='));
+    }
+}
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tracker_version)) {
+    fprintf(STDERR, "Invalid tracker database version: $tracker_version\n");
+    exit(1);
+}
+
+update_trackers($libs, $tracker_version);
 update_native_libraries($libs);
 update_libraries($libs);
 
@@ -111,6 +125,7 @@ function update_native_libraries(array $libs): void {
         $lib_info['signature'] = $lib->solib_signatures;
         $lib_info['tracker'] = $lib->anti_features != null && in_array('Tracking', $lib->anti_features);
         $lib_info['relativeUrl'] = $lib->website ?? '';
+        $lib_info['type'] = $lib->type;
         $libs_info[] = $lib_info;
     }
     usort($libs_info, function ($o1, $o2) {
@@ -160,6 +175,16 @@ EOF;
 
     $out .= <<<EOF
     </array>
+    <array name="lib_native_types">
+
+EOF;
+
+    foreach ($libs_info as $info) {
+        $out .= "        <item>" . android_escape($info['type']) . "</item>\n";
+    }
+
+    $out .= <<<EOF
+    </array>
 </resources>
 EOF;
     file_put_contents(NATIVE_LIBS_XML, $out);
@@ -170,7 +195,7 @@ EOF;
  * @param AndroidLibV1[] $libs
  * @return void
  */
-function update_trackers(array $libs) : void {
+function update_trackers(array $libs, string $version) : void {
     $tracker_info = array();
     foreach ($libs as $lib) {
         if ($lib->code_signatures == null) continue;
@@ -196,6 +221,8 @@ function update_trackers(array $libs) : void {
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
+    <string name="tracker_database_version" translatable="false">$version</string>
+
     <string-array name="tracker_signatures">
 
 EOF;
@@ -223,6 +250,18 @@ EOF;
 </resources>
 EOF;
     file_put_contents(TRACKERS_XML, $out);
+}
+
+
+/**
+ * The tracker database version the app ships now, or today's date when there's none yet.
+ */
+function current_tracker_version(): string {
+    if (is_file(TRACKERS_XML)
+        && preg_match('/name="tracker_database_version"[^>]*>([^<]+)</', file_get_contents(TRACKERS_XML), $m)) {
+        return trim($m[1]);
+    }
+    return gmdate('Y-m-d');
 }
 
 

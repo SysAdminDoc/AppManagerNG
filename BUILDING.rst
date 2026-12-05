@@ -107,3 +107,19 @@ Run::
 
 The packaged manual is generated from ``docs/raw`` into the ``docs`` Android
 library module during the normal app build.
+
+Update the library, tracker and debloat lists
+=============================================
+The app ships these lists inside the APK and never fetches them on its own. They come from
+the ``scripts/android-libraries`` and ``scripts/android-debloat-list`` submodules. To refresh
+them (needs Python 3 and PHP 8 on PATH), run::
+
+  python scripts/update_definitions.py
+
+It pulls both submodules, regenerates ``libs.xml``, ``native_libs.xml``, ``trackers.xml``,
+``debloat.json`` and ``suggestions.json``, checks them, and prints what was added, removed or
+changed. ``--no-pull`` regenerates from the submodule commits you already have, and
+``--check`` only prints the report and leaves every file as it was.
+
+If the debloat lists change, re-sign ``docs/debloat-definitions/manifest.json`` with
+``scripts/sign-debloat-definitions.py`` before pushing, since that manifest pins their hashes.
