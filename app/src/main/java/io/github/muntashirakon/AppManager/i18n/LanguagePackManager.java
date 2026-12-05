@@ -484,7 +484,7 @@ public final class LanguagePackManager {
         File removed = new File(mDir, code + REMOVED_SUFFIX);
         //noinspection ResultOfMethodCallIgnored
         removed.delete();
-        if (!packFile(code).renameTo(removed)) {
+        if (!moveReplacing(packFile(code), removed)) {
             throw new IOException("Couldn't remove " + code);
         }
         File debloat = debloatFile(code);
@@ -492,7 +492,7 @@ public final class LanguagePackManager {
             File debloatRemoved = new File(mDir, code + DEBLOAT_SUFFIX + REMOVED_SUFFIX);
             //noinspection ResultOfMethodCallIgnored
             debloatRemoved.delete();
-            if (!debloat.renameTo(debloatRemoved)) {
+            if (!moveReplacing(debloat, debloatRemoved)) {
                 Log.w(TAG, "Couldn't set aside the Debloater descriptions of " + code);
             }
         }
@@ -504,11 +504,11 @@ public final class LanguagePackManager {
     @WorkerThread
     public void undoRemove(@NonNull Removal removal) throws IOException {
         File removed = new File(mDir, removal.code + REMOVED_SUFFIX);
-        if (!removed.renameTo(packFile(removal.code))) {
+        if (!moveReplacing(removed, packFile(removal.code))) {
             throw new IOException("Couldn't restore " + removal.code);
         }
         File debloatRemoved = new File(mDir, removal.code + DEBLOAT_SUFFIX + REMOVED_SUFFIX);
-        if (debloatRemoved.isFile() && !debloatRemoved.renameTo(debloatFile(removal.code))) {
+        if (debloatRemoved.isFile() && !moveReplacing(debloatRemoved, debloatFile(removal.code))) {
             Log.w(TAG, "Couldn't restore the Debloater descriptions of " + removal.code);
         }
         forgetDebloat();
@@ -894,10 +894,47 @@ public final class LanguagePackManager {
             os.write(data);
             os.getFD().sync();
         }
-        if (!temp.renameTo(target)) {
+        if (!moveReplacing(temp, target)) {
             //noinspection ResultOfMethodCallIgnored
             temp.delete();
             throw new IOException("Can't write " + target);
+        }
+    }
+
+    /**
+     * Moves {@code from} over {@code to} in one step. {@code File.renameTo} does that on Android, but it
+     * can't replace a file that exists on every file system (Windows refuses), so from Android 8 the
+     * move goes through java.nio, atomically where the file system can.
+     */
+    @VisibleForTesting
+    static boolean moveReplacing(@NonNull File from, @NonNull File to) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            return Api26.move(from, to);
+        }
+        return from.renameTo(to);
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private static final class Api26 {
+        static boolean move(@NonNull File from, @NonNull File to) {
+            java.nio.file.Path source = from.toPath();
+            java.nio.file.Path target = to.toPath();
+            try {
+                java.nio.file.Files.move(source, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                return true;
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                try {
+                    java.nio.file.Files.move(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    return true;
+                } catch (IOException | RuntimeException e2) {
+                    Log.w(TAG, "Couldn't move " + from.getName() + " to " + to.getName(), e2);
+                    return false;
+                }
+            } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "Couldn't move " + from.getName() + " to " + to.getName(), e);
+                return false;
+            }
         }
     }
 
