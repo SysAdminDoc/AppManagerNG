@@ -33,6 +33,7 @@ import io.github.muntashirakon.AppManager.utils.RoboUtils;
 import io.github.muntashirakon.AppManager.utils.TarUtilsTest;
 import io.github.muntashirakon.io.Path;
 import io.github.muntashirakon.io.Paths;
+import io.github.muntashirakon.test.CachedAppContext;
 
 @RunWith(RobolectricTestRunner.class)
 public class OABConverterTest {
@@ -45,12 +46,16 @@ public class OABConverterTest {
     private final ClassLoader classLoader = getClass().getClassLoader();
     private Path tmpBackupPath;
     private TimeZone originalTimeZone;
+    private String mPreviousVolume;
 
     @Before
     public void setUp() throws IOException {
+        // This test's own context and settings, so an earlier test's backup folder can't leak in
+        CachedAppContext.forgetWithPrefs();
         originalTimeZone = TimeZone.getDefault();
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         tmpBackupPath = Paths.get(RoboUtils.getTestBaseDir()).createNewDirectory("backup-dir");
+        mPreviousVolume = Prefs.Storage.getVolumePath().toString();
         Prefs.Storage.setVolumePath(tmpBackupPath.toString());
     }
 
@@ -58,6 +63,8 @@ public class OABConverterTest {
     public void tearDown() {
         tmpBackupPath.delete();
         TimeZone.setDefault(originalTimeZone);
+        Prefs.Storage.setVolumePath(mPreviousVolume);
+        CachedAppContext.forgetWithPrefs();
     }
 
     @Test

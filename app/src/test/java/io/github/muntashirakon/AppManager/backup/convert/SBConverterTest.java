@@ -57,6 +57,7 @@ import io.github.muntashirakon.AppManager.utils.TarUtilsTest;
 import io.github.muntashirakon.io.Path;
 import io.github.muntashirakon.io.Paths;
 import io.github.muntashirakon.io.SplitInputStream;
+import io.github.muntashirakon.test.CachedAppContext;
 
 @RunWith(RobolectricTestRunner.class)
 public class SBConverterTest {
@@ -69,18 +70,25 @@ public class SBConverterTest {
     private final ClassLoader classLoader = getClass().getClassLoader();
     private File backupLocation;
     private Path tmpBackupPath;
+    private String mPreviousVolume;
 
     @Before
     public void setUp() throws IOException {
+        // This test's own context and settings: an earlier test can leave them on a context whose folders it
+        // deleted, or on a backup folder it no longer owns.
+        CachedAppContext.forgetWithPrefs();
         assert classLoader != null;
         backupLocation = new File(classLoader.getResource("SwiftBackup").getFile());
         tmpBackupPath = Paths.get(RoboUtils.getTestBaseDir()).createNewDirectory("backup-dir");
+        mPreviousVolume = Prefs.Storage.getVolumePath().toString();
         Prefs.Storage.setVolumePath(tmpBackupPath.toString());
     }
 
     @After
     public void tearDown() {
         tmpBackupPath.delete();
+        Prefs.Storage.setVolumePath(mPreviousVolume);
+        CachedAppContext.forgetWithPrefs();
     }
 
     @Test

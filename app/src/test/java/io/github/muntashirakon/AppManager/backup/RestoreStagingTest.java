@@ -45,6 +45,7 @@ import io.github.muntashirakon.AppManager.utils.TarUtils;
 import io.github.muntashirakon.io.IoUtils;
 import io.github.muntashirakon.io.Path;
 import io.github.muntashirakon.io.Paths;
+import io.github.muntashirakon.test.CachedAppContext;
 import io.github.muntashirakon.test.shadows.ShadowPackageInstallerCompat;
 import io.github.muntashirakon.test.shadows.ShadowPackageManagerCompat;
 
@@ -61,13 +62,18 @@ public class RestoreStagingTest {
 
     private Path rscBackupPath;
     private Path tmpBackupPath;
+    private String mPreviousVolume;
 
     @Before
     public void setUp() {
+        // This test's own context and settings: the folders tearDown empties are then this test's, never
+        // those of a context an earlier test left behind (whose cache other tests still use).
+        CachedAppContext.forgetWithPrefs();
         ClassLoader classLoader = getClass().getClassLoader();
         assertNotNull(classLoader);
         rscBackupPath = Paths.get(classLoader.getResource("backups/v4").getFile());
         tmpBackupPath = Paths.get(RoboUtils.getTestBaseDir());
+        mPreviousVolume = Prefs.Storage.getVolumePath().toString();
         ShadowPackageManagerCompat.resetClearApplicationUserDataCalls();
         ShadowPackageManagerCompat.resetPackageInfo();
         ShadowPackageInstallerCompat.resetHandedApks();
@@ -84,6 +90,8 @@ public class RestoreStagingTest {
         for (Path path : tmpBackupPath.listFiles()) {
             path.delete();
         }
+        Prefs.Storage.setVolumePath(mPreviousVolume);
+        CachedAppContext.forgetWithPrefs();
     }
 
     @Test

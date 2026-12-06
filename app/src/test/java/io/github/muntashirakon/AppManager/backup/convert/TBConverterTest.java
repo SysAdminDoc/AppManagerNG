@@ -31,6 +31,7 @@ import io.github.muntashirakon.AppManager.settings.Prefs;
 import io.github.muntashirakon.AppManager.utils.TarUtilsTest;
 import io.github.muntashirakon.io.Path;
 import io.github.muntashirakon.io.Paths;
+import io.github.muntashirakon.test.CachedAppContext;
 
 @RunWith(RobolectricTestRunner.class)
 public class TBConverterTest {
@@ -41,6 +42,7 @@ public class TBConverterTest {
 
     private final ClassLoader classLoader = getClass().getClassLoader();
     private File backupLocation;
+    private String mPreviousVolume;
 
     @Test
     public void parseBackupTimeFromFilenameUsesTitaniumBackupTimestamp() throws Exception {
@@ -118,6 +120,9 @@ public class TBConverterTest {
 
     @Before
     public void setUp() {
+        // This test's own context and settings, so an earlier test's backup folder can't leak in
+        CachedAppContext.forgetWithPrefs();
+        mPreviousVolume = Prefs.Storage.getVolumePath().toString();
         Prefs.Storage.setVolumePath("file:///tmp");
         Paths.get("/tmp/AppManager").delete();
         assert classLoader != null;
@@ -127,6 +132,8 @@ public class TBConverterTest {
     @After
     public void tearDown() {
         Paths.get("/tmp/AppManager").delete();
+        Prefs.Storage.setVolumePath(mPreviousVolume);
+        CachedAppContext.forgetWithPrefs();
     }
 
     @Test

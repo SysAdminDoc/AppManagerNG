@@ -144,6 +144,18 @@ public class FileCache implements Closeable {
         }
     }
 
+    /**
+     * The cache folder, made again if it's gone: Android may clear the app's cache while it runs
+     * (Settings, low storage), and a temp file can't be created in a missing folder.
+     */
+    @NonNull
+    private File cacheDir() throws IOException {
+        if (!mCacheDir.mkdirs() && !mCacheDir.isDirectory()) {
+            throw new IOException("Could not create " + mCacheDir);
+        }
+        return mCacheDir;
+    }
+
     @Override
     public void close() {
         mClosed = true;
@@ -168,7 +180,7 @@ public class FileCache implements Closeable {
         File tempFile = mFileCacheMap.get(source);
         if (tempFile == null || !tempFile.exists()) {
             String extension = source.getExtension();
-            tempFile = File.createTempFile(source.getName() + "_", "." + (extension != null ? extension : "tmp"), mCacheDir);
+            tempFile = File.createTempFile(source.getName() + "_", "." + (extension != null ? extension : "tmp"), cacheDir());
             mFileCacheMap.put(source, tempFile);
         } else if (source.lastModified() > 0 && source.lastModified() < tempFile.lastModified()) {
             return tempFile;
@@ -179,7 +191,7 @@ public class FileCache implements Closeable {
 
     @NonNull
     public File getCachedFile(@NonNull InputStream is, @Nullable String extension) throws IOException {
-        File tempFile = File.createTempFile("file_", "." + (extension != null ? extension : "tmp"), mCacheDir);
+        File tempFile = File.createTempFile("file_", "." + (extension != null ? extension : "tmp"), cacheDir());
         mFileCache.add(tempFile);
         try (OutputStream os = new FileOutputStream(tempFile)) {
             IoUtils.copy(is, os);
@@ -189,7 +201,7 @@ public class FileCache implements Closeable {
 
     @NonNull
     public File getCachedFile(@NonNull byte[] bytes, @Nullable String extension) throws IOException {
-        File tempFile = File.createTempFile("file_", "." + (extension != null ? extension : "tmp"), mCacheDir);
+        File tempFile = File.createTempFile("file_", "." + (extension != null ? extension : "tmp"), cacheDir());
         mFileCache.add(tempFile);
         try (OutputStream os = new FileOutputStream(tempFile)) {
             os.write(bytes);
@@ -199,7 +211,7 @@ public class FileCache implements Closeable {
 
     @NonNull
     public File createCachedFile(@Nullable String extension) throws IOException {
-        File tempFile = File.createTempFile("file_", "." + (extension != null ? extension : "tmp"), mCacheDir);
+        File tempFile = File.createTempFile("file_", "." + (extension != null ? extension : "tmp"), cacheDir());
         mFileCache.add(tempFile);
         return tempFile;
     }

@@ -102,6 +102,8 @@ public class BackupDestinationGrantsTest {
         BackupDestinationGrants.setClockForTesting(null);
         BackupDestinationGrants.startNewProcessForTesting();
         Prefs.Storage.setVolumePath(mPreviousVolume);
+        // Leave no context or settings behind for the tests after this one
+        CachedAppContext.forgetWithPrefs();
     }
 
     @Test

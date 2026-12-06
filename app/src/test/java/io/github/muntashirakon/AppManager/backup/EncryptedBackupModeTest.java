@@ -34,6 +34,7 @@ import io.github.muntashirakon.AppManager.settings.Prefs;
 import io.github.muntashirakon.AppManager.utils.RoboUtils;
 import io.github.muntashirakon.io.Path;
 import io.github.muntashirakon.io.Paths;
+import io.github.muntashirakon.test.CachedAppContext;
 import io.github.muntashirakon.test.shadows.ShadowPackageManagerCompat;
 
 /**
@@ -54,6 +55,9 @@ public class EncryptedBackupModeTest {
 
     @Before
     public void setUp() {
+        // This test's own context and settings: the folders tearDown empties are then this test's, never
+        // those of a context an earlier test left behind (whose cache other tests still use).
+        CachedAppContext.forgetWithPrefs();
         ClassLoader classLoader = getClass().getClassLoader();
         assertNotNull(classLoader);
         mResourceBackups = Paths.get(classLoader.getResource("backups/v4").getFile());
@@ -74,6 +78,7 @@ public class EncryptedBackupModeTest {
         for (Path path : mVolume.listFiles()) {
             path.delete();
         }
+        CachedAppContext.forgetWithPrefs();
     }
 
     @Test
