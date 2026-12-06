@@ -7,8 +7,9 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.Application;
 import android.app.Dialog;
-import android.content.Context;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Looper;
@@ -50,10 +51,16 @@ public class InstallerBundleTitleTest {
 
     @Test
     public void aBundleKeepsItsAppNameThroughTheInstallAndOnTheResult() throws Exception {
-        Context context = RuntimeEnvironment.getApplication();
+        Application context = RuntimeEnvironment.getApplication();
         String undefined = context.getString(R.string._undefined);
         File bundle = copyFixture(temporaryFolder.newFile("AppManager_v2.5.22.apks"));
         Ops.setAuthenticated(context, true);
+        // The screen binds the install service and casts its binder, as on a device. Robolectric
+        // hands a null binder to a service nobody registered, so register the real one (never started).
+        PackageInstallerService service = Robolectric.buildService(PackageInstallerService.class).get();
+        shadowOf(context).setComponentNameAndServiceForBindService(
+                new ComponentName(context, PackageInstallerService.class),
+                service.onBind(new Intent(context, PackageInstallerService.class)));
         Intent launch = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(bundle), "application/x-apks")
                 .setClass(context, PackageInstallerActivity.class);
         ActivityController<PackageInstallerActivity> controller =
