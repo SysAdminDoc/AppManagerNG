@@ -74,6 +74,7 @@ import androidx.annotation.StringRes;
 import androidx.annotation.UiThread;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
+import androidx.appcompat.app.AlertDialog;
 import androidx.collection.ArrayMap;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.PackageInfoCompat;
@@ -970,17 +971,30 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     }
 
     private void showActionRailPreferenceDialog() {
+        newActionRailDialog(requireContext(), this::setupHorizontalActions).show();
+    }
+
+    /**
+     * The action bar's choices. The explanation sits under the title: an AlertDialog with a message never adds its
+     * choice list to the window, which left this dialog with a title, a sentence and no actions to pick (#62).
+     */
+    @VisibleForTesting
+    @NonNull
+    static AlertDialog newActionRailDialog(@NonNull Context context, @NonNull Runnable onChanged) {
         String[] actionIds = AppInfoActionOrderResolver.getCustomizableActionIds();
         CharSequence[] actionLabels = new CharSequence[actionIds.length];
         boolean[] prioritized = new boolean[actionIds.length];
         Set<String> prioritySet = new HashSet<>(Prefs.AppDetailsPage.getActionRailPriorityIds());
         for (int i = 0; i < actionIds.length; ++i) {
-            actionLabels[i] = getString(AppInfoActionOrderResolver.getLabelRes(actionIds[i]));
+            actionLabels[i] = context.getString(AppInfoActionOrderResolver.getLabelRes(actionIds[i]));
             prioritized[i] = prioritySet.contains(actionIds[i]);
         }
-        new MaterialAlertDialogBuilder(requireContext())
+        View title = new DialogTitleBuilder(context)
                 .setTitle(R.string.app_info_action_rail_customize)
-                .setMessage(R.string.app_info_action_rail_customize_message)
+                .setSubtitle(R.string.app_info_action_rail_customize_message)
+                .build();
+        return new MaterialAlertDialogBuilder(context)
+                .setCustomTitle(title)
                 .setMultiChoiceItems(actionLabels, prioritized,
                         (dialog, which, isChecked) -> prioritized[which] = isChecked)
                 .setPositiveButton(R.string.save, (dialog, which) -> {
@@ -991,16 +1005,16 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                         }
                     }
                     Prefs.AppDetailsPage.setActionRailPriorityIds(selectedPriority);
-                    setupHorizontalActions();
+                    onChanged.run();
                     displayShortToast(R.string.done);
                 })
                 .setNeutralButton(R.string.reset_to_default, (dialog, which) -> {
                     Prefs.AppDetailsPage.setActionRailPriorityIds(Collections.emptyList());
-                    setupHorizontalActions();
+                    onChanged.run();
                     displayShortToast(R.string.done);
                 })
                 .setNegativeButton(R.string.cancel, null)
-                .show();
+                .create();
     }
 
     private void setupNoteCard() {
@@ -2282,19 +2296,8 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         memoryTaggingTag.setTextRes(getMemoryTaggingChipTextRes(tagCloud.memoryTaggingInfo))
                 .setColor(getMemoryTaggingChipColor(context, tagCloud.memoryTaggingInfo))
                 .setOnClickListener(v -> showMemoryTaggingDialog(v.getContext(), tagCloud.memoryTaggingInfo));
-        TagItem sdkSandboxTag = new TagItem();
-        tagItems.add(sdkSandboxTag);
-        if (tagCloud.sdkSandboxInfo.hasDeclaredSdkLibraries()) {
-            int sdkLibraryCount = tagCloud.sdkSandboxInfo.declaredSdkLibraries.size();
-            sdkSandboxTag.setText(getResources().getQuantityString(R.plurals.sdk_sandbox_chip_count,
-                    sdkLibraryCount, sdkLibraryCount));
-        } else {
-            sdkSandboxTag.setTextRes(tagCloud.sdkSandboxInfo.isSupported()
-                    ? R.string.sdk_sandbox_chip_none
-                    : R.string.sdk_sandbox_chip_unsupported);
-        }
-        sdkSandboxTag.setColor(getSdkSandboxChipColor(context, tagCloud.sdkSandboxInfo))
-                .setOnClickListener(v -> showSdkSandboxDialog(v.getContext(), tagCloud.sdkSandboxInfo));
+        // SDK Runtime and the signing certificate are rows in the App identity group, which open the same dialogs
+        // (#62), so the tag cloud doesn't repeat them.
         TagItem healthConnectTag = new TagItem();
         tagItems.add(healthConnectTag);
         if (tagCloud.healthConnectInfo.hasRequestedHealthPermissions()) {
@@ -2357,19 +2360,6 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                         BloatwareDetailsDialog dialog = BloatwareDetailsDialog.getInstance(mPackageName);
                         dialog.show(getChildFragmentManager(), BloatwareDetailsDialog.TAG);
                     });
-        }
-        // Cross-verifiable signing-cert fingerprint. The clipboard-paste
-        // verify flow on the icon already exists; this surfaces the same
-        // digest *prominently* so users running AppVerifier or apksigner
-        // verify can copy and compare in one tap.
-        if (tagCloud.signingCertSha256 != null) {
-            String fp = tagCloud.signingCertSha256;
-            String subject = tagCloud.signingCertSubject;
-            String issuer = tagCloud.signingCertIssuer;
-            TagItem certTag = new TagItem();
-            tagItems.add(certTag);
-            certTag.setText(getString(R.string.cert_fingerprint_chip_label, shortFingerprint(fp)))
-                    .setOnClickListener(v -> showCertFingerprintDialog(v.getContext(), fp, subject, issuer));
         }
         // NF-17 — Runtime activity chip. Always surface so the user can sample
         // last-24h screen-time / network use without opening the global usage
@@ -2764,15 +2754,6 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                 .setMessage(body)
                 .setPositiveButton(R.string.close, null)
                 .show();
-    }
-
-    private int getSdkSandboxChipColor(@NonNull Context context, @NonNull SdkSandboxInfo info) {
-        if (!info.isSupported()) {
-            return ColorCodes.getRemovalCautionIndicatorColor(context);
-        }
-        return info.hasDeclaredSdkLibraries()
-                ? ColorCodes.getRemovalCautionIndicatorColor(context)
-                : ColorCodes.getSuccessColor(context);
     }
 
     private void showSdkSandboxDialog(@NonNull Context context, @NonNull SdkSandboxInfo info) {

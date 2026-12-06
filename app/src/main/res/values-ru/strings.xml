@@ -4666,7 +4666,6 @@
     <string name="share_failed">Не удалось поделиться</string>
     <string name="app_identity">Идентичность приложения</string>
     <string name="app_info_signing_certificate">Сертификат подписи</string>
-    <string name="cert_fingerprint_chip_label">Подпись · SHA-256 %1$s</string>
     <string name="cert_fingerprint_dialog_title">Отпечаток сертификата</string>
     <string name="cert_fingerprint_dialog_sha256_header">SHA-256</string>
     <string name="cert_fingerprint_dialog_subject_header">Субъект</string>

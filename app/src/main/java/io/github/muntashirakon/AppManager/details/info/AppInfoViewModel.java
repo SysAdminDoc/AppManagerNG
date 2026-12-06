@@ -201,23 +201,12 @@ public class AppInfoViewModel extends AndroidViewModel {
     /**
      * Compute the colon-separated upper-case hex SHA-256 of the package's
      * current X.509 signing certificate plus its Subject and Issuer DNs,
-     * and write the trio into {@code tagCloud}. Suitable for one-line tag
-     * display and cross-verification with AppVerifier or
+     * and write the trio into {@code appInfo} for the App identity row.
+     * Suitable for cross-verification with AppVerifier or
      * {@code apksigner verify --print-certs}. All three fields stay
      * {@code null} when the package has no signers, more than one current
      * signer, or the digest can't be computed.
      */
-    @WorkerThread
-    private static void populateSigningCertInfo(@NonNull TagCloud tagCloud,
-                                                @NonNull PackageInfo packageInfo,
-                                                boolean isExternalApk) {
-        SigningCertInfo certInfo = loadSigningCertInfo(packageInfo, isExternalApk);
-        if (certInfo == null) return;
-        tagCloud.signingCertSha256 = certInfo.sha256;
-        tagCloud.signingCertSubject = certInfo.subject;
-        tagCloud.signingCertIssuer = certInfo.issuer;
-    }
-
     @WorkerThread
     private static void populateSigningCertInfo(@NonNull AppInfo appInfo,
                                                 @NonNull PackageInfo packageInfo,
@@ -415,7 +404,6 @@ public class AppInfoViewModel extends AndroidViewModel {
             tagCloud.canWriteAndExecute = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                     && applicationInfo.targetSdkVersion < Build.VERSION_CODES.Q;
             tagCloud.memoryTaggingInfo = MemoryTaggingInfo.from(applicationInfo);
-            tagCloud.sdkSandboxInfo = SdkSandboxInfo.from(applicationInfo);
             tagCloud.healthConnectInfo = HealthConnectInfo.from(packageInfo);
             tagCloud.credentialProviderManifestInfo = CredentialProviderManifestInfo.from(applicationInfo,
                     packageInfo.services);
@@ -430,7 +418,6 @@ public class AppInfoViewModel extends AndroidViewModel {
             tagCloud.developerVerificationStatus = DeveloperVerificationCompat
                     .getVerificationStatus(getApplication(), packageName);
             tagCloud.packageVisibility = PackageVisibilityInfo.from(packageInfo);
-            populateSigningCertInfo(tagCloud, packageInfo, isExternalApk);
             if (ThreadUtils.isInterrupted()) {
                 return;
             }
@@ -932,8 +919,6 @@ public class AppInfoViewModel extends AndroidViewModel {
         @NonNull
         public MemoryTaggingInfo memoryTaggingInfo = MemoryTaggingInfo.unsupported(Build.VERSION.SDK_INT);
         @NonNull
-        public SdkSandboxInfo sdkSandboxInfo = SdkSandboxInfo.unsupported(Build.VERSION.SDK_INT);
-        @NonNull
         public HealthConnectInfo healthConnectInfo = HealthConnectInfo.unsupported(Build.VERSION.SDK_INT);
         @NonNull
         public CredentialProviderManifestInfo credentialProviderManifestInfo =
@@ -965,30 +950,6 @@ public class AppInfoViewModel extends AndroidViewModel {
         public List<UriManager.UriGrant> uriGrants;
         @Nullable
         public String[] staticSharedLibraryNames;
-        /**
-         * Colon-separated, upper-case hex SHA-256 of the current signing
-         * certificate (X.509 DER). {@code null} when the package isn't signed,
-         * has multiple current signers, or signer info couldn't be parsed.
-         * Used by the App Info "Sign · SHA-256" tag for one-tap clipboard
-         * copy and cross-verification with AppVerifier / apksigner output.
-         */
-        @Nullable
-        public String signingCertSha256;
-        /**
-         * X.509 Subject DN of the current signing certificate (RFC 2253 form).
-         * {@code null} when the cert wasn't computable. Surfaced alongside the
-         * fingerprint in the cert dialog so users vetting an APK can see who
-         * the certificate claims to be issued <em>to</em>, not just the digest.
-         */
-        @Nullable
-        public String signingCertSubject;
-        /**
-         * X.509 Issuer DN of the current signing certificate (RFC 2253 form).
-         * Differs from {@link #signingCertSubject} only for CA-issued certs;
-         * self-signed APKs (the Android norm) have Subject == Issuer.
-         */
-        @Nullable
-        public String signingCertIssuer;
         public int appFunctionCount;
     }
 
