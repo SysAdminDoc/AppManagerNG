@@ -30,6 +30,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Installs can go into a new isolated sandbox, a separate Android user that holds just that app. Settings, Installer, Sandboxes moves one into your profile or purges it. It needs root or ADB (issue #124).
 - The file manager browses and extracts tar, tar.gz and tar.bz2 archives and extracts lone .gz and .bz2 files. Extraction can go to any folder through "Choose folder", and a zip holding an app offers Install and App info (issue #121).
 - Opening an Android App Bundle (.aab) explains that Android can't install one and that converting it needs bundletool on a computer (issue #120).
+- The Notification filter menu has "Re-evaluate notifications", which runs the rules over what's in the shade again (issue #32).
 
 ### Fixed
 - Revoking permissions or blocking trackers while an App Details tab reloads no longer crashes the app (issue #98).
@@ -67,6 +68,13 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Installing a split bundle ends on the app's name again instead of "Undefined: App installed" (issue #118).
 - APKs from download managers that send no file name, size or type open in the installer, and so do files with names like download.bin (issue #119).
 - The installer opens files by what's inside them, so APKs that chat apps rename to .apk.1 or .apk+ and zips holding an APK or a split set install too. A file it can't install names itself and says why instead of showing "Undefined" (issue #120).
+- Saved and shared APK file names keep Cyrillic, Chinese, Arabic and other non-Latin app names. Only the characters a file system refuses are taken out (issue #44).
+- Local Sync's Save to Downloads names files the same way as Save APK and Share APK, and the default name format is now `%label%_%abi%_%version%_%sha256_short%`. A format you set yourself stays (issue #44).
+- Deleting or changing a notification filter rule brings back the notifications it had snoozed, in No-root mode too, on Android 11 and later (issue #32).
+- The main list's status line no longer sticks on "Loading apps" after a batch such as Save APK, even when the batch ends while you're on another screen.
+- The run filter in the component tabs now agrees with every row's Start, Send, Query and Launch button, and a server left over from ADB mode can't make No-root look privileged there (issue #92). When the filter hides every row, the tab says "No services match this filter" (or receivers, providers or activities).
+- Sharing APKs, backups and conversions no longer fail with "No such file or directory" after Android clears the app's cache while it's running. The cache folder gets made again.
+- A failed backup or conversion closes its checksum file before it removes the unfinished folder.
 
 ## v0.9.0, 2026-11-22
 
