@@ -23,6 +23,14 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Valid IFW rule files no longer log a parse warning each time they're read (issue #102).
 - "Apply saved rules" applies them. It used to turn the rules off and flip the switches back. The menu item shows a check icon once they're applied (issue #106).
 - Start, Send and Query buttons in the component tabs update when root, Shizuku or ADB comes or goes (issue #92).
+- The Scanner's class list no longer crashes when a scan has no classes, such as a saved scan result or a scan Android restored after closing the app (issues #60 and #100). Tapping "0 classes" tells you there's nothing to list instead of opening an empty screen, and the code editor's save and exit gets the same fix.
+- Dangerous permissions in the Permissions tab sit on a faint red tint with bold text, so they stand out and stay readable in the light, dark and pure black themes (issue #43). The old pale peach washed the text out.
+- Customize action rail lists the actions again (issue #62). It used to open with a sentence and three buttons and nothing to pick.
+- App Info drops the SDK Runtime and signing certificate chips, since the App identity rows open the same details and show more (issue #62).
+- App Info's dangerous permission count updates after you change a permission or app op, and after you clear the app's data (issue #103).
+- Open permissions for Health Connect and Open provider settings only show up when the app has something there to open, so they don't fail when tapped (issue #103).
+- Permission rows drop the expand button that had nothing to expand, show their protection level, and get a menu button for the actions a long press opens (issue #61).
+- The INTERNET switch in the Permissions tab shows its real state and is greyed out when the current mode can't change it, instead of looking active (issue #61).
 - Component rules and tracker blocking work in root mode again (issues #98 and #102). Saving the rule file synced the pipe to the server instead of the file itself, so the write failed before the rule was published. Each save now goes through its own staging file that's synced and then swapped in. From [citrine](https://github.com/ci-r) in PR #117.
 - Block trackers, Unblock and batch rule operations say Failed when the rules couldn't be applied, instead of Done, and Operation history records the real result (issue #102). From [citrine](https://github.com/ci-r) in PR #117.
 - App Info no longer crashes with an index error when a refresh lands while the list is still being built (issue #98). From [citrine](https://github.com/ci-r) in PR #117.
