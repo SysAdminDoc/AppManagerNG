@@ -39,6 +39,7 @@ import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.editor.CodeEditorActivity;
 import io.github.muntashirakon.AppManager.misc.AdvancedSearchView;
 import io.github.muntashirakon.AppManager.misc.SearchViewDebouncer;
+import io.github.muntashirakon.AppManager.utils.BackNavigation;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.AppManager.utils.appearance.ColorCodes;
 import io.github.muntashirakon.util.AdapterUtils;
@@ -73,7 +74,10 @@ public class ClassListingFragment extends Fragment implements AdvancedSearchView
         mAllClasses = mViewModel.getAllClasses();
         mTrackerClasses = mViewModel.getTrackerClasses();
         if (mAllClasses == null) {
-            mActivity.getOnBackPressedDispatcher().onBackPressed();
+            // No class list to show: a saved scan result keeps none, and a scan restored after the process died
+            // has none yet. This runs inside the transaction that adds the fragment, so Back has to wait for it.
+            UIUtils.displayShortToast(R.string.scanner_no_classes_to_list);
+            BackNavigation.goBack(mActivity);
             return;
         }
         if (mTrackerClasses == null) {

@@ -62,6 +62,7 @@ import io.github.muntashirakon.AppManager.utils.ExportTextUtils;
 import io.github.muntashirakon.AppManager.utils.LangUtils;
 import io.github.muntashirakon.AppManager.utils.PackageUtils;
 import io.github.muntashirakon.AppManager.utils.TextUtilsCompat;
+import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.AppManager.utils.Utils;
 import io.github.muntashirakon.AppManager.utils.appearance.ColorCodes;
 import io.github.muntashirakon.dialog.SearchableMultiChoiceDialogBuilder;
@@ -180,7 +181,15 @@ public class ScannerFragment extends Fragment {
         mViewModel.allClassesLiveData().observe(getViewLifecycleOwner(), allClasses -> {
             ((TextView) view.findViewById(R.id.classes_title)).setText(getResources().getQuantityString(R.plurals.classes,
                     allClasses.size(), allClasses.size()));
-            classesView.setOnClickListener(v -> mActivity.loadNewFragment(new ClassListingFragment()));
+            classesView.setOnClickListener(v -> {
+                // A failed load or a saved scan result has no classes to list (#60)
+                List<String> classes = mViewModel.getAllClasses();
+                if (classes == null || classes.isEmpty()) {
+                    UIUtils.displayShortToast(R.string.scanner_no_classes_to_list);
+                    return;
+                }
+                mActivity.loadNewFragment(new ClassListingFragment());
+            });
         });
         // List tracker classes
         mViewModel.trackerClassesLiveData().observe(getViewLifecycleOwner(), trackerClasses ->

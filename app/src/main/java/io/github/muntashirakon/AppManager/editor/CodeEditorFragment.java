@@ -64,6 +64,7 @@ import io.github.muntashirakon.AppManager.app.AndroidFragment;
 import io.github.muntashirakon.AppManager.fm.FmProvider;
 import io.github.muntashirakon.AppManager.intercept.IntentCompat;
 import io.github.muntashirakon.AppManager.settings.Prefs;
+import io.github.muntashirakon.AppManager.utils.BackNavigation;
 import io.github.muntashirakon.AppManager.utils.MimeTypeUtils;
 import io.github.muntashirakon.AppManager.utils.MotionUtils;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
@@ -626,7 +627,8 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
                     if (mEditor == null || result.savedText.contentEquals(mEditor.getText())) {
                         mTextModifiedBackPressedCallback.setEnabled(false);
                     }
-                    requireActivity().getOnBackPressedDispatcher().onBackPressed();
+                    // A result that waited for the screen to start again arrives inside that transaction
+                    BackNavigation.goBack(requireActivity());
                 }
             } else {
                 mViewModel.consumeExitAfterSave(false);

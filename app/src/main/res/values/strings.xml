@@ -747,6 +747,7 @@
     <string name="scanner_section_integrity">Integrity</string>
     <string name="scanner_loading_classes">Reading classes</string>
     <string name="scanner_loading_classes_summary">Indexing code for inspection.</string>
+    <string name="scanner_no_classes_to_list">There are no classes to list for this scan.</string>
     <string name="scanner_loading_trackers">Checking trackers</string>
     <string name="scanner_loading_trackers_summary">Comparing classes with known signatures.</string>
     <string name="scanner_loading_libraries">Reading libraries</string>
