@@ -1247,3 +1247,40 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
   Touches: the IFW writer (delete the file when no rules remain).
   Acceptance: an apply that leaves no rules removes the IFW file, with a test.
   Complexity: S
+
+## Found During Device Pass 4 (2026-12-05)
+
+- [ ] P2: Save APK replaces an existing file with the same name without a word
+  Why: on the S22, saving an app whose file name was already in the save folder overwrote the earlier file (an `.apks` of the same app and version). With a format that leaves out the version or checksum, that loses a different file.
+  Touches: the Save APK writer (`ApkUtils` naming and the export destination).
+  Acceptance: a same-name save keeps the old file and writes a numbered copy, unless the old file has the same SHA-256, in which case nothing is written and the toast says it's already saved, with tests for both.
+  Complexity: S
+
+- [ ] P3: Device checks owed from v0.10.0
+  Why: pass 4 couldn't run these. #124 sandbox install, Promote and Purge need an emulator in ADB mode (the machine had under 3 GB free). #32 unsnooze after deleting a rule and Re-evaluate notifications weren't run. The Don't keep activities half of #60/#100 needs an emulator, since the S22 ignores `always_finish_activities`. #118's final "App installed" line was blocked by Play Protect on the S22.
+  Acceptance: each one seen working on a device or emulator, with the result in the repo notes.
+  Complexity: S
+
+- [ ] P3: App Info's dangerous permission count misses changes made outside the app
+  Why: after `pm grant` from a computer, the count stayed at 0 of 7 until the overflow Refresh, and switching tabs didn't update it. Changes made inside the app do update it.
+  Touches: App Info's count refresh (reload on resume, or listen for the package's permission changes).
+  Acceptance: a grant made outside the app shows in the count when App Info comes back to the front, with a test.
+  Complexity: S
+
+- [ ] P3: The Scanner's Classes row keeps saying "Indexing code for inspection." after the scan
+  Why: on the S22 the row's description stayed on the indexing text after the scan finished and the count showed.
+  Touches: the Scanner's Classes row binding.
+  Acceptance: the description changes once indexing ends, with a test.
+  Complexity: S
+
+- [ ] P3: Apps that aren't installed keep their translated labels after the language goes back to Auto
+  Why: after switching AppManagerNG's language from Russian back to Auto, apps listed as Not installed still showed Cyrillic labels, probably from a cached label.
+  Touches: the label cache for uninstalled apps (find where the label is stored before choosing the fix).
+  Acceptance: a language change refreshes those labels, with a test.
+  Complexity: S
+
+- [ ] P3: Find out why Save APK asked for the notification permission on each run
+  Why: during the pass every Save APK run showed Android's notification prompt again. It may only be the prompt being dismissed each time, so check whether a denial is remembered before changing anything.
+  Touches: the Save APK flow's notification permission request.
+  Acceptance: the prompt shows at most once per denial as Android allows, with a test if code changes.
+  Complexity: S
