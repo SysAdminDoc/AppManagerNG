@@ -170,8 +170,10 @@ public class BackupRestorePreferences extends PreferenceFragment {
 
     @Override
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-        setPreferencesFromResource(R.xml.preferences_backup_restore, rootKey);
+        // The store comes first: "Pause apps during backup" has no code of its own and reads its
+        // saved state only while the XML is inflated
         getPreferenceManager().setPreferenceDataStore(new SettingsDataStore());
+        setPreferencesFromResource(R.xml.preferences_backup_restore, rootKey);
         mModel = new ViewModelProvider(requireActivity()).get(MainPreferencesViewModel.class);
         mActivity = (SettingsActivity) requireActivity();
         // Backup compression method

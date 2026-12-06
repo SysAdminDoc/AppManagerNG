@@ -75,6 +75,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The run filter in the component tabs now agrees with every row's Start, Send, Query and Launch button, and a server left over from ADB mode can't make No-root look privileged there (issue #92). When the filter hides every row, the tab says "No services match this filter" (or receivers, providers or activities).
 - When Android clears the app's cache while it's running, the app makes its cache folder again, so sharing APKs, backups and conversions stop failing with "No such file or directory" until a restart.
 - A failed backup or conversion closes its checksum file before it removes the unfinished folder.
+- The "Pause apps during data backup" switch shows its saved setting. It showed off even while it was on, and so did the cross-script search and "App rows follow the sort order" switches in Appearance (issue #31).
 
 ## v0.9.0, 2026-11-22
 

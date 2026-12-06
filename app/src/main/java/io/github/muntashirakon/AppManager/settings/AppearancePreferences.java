@@ -39,8 +39,10 @@ public class AppearancePreferences extends PreferenceFragment {
 
     @Override
     public void onCreatePreferences(@Nullable Bundle savedInstanceState, @Nullable String rootKey) {
-        setPreferencesFromResource(R.xml.preferences_appearance, rootKey);
+        // The store comes first: switches read their saved state while the XML is inflated, and
+        // the two without code of their own (cross-script search, rows follow the sort) only get it then
         getPreferenceManager().setPreferenceDataStore(new SettingsDataStore());
+        setPreferencesFromResource(R.xml.preferences_appearance, rootKey);
         // App theme
         final String[] themes = getResources().getStringArray(R.array.themes);
         mCurrentTheme = Prefs.Appearance.getNightMode();
