@@ -50,7 +50,7 @@ public final class InstallerDialogHelper {
     private final Button mNegativeBtn;
     private final Button mNeutralBtn;
 
-    public InstallerDialogHelper(@NonNull InstallerDialogFragment fragment, AlertDialog dialog) {
+    public InstallerDialogHelper(@NonNull InstallerDialogFragment fragment, @NonNull AlertDialog dialog) {
         mContext = fragment.requireContext();
         mFragment = fragment;
         mDialog = dialog;
@@ -64,7 +64,7 @@ public final class InstallerDialogHelper {
         mNeutralBtn = mDialog.getButton(AlertDialog.BUTTON_NEUTRAL);
     }
 
-    public void initProgress(View.OnClickListener cancelListener) {
+    public void initProgress(@NonNull View.OnClickListener cancelListener) {
         // Title section
         mTitleBuilder.setTitle(R.string._undefined)
                 .setStartIcon(R.drawable.ic_get_app)
@@ -77,7 +77,7 @@ public final class InstallerDialogHelper {
      * Shows the progress body under the title already there, so a check that runs after the
      * package loaded keeps the app's name and icon (#118).
      */
-    public void showProgress(View.OnClickListener cancelListener) {
+    public void showProgress(@NonNull View.OnClickListener cancelListener) {
         // Options can't change while this runs
         mTitleBuilder.setEndIcon(null, null);
         // Buttons
@@ -102,7 +102,7 @@ public final class InstallerDialogHelper {
      * @param reason what's wrong with it, shown under the general failure line
      */
     public void showParseFailedDialog(@Nullable CharSequence name, @Nullable CharSequence reason,
-                                      View.OnClickListener closeListener) {
+                                      @NonNull View.OnClickListener closeListener) {
         // Title section: never "Undefined" (#119)
         mTitleBuilder.setTitle(!TextUtils.isEmpty(name) ? name : mContext.getString(R.string.package_installer))
                 .setStartIcon(R.drawable.ic_get_app)
@@ -126,7 +126,7 @@ public final class InstallerDialogHelper {
         mTitleBuilder.setTitle(title);
     }
 
-    public void onParseSuccess(CharSequence title, CharSequence subtitle, Drawable icon,
+    public void onParseSuccess(@NonNull CharSequence title, @NonNull CharSequence subtitle, @Nullable Drawable icon,
                                @Nullable View.OnClickListener optionsClickListener) {
         mTitleBuilder.setTitle(title)
                 .setStartIcon(InstallerIconSanitizer.sanitizeForDialog(mContext, icon))
@@ -152,7 +152,7 @@ public final class InstallerDialogHelper {
         mTitleBuilder.setSubtitle(line);
     }
 
-    public void showWhatsNewDialog(@StringRes int installButtonRes, Fragment fragment,
+    public void showWhatsNewDialog(@StringRes int installButtonRes, @NonNull Fragment fragment,
                                    @NonNull OnClickButtonsListener onClickButtonsListener,
                                    @NonNull View.OnClickListener appInfoButtonListener) {
         // Buttons
@@ -256,7 +256,7 @@ public final class InstallerDialogHelper {
         mFragmentContainer.setVisibility(View.GONE);
     }
 
-    public void showApkChooserDialog(@StringRes int installButtonRes, Fragment fragment,
+    public void showApkChooserDialog(@StringRes int installButtonRes, @NonNull Fragment fragment,
                                      @NonNull OnClickButtonsListener onClickButtonsListener,
                                      @NonNull View.OnClickListener appInfoButtonListener) {
         // Buttons
@@ -276,7 +276,7 @@ public final class InstallerDialogHelper {
         mFragment.getChildFragmentManager().beginTransaction().replace(mFragmentId, fragment).commit();
     }
 
-    public void showDowngradeReinstallWarning(CharSequence msg,
+    public void showDowngradeReinstallWarning(@NonNull CharSequence msg,
                                               @NonNull OnClickButtonsListener onClickButtonsListener,
                                               @NonNull View.OnClickListener appInfoButtonListener) {
         // Buttons
@@ -296,7 +296,7 @@ public final class InstallerDialogHelper {
         mFragmentContainer.setVisibility(View.GONE);
     }
 
-    public void showSignatureMismatchReinstallWarning(CharSequence msg,
+    public void showSignatureMismatchReinstallWarning(@NonNull CharSequence msg,
                                                       @NonNull OnClickButtonsListener onClickButtonsListener,
                                                       @NonNull View.OnClickListener installOnlyButtonListener,
                                                       boolean isSystem) {
@@ -341,7 +341,7 @@ public final class InstallerDialogHelper {
         mFragmentContainer.setVisibility(View.GONE);
     }
 
-    public void showInstallFinishedDialog(CharSequence msg, @StringRes int cancelOrNextRes,
+    public void showInstallFinishedDialog(@NonNull CharSequence msg, @StringRes int cancelOrNextRes,
                                           @NonNull View.OnClickListener cancelClickListener,
                                           @Nullable View.OnClickListener openButtonClickListener,
                                           @Nullable View.OnClickListener neutralButtonClickListener,

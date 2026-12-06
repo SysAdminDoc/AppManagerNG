@@ -71,7 +71,7 @@ public final class ComponentUtils {
                 .replace(">", "&gt;");
     }
 
-    public static boolean isTracker(String componentName) {
+    public static boolean isTracker(@NonNull String componentName) {
         return StaticDataset.getSearchableTrackerSignatures().search(componentName).length > 0;
     }
 
@@ -81,7 +81,7 @@ public final class ComponentUtils {
      * (rare; usually different SDK versions of the same vendor), the first match wins.
      */
     @Nullable
-    public static String getTrackerLabel(String componentName) {
+    public static String getTrackerLabel(@NonNull String componentName) {
         int[] matches = StaticDataset.getSearchableTrackerSignatures().search(componentName);
         if (matches.length == 0) {
             return null;
@@ -100,7 +100,7 @@ public final class ComponentUtils {
      * {@link #getTrackerLabel(String)}.
      */
     @Nullable
-    public static String getTrackerSignature(String componentName) {
+    public static String getTrackerSignature(@NonNull String componentName) {
         int[] matches = StaticDataset.getSearchableTrackerSignatures().search(componentName);
         if (matches.length == 0) {
             return null;
@@ -110,7 +110,7 @@ public final class ComponentUtils {
         return idx >= 0 && idx < signatures.length ? signatures[idx] : null;
     }
 
-    public static int getTrackerComponentsCountForPackage(PackageInfo packageInfo) {
+    public static int getTrackerComponentsCountForPackage(@NonNull PackageInfo packageInfo) {
         HashMap<String, RuleType> components = PackageUtils.collectComponentClassNames(packageInfo);
         return (int) components.keySet().stream()
                 .filter(ComponentUtils::isTracker)
@@ -118,7 +118,7 @@ public final class ComponentUtils {
     }
 
     @NonNull
-    public static Map<String, RuleType> getTrackerComponentsForPackage(PackageInfo packageInfo) {
+    public static Map<String, RuleType> getTrackerComponentsForPackage(@NonNull PackageInfo packageInfo) {
         HashMap<String, RuleType> components = PackageUtils.collectComponentClassNames(packageInfo);
         return components.entrySet().stream()
                 .filter(entry -> isTracker(entry.getKey()))
@@ -126,7 +126,8 @@ public final class ComponentUtils {
     }
 
     @NonNull
-    public static Map<String, RuleType> getTrackerComponentsForPackage(String packageName, @UserIdInt int userHandle) {
+    public static Map<String, RuleType> getTrackerComponentsForPackage(@NonNull String packageName,
+                                                                        @UserIdInt int userHandle) {
         HashMap<String, RuleType> components = PackageUtils.collectComponentClassNames(packageName, userHandle);
         return components.entrySet().stream()
                 .filter(entry -> isTracker(entry.getKey()))
@@ -234,7 +235,7 @@ public final class ComponentUtils {
                 });
     }
 
-    public static void blockFilteredComponents(@NonNull UserPackagePair pair, String[] signatures) {
+    public static void blockFilteredComponents(@NonNull UserPackagePair pair, @NonNull String[] signatures) {
         ComponentBlockingBatch.Result result = blockFilteredComponents(Collections.singletonList(pair), signatures);
         if (!result.isSuccessful()) {
             throw new IllegalStateException("Could not block components for " + pair,
@@ -245,7 +246,7 @@ public final class ComponentUtils {
     @WorkerThread
     @NonNull
     public static ComponentBlockingBatch.Result blockFilteredComponents(
-            @NonNull Collection<UserPackagePair> userPackagePairs, String[] signatures) {
+            @NonNull Collection<UserPackagePair> userPackagePairs, @NonNull String[] signatures) {
         return ComponentBlockingBatch.execute(userPackagePairs,
                 pair -> PackageUtils.getFilteredComponents(pair.getPackageName(), pair.getUserId(), signatures),
                 (pair, components) -> {
@@ -261,7 +262,7 @@ public final class ComponentUtils {
                 });
     }
 
-    public static void unblockFilteredComponents(@NonNull UserPackagePair pair, String[] signatures) {
+    public static void unblockFilteredComponents(@NonNull UserPackagePair pair, @NonNull String[] signatures) {
         ComponentBlockingBatch.Result result = unblockFilteredComponents(
                 Collections.singletonList(pair), signatures);
         if (!result.isSuccessful()) {
@@ -273,7 +274,7 @@ public final class ComponentUtils {
     @WorkerThread
     @NonNull
     public static ComponentBlockingBatch.Result unblockFilteredComponents(
-            @NonNull Collection<UserPackagePair> userPackagePairs, String[] signatures) {
+            @NonNull Collection<UserPackagePair> userPackagePairs, @NonNull String[] signatures) {
         return ComponentBlockingBatch.execute(userPackagePairs,
                 pair -> PackageUtils.getFilteredComponents(pair.getPackageName(), pair.getUserId(), signatures),
                 (pair, components) -> {
