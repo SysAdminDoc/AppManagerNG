@@ -8,6 +8,24 @@
 <changelog>
     <release
         type="stable release"
+        version="v0.10.0"
+        code="36"
+        date="6 December 2026">
+        <new title="Sandboxes">With root or ADB, an app can go into its own isolated Android user, then move into your profile or be purged.</new>
+        <new title="Tar archives">The file manager browses and extracts tar, tar.gz and tar.bz2, and extraction can go to any folder.</new>
+        <new title="Trackers">App Info shows trackers in one row with how many are active, plus a checklist for picking which ones to block.</new>
+        <new title="Run filter">Component tabs show what can run now and what needs root, Shizuku or ADB.</new>
+        <new title="Translations">App Ops, Labs, certificates and install errors follow the app language, and an app can have several languages in order.</new>
+        <improve title="Installer">Packages open by what's inside them, renamed APKs and zips included, and an .aab gets a plain explanation.</improve>
+        <improve title="Permissions">A Dangerous only filter, rows that show their real state, and a faint red tint for dangerous ones.</improve>
+        <improve title="Search">App Ops rows are found by their description, and Prefix and Suffix match any word.</improve>
+        <fix title="Crashes">Revoking permissions during a reload, opening split bundles on Android 16 and an empty Scanner class list no longer crash.</fix>
+        <fix title="Component rules">Switches unblock on the second tap, and Apply saved rules applies them.</fix>
+        <fix title="APK names">Saved and shared APKs keep non-Latin app names.</fix>
+        <fix title="Notification filter">Deleting a rule brings back what it had snoozed.</fix>
+    </release>
+    <release
+        type="stable release"
         version="v0.9.0"
         code="35"
         date="22 November 2026">

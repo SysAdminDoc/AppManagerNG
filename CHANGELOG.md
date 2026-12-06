@@ -3,7 +3,7 @@
 All notable changes to AppManagerNG are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## v0.10.0, 2026-12-06
 
 ### Added
 - Uses Permissions has a "Dangerous only" filter, and the dangerous permissions row and chip in App Info open that list instead of revoking right away. Only the Revoke button revokes (issue #99).
@@ -24,10 +24,10 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A failed no-root install suggests setting a screen lock when the phone has none (issue #31).
 - Language file instructions are written in the app's language, each language file shows how many Debloater strings it has, zip exports come as separate app and Debloater files, and a zip import lets you pick files from a checklist (issue #31).
 - Appearance settings have an optional app search across Cyrillic and Latin, so "телеграм" finds Telegram (issue #31). It covers Contains searches.
-- About credits the people who helped, not only the projects (issue #31).
+- About now credits the people who helped along with the projects (issue #31).
 - An app can have several languages in order of preference (issue #31). On Android 13 and later that needs root or ADB, the same as the single language picker.
 - `scripts/update_definitions.py` refreshes the shipped library, tracker and debloat lists from their submodules and reports what changed (issue #70).
-- Installs can go into a new isolated sandbox, a separate Android user that holds just that app. Settings, Installer, Sandboxes moves one into your profile or purges it. It needs root or ADB (issue #124).
+- Installs can go into a new isolated sandbox, a separate Android user that holds just that app. Settings > Installer > Sandboxes moves one into your profile or purges it. It needs root or ADB (issue #124).
 - The file manager browses and extracts tar, tar.gz and tar.bz2 archives and extracts lone .gz and .bz2 files. Extraction can go to any folder through "Choose folder", and a zip holding an app offers Install and App info (issue #121).
 - Opening an Android App Bundle (.aab) explains that Android can't install one and that converting it needs bundletool on a computer (issue #120).
 - The Notification filter menu has "Re-evaluate notifications", which runs the rules over what's in the shade again (issue #32).
@@ -61,7 +61,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Permission Inspector keeps its scroll position when it reloads, the terminal no longer prints a tty warning when it starts, and Huawei EMUI phones get their own background activity and Do Not Disturb settings pages (issue #62).
 - Uninstall in App Info works the same way as on the main list, keep data option included, and offers Android's own uninstaller if it fails (issue #81).
 - Operation history's sort menu picks one order at a time, profile name fields no longer claim spaces aren't allowed, language templates show how much is translated, and the Debloater marks frozen apps and names its freeze action to match (issue #95).
-- Prefix search matches the start of any word and Suffix the end of any word, not just of the whole name. The main list highlights what each search type matched, a regex included, and the search type menu has a Regex help entry (issue #31).
+- Prefix search matches the start of any word and Suffix the end of any word. They used to look only at the whole name. The main list highlights what each search type matched, a regex included, and the search type menu has a Regex help entry (issue #31).
 - Certificate labels in the Signatures tab, Debloater section titles, App Ops mode names, Recent exits tags and Android's install failure details follow the app language (issue #31).
 - More labels scroll or wrap where a long translation used to cut them off (issue #31).
 - Opening split bundles (.apks, .xapk, .apkm) no longer crashes the app on Android 16 when the file manager or installer reads several at once (issue #122). If a split inside can't be read, the error names that file.
@@ -73,7 +73,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Deleting or changing a notification filter rule brings back the notifications it had snoozed, in No-root mode too, on Android 11 and later (issue #32).
 - The main list's status line no longer sticks on "Loading apps" after a batch such as Save APK, even when the batch ends while you're on another screen.
 - The run filter in the component tabs now agrees with every row's Start, Send, Query and Launch button, and a server left over from ADB mode can't make No-root look privileged there (issue #92). When the filter hides every row, the tab says "No services match this filter" (or receivers, providers or activities).
-- Sharing APKs, backups and conversions no longer fail with "No such file or directory" after Android clears the app's cache while it's running. The cache folder gets made again.
+- When Android clears the app's cache while it's running, the app makes its cache folder again, so sharing APKs, backups and conversions stop failing with "No such file or directory" until a restart.
 - A failed backup or conversion closes its checksum file before it removes the unfinished folder.
 
 ## v0.9.0, 2026-11-22

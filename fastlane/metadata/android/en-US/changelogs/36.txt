@@ -1,0 +1,3 @@
+Installs can go into an isolated sandbox user (root or ADB), the installer opens packages by what's inside them, and the file manager handles tar archives. App Info merges trackers into one row with a checklist, and many more screens follow the app language.
+
+Fixed: crashes when revoking permissions, opening split bundles on Android 16 and in the Scanner, component switches that wouldn't unblock, "Undefined" after bundle installs, and non-Latin app names in saved APK files.
