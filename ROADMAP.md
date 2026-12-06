@@ -1209,3 +1209,35 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
   Touches: a new Labs screen, a runtime dependency (size, licence and F-Droid fit to check), SAF file picking.
   Acceptance: Matt decides whether it fits. If yes, the runtime adds under about 4 MB to the APK, works offline with a picked model, and nothing loads until the user opens it.
   Complexity: L
+
+## Found During Device Pass 3 (2026-12-05)
+
+- [ ] P2: Batch operations list apps from a second user twice, and uninstalling the second user's copy fails in No-root
+  Why: on a Samsung phone (Android 16, No-root, apps also installed in user 10) the batch list showed each user-10 app twice, and a batch uninstall of the user-10 copy failed.
+  Touches: the batch selection's user/package pairs, `BatchOpsManager` uninstall in No-root (find out why the user-10 uninstall fails before choosing the fix).
+  Acceptance: each app/user pair shows once with its user named, and a No-root uninstall of another user's copy either works or says clearly that it needs root, Shizuku or ADB, with a test for the pairing.
+  Complexity: M
+
+- [ ] P3: `am://app/<pkg>` keeps showing the previous app when App Details is already open
+  Why: opening the deep link while App Details was on top brought that screen forward with the old package instead of loading the new one.
+  Touches: `AppDetailsActivity` `onNewIntent` (launch mode and intent handling).
+  Acceptance: a second deep link with another package loads that package, with a Robolectric test of `onNewIntent`.
+  Complexity: S
+
+- [ ] P3: Remove an app's saved rules file when the app is uninstalled
+  Why: the rules file for an uninstalled test app was still on disk after the uninstall. Check whether a later install of the same package picks those rules up.
+  Touches: the package-removed path (`PackageChangeReceiver` or the uninstall flow), the rules store.
+  Acceptance: uninstalling for every user removes the rules file (or the user is asked whether to keep it), with a test.
+  Complexity: S
+
+- [ ] P3: App Info says "1 of 8 granted" after Revoke because of a compat-mode permission
+  Why: `ACCESS_LOCAL_NETWORK` on an app targeting API 29 is revoked in compat mode (its app op is denied) but the package manager still reports it granted, so the count never reaches zero.
+  Touches: the dangerous permission count in App Info and the Uses Permissions state, which should read the app op for compat-mode permissions.
+  Acceptance: after Revoke on a pre-runtime-permission target the count reads zero granted, with a test of the count.
+  Complexity: S
+
+- [ ] P3: Applying the tracker checklist can leave an empty IFW file behind
+  Why: unblocking every tracker from the checklist removed all of the app's rules but left an empty IFW XML file in place.
+  Touches: the IFW writer (delete the file when no rules remain).
+  Acceptance: an apply that leaves no rules removes the IFW file, with a test.
+  Complexity: S
