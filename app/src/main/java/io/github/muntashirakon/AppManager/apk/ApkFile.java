@@ -97,7 +97,7 @@ public final class ApkFile implements AutoCloseable {
     private static final String CONFIG_PREFIX = "config.";
 
     private static final String UN_APKM_PKG = "io.github.muntashirakon.unapkm";
-    @VisibleForTesting
+    /** The most entries a bundle zip may hold, here and when its container type is detected. */
     static final int MAX_BUNDLE_ZIP_ENTRIES = 50_000;
     @VisibleForTesting
     static final int MAX_BUNDLE_METADATA_BYTES = 1024 * 1024;

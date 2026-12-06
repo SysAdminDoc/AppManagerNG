@@ -5,7 +5,6 @@ package io.github.muntashirakon.AppManager.db.utils;
 import androidx.annotation.GuardedBy;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 
 import java.util.ArrayList;
@@ -31,7 +30,6 @@ public final class AppDbRefreshQueue {
     /**
      * One full refresh of the app database.
      */
-    @VisibleForTesting
     public interface Refresh {
         @WorkerThread
         @Nullable
@@ -52,7 +50,6 @@ public final class AppDbRefreshQueue {
     @GuardedBy("mLock")
     private final List<PackageUtils.PackageEnumerationCallback> mPendingCallbacks = new ArrayList<>();
 
-    @VisibleForTesting
     public AppDbRefreshQueue(@NonNull Executor executor, @NonNull Refresh refresh) {
         mExecutor = executor;
         mRefresh = refresh;
