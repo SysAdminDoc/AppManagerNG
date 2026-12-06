@@ -114,6 +114,17 @@
                 app:icon="@drawable/ic_flag"
                 app:iconSize="20dp" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/action_menu"
+                style="@style/Widget.AppTheme.Button.IconButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/options"
+                android:paddingVertical="@dimen/padding_small"
+                app:icon="@drawable/ic_more_vert"
+                app:iconSize="20dp" />
+
         </androidx.appcompat.widget.LinearLayoutCompat>
 
     </androidx.appcompat.widget.LinearLayoutCompat>

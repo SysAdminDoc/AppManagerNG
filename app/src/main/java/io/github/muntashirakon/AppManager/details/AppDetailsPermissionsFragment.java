@@ -28,6 +28,7 @@ import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.content.pm.PermissionInfoCompat;
 
 import com.google.android.material.button.MaterialButton;
@@ -487,6 +488,61 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
         }
     }
 
+    /**
+     * A defined permission row shares the component row's layout. It has no details to expand, so the expand button
+     * that did nothing goes, and its protection line shows (#61).
+     */
+    @VisibleForTesting
+    static void prepareDefinedPermissionRow(@NonNull View row) {
+        row.findViewById(R.id.softInput).setVisibility(View.GONE);
+        row.findViewById(R.id.launch).setVisibility(View.GONE);
+        row.findViewById(R.id.edit_shortcut_btn).setVisibility(View.GONE);
+        row.findViewById(R.id.toggle_button).setVisibility(View.GONE);
+        row.findViewById(R.id.details_toggle).setVisibility(View.GONE);
+        row.findViewById(R.id.launchMode).setVisibility(View.VISIBLE);
+    }
+
+    /**
+     * The INTERNET row's switch is the app's network access. When the running mode can't change it, the switch is
+     * drawn turned off and the row takes no taps (#61). MaterialSwitch picks its colors only in invalidate(), which
+     * View#setEnabled doesn't call, so it's redrawn once its state is set.
+     */
+    @VisibleForTesting
+    static void bindInternetSwitch(@NonNull View row, @NonNull MaterialSwitch toggle, boolean blocked,
+                                   boolean canChange, @NonNull View.OnClickListener onToggle) {
+        toggle.setVisibility(View.VISIBLE);
+        toggle.setChecked(!blocked);
+        toggle.setEnabled(canChange);
+        toggle.jumpDrawablesToCurrentState();
+        toggle.invalidate();
+        if (canChange) {
+            row.setOnClickListener(onToggle);
+        } else {
+            row.setOnClickListener(null);
+            row.setClickable(false);
+        }
+    }
+
+    interface RowMenu {
+        void show(@NonNull View anchor);
+    }
+
+    /**
+     * A permission or app op row's menu (watch rules, mode picker, flags, copy) opens from its own button, so the
+     * rows that have one show it, and from a long press anywhere on the row, its text included (#15, #61).
+     */
+    @VisibleForTesting
+    static void bindRowMenu(@NonNull ViewGroup row, @NonNull View menuButton, @NonNull RowMenu menu) {
+        menuButton.setVisibility(View.VISIBLE);
+        menuButton.setOnClickListener(menu::show);
+        row.setOnLongClickListener(v -> {
+            menu.show(v);
+            return true;
+        });
+        row.setLongClickable(true);
+        AppDetailsAdapterUtils.passLongPressToRow(row, true);
+    }
+
     @UiThread
     private class AppDetailsRecyclerAdapter extends RecyclerView.Adapter<AppDetailsRecyclerAdapter.ViewHolder> {
         @NonNull
@@ -536,6 +592,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
             MaterialSwitch toggleSwitch;
             MaterialButton settingButton;
             MaterialButton referenceButton;
+            MaterialButton menuButton;
             Chip chipType;
 
             public ViewHolder(@NonNull View itemView) {
@@ -551,10 +608,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                         textView4 = itemView.findViewById(R.id.orientation);
                         textView5 = itemView.findViewById(R.id.launchMode);
                         chipType = itemView.findViewById(R.id.type);
-                        itemView.findViewById(R.id.softInput).setVisibility(View.GONE);
-                        itemView.findViewById(R.id.launch).setVisibility(View.GONE);
-                        itemView.findViewById(R.id.edit_shortcut_btn).setVisibility(View.GONE);
-                        itemView.findViewById(R.id.toggle_button).setVisibility(View.GONE);
+                        prepareDefinedPermissionRow(itemView);
                         break;
                     case APP_OPS:
                         textView1 = itemView.findViewById(R.id.op_name);
@@ -567,6 +621,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                         textView8 = itemView.findViewById(R.id.op_accept_reject_time);
                         toggleSwitch = itemView.findViewById(R.id.perm_toggle_btn);
                         referenceButton = itemView.findViewById(R.id.action_reference);
+                        menuButton = itemView.findViewById(R.id.action_menu);
                         break;
                     case USES_PERMISSIONS:
                         textView1 = itemView.findViewById(R.id.perm_name);
@@ -579,6 +634,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                         toggleSwitch = itemView.findViewById(R.id.perm_toggle_btn);
                         settingButton = itemView.findViewById(R.id.action_settings);
                         referenceButton = itemView.findViewById(R.id.action_reference);
+                        menuButton = itemView.findViewById(R.id.action_menu);
                         break;
                     default:
                         break;
@@ -784,24 +840,22 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                     viewModel.setAppOpModeAsync(mNeededProperty, item, nextMode);
                 }
             });
-            // Long-press: the full mode picker, copying what the row says, plus the watcher rules for this op.
+            // The row's menu, from its button or a long press: the full mode picker, copying what the row says, plus
+            // the watcher rules for this op.
             List<WatchRuleMenu.Extra> extras = Arrays.asList(
                     new WatchRuleMenu.Extra(R.string.set_app_op_mode, () -> showAppOpModePicker(item)),
                     copyRowExtra(holder.itemView, item.name));
-            holder.itemView.setOnLongClickListener(v -> {
-                showWatchMenu(v, WatchRule.TYPE_APP_OP, item.name, item.getOp(), extras, true, rule -> {
-                    if (rule == null || !mCanModifyAppOpMode || viewModel == null
-                            || PermissionWatcher.evaluate(rule.state, item.isAllowed()) == PermissionWatcher.ACTION_NONE) {
-                        return;
-                    }
-                    // The rule disagrees with the op right now, so it takes effect at once.
-                    showProgress(true);
-                    viewModel.setAppOpModeAsync(mNeededProperty, item, rule.state == WatchRule.STATE_ALLOW
-                            ? AppOpsManager.MODE_ALLOWED : AppOpsManager.MODE_IGNORED);
-                });
-                return true;
-            });
-            AppDetailsAdapterUtils.passLongPressToRow(holder.itemView, true);
+            bindRowMenu(holder.itemView, holder.menuButton, anchor ->
+                    showWatchMenu(anchor, WatchRule.TYPE_APP_OP, item.name, item.getOp(), extras, true, rule -> {
+                        if (rule == null || !mCanModifyAppOpMode || viewModel == null
+                                || PermissionWatcher.evaluate(rule.state, item.isAllowed()) == PermissionWatcher.ACTION_NONE) {
+                            return;
+                        }
+                        // The rule disagrees with the op right now, so it takes effect at once.
+                        showProgress(true);
+                        viewModel.setAppOpModeAsync(mNeededProperty, item, rule.state == WatchRule.STATE_ALLOW
+                                ? AppOpsManager.MODE_ALLOWED : AppOpsManager.MODE_IGNORED);
+                    }));
         }
 
         /**
@@ -914,24 +968,17 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
             CharSequence firewallStatus = internetAccess != null ? internetAccess.describe(context) : null;
             holder.textView6.setVisibility(firewallStatus != null ? View.VISIBLE : View.GONE);
             holder.textView6.setText(firewallStatus);
-            // Only the internet row turns its switch off
-            holder.toggleSwitch.setEnabled(internetAccess == null || internetAccess.canChange());
             if (internetAccess != null) {
                 // The switch is the app's network access, which the permission itself can't take away
                 holder.settingButton.setVisibility(View.GONE);
-                holder.toggleSwitch.setVisibility(View.VISIBLE);
-                holder.toggleSwitch.setChecked(!internetAccess.blocked);
-                if (internetAccess.canChange()) {
-                    holder.itemView.setOnClickListener(v -> {
-                        if (viewModel != null) viewModel.toggleInternetAccessAsync(mNeededProperty, permissionItem);
-                    });
-                } else {
-                    holder.itemView.setOnClickListener(null);
-                    holder.itemView.setClickable(false);
-                }
+                bindInternetSwitch(holder.itemView, holder.toggleSwitch, internetAccess.blocked,
+                        internetAccess.canChange(), v -> {
+                            if (viewModel != null) viewModel.toggleInternetAccessAsync(mNeededProperty, permissionItem);
+                        });
             } else if (canGrantOrRevokePermission) {
                 holder.settingButton.setVisibility(View.GONE);
                 holder.toggleSwitch.setVisibility(View.VISIBLE);
+                holder.toggleSwitch.setEnabled(true);
                 holder.toggleSwitch.setChecked(permissionItem.isGranted());
                 holder.itemView.setOnClickListener(v -> {
                     if (viewModel != null) viewModel.togglePermissionAsync(mNeededProperty, permissionItem);
@@ -965,22 +1012,18 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
             extras.add(copyRowExtra(holder.itemView, permName));
             boolean watchable = !mIsExternalApk && (!permissionItem.permission.isReadOnly()
                     || permissionItem.permission.affectsAppOp());
-            // Copy is always there, so every row has a long-press menu
-            holder.itemView.setOnLongClickListener(v -> {
-                showWatchMenu(v, WatchRule.TYPE_PERMISSION, permName, AppOpsManagerCompat.OP_NONE, extras, watchable,
-                        rule -> {
-                            if (rule == null || !canGrantOrRevokePermission || viewModel == null
-                                    || PermissionWatcher.evaluate(rule.state, permissionItem.isGranted())
-                                    == PermissionWatcher.ACTION_NONE) {
-                                return;
-                            }
-                            // The rule disagrees with the permission right now, so it takes effect at once.
-                            viewModel.togglePermissionAsync(mNeededProperty, permissionItem);
-                        });
-                return true;
-            });
-            holder.itemView.setLongClickable(true);
-            AppDetailsAdapterUtils.passLongPressToRow(holder.itemView, true);
+            // Copy is always there, so every row has a menu, from its button or a long press
+            bindRowMenu(holder.itemView, holder.menuButton, anchor ->
+                    showWatchMenu(anchor, WatchRule.TYPE_PERMISSION, permName, AppOpsManagerCompat.OP_NONE, extras,
+                            watchable, rule -> {
+                                if (rule == null || !canGrantOrRevokePermission || viewModel == null
+                                        || PermissionWatcher.evaluate(rule.state, permissionItem.isGranted())
+                                        == PermissionWatcher.ACTION_NONE) {
+                                    return;
+                                }
+                                // The rule disagrees with the permission right now, so it takes effect at once.
+                                viewModel.togglePermissionAsync(mNeededProperty, permissionItem);
+                            }));
         }
 
 
@@ -1080,7 +1123,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
             // LaunchMode
             holder.textView4.setText(String.format(Locale.ROOT, "%s: %s",
                     getString(R.string.group), permissionInfo.group + permAppOp(permissionInfo.name)));
-            // Protection level
+            // Protection level, which prepareDefinedPermissionRow() shows
             String protectionLevel = PermissionProtectionText.of(context, permissionInfo);
             holder.textView5.setText(String.format(Locale.ROOT, "⚑ %s", protectionLevel));
             // Set border color. The protection text may be translated, so ask the protection itself.
