@@ -11,6 +11,8 @@ import android.app.Application;
 import android.app.Dialog;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Looper;
 import android.widget.TextView;
@@ -26,6 +28,10 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
+import org.robolectric.shadows.ShadowApplicationPackageManager;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLog;
 
@@ -53,6 +59,7 @@ public class InstallerBundleTitleTest {
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     @Test
+    @Config(shadows = InstallerBundleTitleTest.ShadowArchiveParserWithoutSigners.class)
     public void aBundleKeepsItsAppNameThroughTheInstallAndOnTheResult() throws Exception {
         Application context = RuntimeEnvironment.getApplication();
         String undefined = context.getString(R.string._undefined);
@@ -78,7 +85,7 @@ public class InstallerBundleTitleTest {
             assertNotEquals("The bundle didn't load: " + loadFailure(), bundle.getName(), label);
 
             activity.triggerInstall();
-            assertEquals("The title changed while the split signers were checked", label, title());
+            assertEquals("The title changed while the split signers were checked" + shownDialog(), label, title());
 
             activity.showInstallationFinishedDialog("io.github.muntashirakon.AppManager",
                     PackageInstallerCompat.STATUS_SUCCESS, null, null);
@@ -102,6 +109,33 @@ public class InstallerBundleTitleTest {
             Thread.sleep(50);
         }
         return null;
+    }
+
+    /**
+     * Android's signature verifier maps the APK through java.nio.DirectByteBuffer, a class the host
+     * JDK keeps to itself, so on the host it fails with IllegalAccessError and the bundle never
+     * loads. A device has no such limit. The host reads the package without its signers, which
+     * nothing in this test looks at.
+     */
+    @Implements(className = "android.app.ApplicationPackageManager", isInAndroidSdk = false)
+    public static class ShadowArchiveParserWithoutSigners extends ShadowApplicationPackageManager {
+        @SuppressWarnings("deprecation")
+        @Implementation
+        @Override
+        protected PackageInfo getPackageArchiveInfo(String archiveFilePath, int flags) {
+            return super.getPackageArchiveInfo(archiveFilePath,
+                    flags & ~(PackageManager.GET_SIGNATURES | PackageManager.GET_SIGNING_CERTIFICATES));
+        }
+    }
+
+    /** Names the dialog in front when it isn't the installer's, which has no title view of its own. */
+    @NonNull
+    private static String shownDialog() {
+        Dialog dialog = ShadowDialog.getLatestDialog();
+        if (dialog == null || title() != null) {
+            return "";
+        }
+        return " (in front: " + dialog.getClass().getSimpleName() + " \"" + shadowOf(dialog).getTitle() + "\")";
     }
 
     @NonNull
