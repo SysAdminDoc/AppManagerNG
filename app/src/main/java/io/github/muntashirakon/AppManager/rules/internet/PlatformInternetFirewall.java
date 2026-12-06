@@ -13,6 +13,7 @@ import androidx.annotation.Nullable;
 import io.github.muntashirakon.AppManager.compat.ConnectivityManagerCompat;
 import io.github.muntashirakon.AppManager.compat.ManifestCompat;
 import io.github.muntashirakon.AppManager.self.SelfPermissions;
+import io.github.muntashirakon.AppManager.settings.Ops;
 import io.github.muntashirakon.AppManager.users.Users;
 
 /**
@@ -33,6 +34,11 @@ final class PlatformInternetFirewall implements InternetFirewall {
     public Unavailable check() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return new Unavailable(Unavailable.ANDROID_VERSION, null);
+        }
+        if (!Ops.isPrivileged()) {
+            // A server left over from ADB or root mode can stay bound after a switch to No-root and would answer
+            // the permission check below for itself, while this mode has no way to change the rules
+            return new Unavailable(Unavailable.NO_PRIVILEGED_MODE, null);
         }
         if (SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.NETWORK_SETTINGS)) {
             return null;
