@@ -14,6 +14,19 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Uses Permissions and App Ops rows have a Copy action. Uses Permissions can be searched by description, and App Ops by label and description (issue #107).
 - The component tabs have a run filter that shows what can run now and what needs root, Shizuku or ADB (issue #92).
 - The "Rules not applied" banner has an Apply link (issue #101).
+- The Labs settings editor says what known System, Secure and Global keys do and which values they take (issues #31 and #48). Each table shows how many keys it has and how many you changed, category chips narrow a long table, and search matches the descriptions.
+- Labs > System config explains each list with a short description and a risk level, and its labels follow the app language (issues #31 and #70).
+- Library details in the Scanner show who makes each library and what kind it is, and a search field narrows the list by name, vendor, category or package (issues #31 and #82).
+- The Exodus Privacy report opens in the app's language when Exodus has that language (issue #31).
+- The SAF, Health Connect and SDK Runtime sections in App Info start with a short note on what they are (issue #31).
+- Every App Op has a short description of what it controls, and App Ops search finds a row by the text it shows (issue #31).
+- Translations can give the app its own name (issue #31).
+- A failed no-root install suggests setting a screen lock when the phone has none (issue #31).
+- Language file instructions are written in the app's language, each language file shows how many Debloater strings it has, zip exports come as separate app and Debloater files, and a zip import lets you pick files from a checklist (issue #31).
+- Appearance settings have an optional app search across Cyrillic and Latin, so "телеграм" finds Telegram (issue #31). It covers Contains searches.
+- About credits the people who helped, not only the projects (issue #31).
+- An app can have several languages in order of preference (issue #31). On Android 13 and later that needs root or ADB, the same as the single language picker.
+- `scripts/update_definitions.py` refreshes the shipped library, tracker and debloat lists from their submodules and reports what changed (issue #70).
 
 ### Fixed
 - Revoking permissions or blocking trackers while an App Details tab reloads no longer crashes the app (issue #98).
@@ -44,6 +57,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Permission Inspector keeps its scroll position when it reloads, the terminal no longer prints a tty warning when it starts, and Huawei EMUI phones get their own background activity and Do Not Disturb settings pages (issue #62).
 - Uninstall in App Info works the same way as on the main list, keep data option included, and offers Android's own uninstaller if it fails (issue #81).
 - Operation history's sort menu picks one order at a time, profile name fields no longer claim spaces aren't allowed, language templates show how much is translated, and the Debloater marks frozen apps and names its freeze action to match (issue #95).
+- Prefix search matches the start of any word and Suffix the end of any word, not just of the whole name. The main list highlights what each search type matched, a regex included, and the search type menu has a Regex help entry (issue #31).
+- Certificate labels in the Signatures tab, Debloater section titles, App Ops mode names, Recent exits tags and Android's install failure details follow the app language (issue #31).
+- More labels scroll or wrap where a long translation used to cut them off (issue #31).
 
 ## v0.9.0, 2026-11-22
 
