@@ -7,6 +7,8 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -35,6 +37,26 @@ public class AppLocaleOptionsTest {
 
         assertTrue(description.toString().contains("en-US"));
         assertTrue(description.toString().contains("fr-FR"));
+    }
+
+    /** #31: an app can be given several languages, tried in the order they were picked. */
+    @Test
+    public void severalLanguagesKeepTheOrderTheyWerePickedIn() {
+        // The app had Ukrainian then English; English was unchecked, then Russian and English checked
+        List<String> pickOrder = new ArrayList<>(AppLocaleOptions.splitTags("uk-UA, en-US,,uk-UA"));
+        assertEquals(Arrays.asList("uk-UA", "en-US"), pickOrder);
+        pickOrder.remove("en-US");
+        pickOrder.add("ru-RU");
+        pickOrder.add("en-US");
+        // The picker hands back what's checked in its own list order
+        List<String> picked = Arrays.asList("en-US", "ru-RU", "uk-UA");
+
+        assertEquals(Arrays.asList("uk-UA", "ru-RU", "en-US"), AppLocaleOptions.inPickedOrder(pickOrder, picked));
+        // Unchecked languages leave, and a checked one the order missed still goes in
+        assertEquals(Arrays.asList("ru-RU", "fr-FR"),
+                AppLocaleOptions.inPickedOrder(pickOrder, Arrays.asList("fr-FR", "ru-RU")));
+        assertTrue(AppLocaleOptions.splitTags(null).isEmpty());
+        assertTrue(AppLocaleOptions.splitTags(" ").isEmpty());
     }
 
     private static boolean containsTag(List<AppLocaleOptions.Option> options, String languageTag) {

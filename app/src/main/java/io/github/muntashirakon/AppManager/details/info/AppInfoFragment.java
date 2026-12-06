@@ -4024,6 +4024,42 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                     }
                 })
                 .setNegativeButton(R.string.cancel, null)
+                .setNeutralButton(R.string.app_language_several, (dialog, which) ->
+                        showAppLocalesPicker(options, currentLocaleTags))
+                .show();
+    }
+
+    /** More than one language, which the app tries in the order they were picked (#31). */
+    @MainThread
+    private void showAppLocalesPicker(@NonNull List<AppLocaleOptions.Option> options,
+                                      @Nullable String currentLocaleTags) {
+        List<String> tags = new ArrayList<>(options.size());
+        List<CharSequence> labels = new ArrayList<>(options.size());
+        for (AppLocaleOptions.Option option : options) {
+            // Picking nothing is the system default
+            if (!option.languageTag.equals(AppLocaleOptions.SYSTEM_DEFAULT_LANGUAGE_TAG)) {
+                tags.add(option.languageTag);
+                labels.add(option.label);
+            }
+        }
+        List<String> current = AppLocaleOptions.splitTags(currentLocaleTags);
+        List<String> pickOrder = new ArrayList<>(current);
+        new SearchableMultiChoiceDialogBuilder<>(mActivity, tags, labels)
+                .setTitle(R.string.app_languages_in_order)
+                .addSelections(current)
+                .setOnMultiChoiceClickListener((dialog, which, tag, isChecked) -> {
+                    pickOrder.remove(tag);
+                    if (isChecked) {
+                        pickOrder.add(tag);
+                    }
+                })
+                .setPositiveButton(R.string.apply, (dialog, which, picked) -> {
+                    List<String> ordered = AppLocaleOptions.inPickedOrder(pickOrder, picked);
+                    if (!ordered.equals(current)) {
+                        setAppLocale(String.join(",", ordered));
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 

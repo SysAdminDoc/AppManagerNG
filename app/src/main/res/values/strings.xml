@@ -1603,6 +1603,8 @@
     <string name="auto">Auto</string>
     <string name="choose_language">Change language</string>
     <string name="change_app_language">Change app language</string>
+    <string name="app_language_several">Several languages</string>
+    <string name="app_languages_in_order">Pick languages in the order the app should try them</string>
     <string name="system_default">System default</string>
     <string name="failed_to_set_app_language">Could not set app language for %1$s.</string>
     <string name="base_apk">Base APK</string>

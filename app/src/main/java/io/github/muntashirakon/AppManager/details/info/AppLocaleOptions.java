@@ -9,6 +9,7 @@ import androidx.annotation.Nullable;
 
 import java.text.Collator;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -67,6 +68,43 @@ final class AppLocaleOptions {
                     + " (" + locale.toLanguageTag() + ")");
         }
         return labels.isEmpty() ? systemDefaultLabel : String.join(", ", labels);
+    }
+
+    /** The tags of a comma-separated list such as {@code LocaleList.toLanguageTags()}, in order, without repeats. */
+    @NonNull
+    static List<String> splitTags(@Nullable String languageTags) {
+        List<String> tags = new ArrayList<>();
+        if (languageTags == null) {
+            return tags;
+        }
+        for (String rawTag : languageTags.split(",")) {
+            String tag = rawTag.trim();
+            if (!tag.isEmpty() && !tags.contains(tag)) {
+                tags.add(tag);
+            }
+        }
+        return tags;
+    }
+
+    /**
+     * Several languages in order of preference (#31). {@code pickOrder} holds the languages the
+     * app had, then each one checked in the picker in the order it was checked. The picked ones
+     * keep that order, and any other picked language follows.
+     */
+    @NonNull
+    static List<String> inPickedOrder(@NonNull List<String> pickOrder, @NonNull Collection<String> picked) {
+        List<String> ordered = new ArrayList<>(picked.size());
+        for (String tag : pickOrder) {
+            if (picked.contains(tag) && !ordered.contains(tag)) {
+                ordered.add(tag);
+            }
+        }
+        for (String tag : picked) {
+            if (!ordered.contains(tag)) {
+                ordered.add(tag);
+            }
+        }
+        return ordered;
     }
 
     static final class Option {
