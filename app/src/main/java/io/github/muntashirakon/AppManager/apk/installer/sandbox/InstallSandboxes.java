@@ -49,6 +49,8 @@ public final class InstallSandboxes {
     private static final Pattern MAX_USERS = Pattern.compile("Maximum supported users:\\s*(\\d+)",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern USER_LINE = Pattern.compile("UserInfo\\{(\\d+):");
+    private static final Pattern INSTALLED_FOR_USER = Pattern.compile("^Package (\\S+) installed for user",
+            Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
 
     public interface Shell {
         /** Runs a command as the privileged user and returns its exit code and output. */
@@ -216,8 +218,18 @@ public final class InstallSandboxes {
     public static void promote(@NonNull Context context, @NonNull Sandbox sandbox) throws SandboxException {
         ShellResult result = sShell.run("pm", "install-existing", "--user",
                 String.valueOf(UserHandleHidden.myUserId()), sandbox.packageName);
-        String out = result.output.toLowerCase(Locale.ROOT);
-        if (result.exitCode != 0 || !out.contains("installed")) {
+        // Only "Package <name> installed for user: <id>" means success. A failure such as
+        // "Failure [not installed for 11]" also holds the word "installed", and treating it as a
+        // success would purge the sandbox and the only copy of the app's data.
+        Matcher installed = INSTALLED_FOR_USER.matcher(result.output);
+        boolean promoted = false;
+        while (installed.find()) {
+            if (sandbox.packageName.equals(installed.group(1))) {
+                promoted = true;
+                break;
+            }
+        }
+        if (result.exitCode != 0 || !promoted) {
             throw new SandboxException(context.getString(R.string.install_sandbox_promote_failed,
                     result.output.trim()));
         }
