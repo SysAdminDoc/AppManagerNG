@@ -1,118 +1,118 @@
 {
   "schemaVersion": 1,
   "policy": "A locale may not gain missing translatable source strings without a reviewed baseline update.",
-  "sourceCount": 4429,
+  "sourceCount": 4947,
   "locales": {
     "ar": {
-      "maxMissing": 3112
+      "maxMissing": 3631
     },
     "ar-rSA": {
-      "maxMissing": 4387
+      "maxMissing": 4905
     },
     "az": {
-      "maxMissing": 4429
+      "maxMissing": 4947
     },
     "ban": {
-      "maxMissing": 4429
+      "maxMissing": 4947
     },
     "be": {
-      "maxMissing": 4426
+      "maxMissing": 4944
     },
     "bn": {
-      "maxMissing": 4064
+      "maxMissing": 4582
     },
     "cs": {
-      "maxMissing": 3884
+      "maxMissing": 4403
     },
     "da": {
-      "maxMissing": 4202
+      "maxMissing": 4720
     },
     "de": {
-      "maxMissing": 3171
+      "maxMissing": 3690
     },
     "el": {
-      "maxMissing": 4244
+      "maxMissing": 4762
     },
     "eo": {
-      "maxMissing": 4361
+      "maxMissing": 4879
     },
     "es": {
-      "maxMissing": 3284
+      "maxMissing": 3803
     },
     "fa": {
-      "maxMissing": 3257
+      "maxMissing": 3776
     },
     "fr": {
-      "maxMissing": 3131
+      "maxMissing": 3650
     },
     "hi": {
-      "maxMissing": 3482
+      "maxMissing": 4001
     },
     "hu": {
-      "maxMissing": 4166
+      "maxMissing": 4684
     },
     "in": {
-      "maxMissing": 3364
+      "maxMissing": 3883
     },
     "it": {
-      "maxMissing": 3143
+      "maxMissing": 3662
     },
     "iw": {
-      "maxMissing": 4262
+      "maxMissing": 4780
     },
     "ja": {
-      "maxMissing": 3431
+      "maxMissing": 3950
     },
     "ko": {
-      "maxMissing": 3307
+      "maxMissing": 3826
     },
     "lv": {
-      "maxMissing": 4298
+      "maxMissing": 4816
     },
     "nb": {
-      "maxMissing": 3394
+      "maxMissing": 3913
     },
     "nl": {
-      "maxMissing": 3112
+      "maxMissing": 3631
     },
     "pl": {
-      "maxMissing": 3112
+      "maxMissing": 3631
     },
     "pt": {
-      "maxMissing": 3143
+      "maxMissing": 3662
     },
     "pt-rBR": {
-      "maxMissing": 3290
+      "maxMissing": 3809
     },
     "ro": {
-      "maxMissing": 3843
+      "maxMissing": 4362
     },
     "ru": {
-      "maxMissing": 348
+      "maxMissing": 868
     },
     "si": {
-      "maxMissing": 4423
+      "maxMissing": 4941
     },
     "sq": {
-      "maxMissing": 4154
+      "maxMissing": 4672
     },
     "sv": {
-      "maxMissing": 4385
+      "maxMissing": 4903
     },
     "tr": {
-      "maxMissing": 3144
+      "maxMissing": 3663
     },
     "uk": {
-      "maxMissing": 3220
+      "maxMissing": 3739
     },
     "vi": {
-      "maxMissing": 3144
+      "maxMissing": 3663
     },
     "zh": {
-      "maxMissing": 3112
+      "maxMissing": 3631
     },
     "zh-rTW": {
-      "maxMissing": 3246
+      "maxMissing": 3765
     }
   }
 }
