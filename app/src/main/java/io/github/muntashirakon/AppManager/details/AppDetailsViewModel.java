@@ -105,6 +105,7 @@ import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.misc.AdvancedSearchView;
 import io.github.muntashirakon.AppManager.misc.AdvancedSearchView.ChoiceGenerator;
 import io.github.muntashirakon.AppManager.misc.AdvancedSearchView.ChoicesGenerator;
+import io.github.muntashirakon.AppManager.permission.AppOpDescriptions;
 import io.github.muntashirakon.AppManager.permission.DevelopmentPermission;
 import io.github.muntashirakon.AppManager.permission.PermUtils;
 import io.github.muntashirakon.AppManager.permission.Permission;
@@ -2451,14 +2452,19 @@ public class AppDetailsViewModel extends AndroidViewModel {
     }
 
     /**
-     * Gives an app op row its permission's label and description, the text the search also looks at.
+     * Gives an app op row its permission's label and its description, the text the search also looks at: the app's
+     * own (translatable) description of the op when it has one, else the permission's.
      */
+    @VisibleForTesting
     @WorkerThread
-    private void describeAppOp(@NonNull AppDetailsAppOpItem item) {
+    static void describeAppOp(@NonNull Context context, @NonNull AppDetailsAppOpItem item) {
+        item.description = AppOpDescriptions.getDescription(context, item.name);
         if (item.permissionInfo == null) return;
         try {
-            item.label = PermissionTexts.shortLabel(getApplication(), item.permissionInfo);
-            item.description = PermissionTexts.description(getApplication(), item.permissionInfo);
+            item.label = PermissionTexts.shortLabel(context, item.permissionInfo);
+            if (item.description == null) {
+                item.description = PermissionTexts.description(context, item.permissionInfo);
+            }
         } catch (RuntimeException e) {
             // The row still shows the op and its permission name without them
             Log.w(TAG, "Couldn't load the label of %s", e, item.permissionInfo.name);
@@ -2547,7 +2553,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
                         appDetailsItem = new AppDetailsAppOpItem(entry);
                     }
                     appDetailsItem.setReference(getAppOpReference(appDetailsItem.getOp()));
-                    describeAppOp(appDetailsItem);
+                    describeAppOp(getApplication(), appDetailsItem);
                     mAppOpItems.add(appDetailsItem);
                 }
                 // Add other ops
@@ -2571,7 +2577,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
                         appDetailsItem = new AppDetailsAppOpItem(op);
                     }
                     appDetailsItem.setReference(getAppOpReference(appDetailsItem.getOp()));
-                    describeAppOp(appDetailsItem);
+                    describeAppOp(getApplication(), appDetailsItem);
                     mAppOpItems.add(appDetailsItem);
                 }
             } catch (Throwable e) {

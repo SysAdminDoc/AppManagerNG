@@ -3,8 +3,10 @@
 package io.github.muntashirakon.AppManager.details;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ComponentInfo;
@@ -16,6 +18,7 @@ import androidx.annotation.Nullable;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 
 import java.util.Collections;
 import java.util.List;
@@ -28,6 +31,7 @@ import io.github.muntashirakon.AppManager.details.struct.AppDetailsDefinedPermis
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsPermissionItem;
 import io.github.muntashirakon.AppManager.misc.AdvancedSearchView;
+import io.github.muntashirakon.AppManager.permission.AppOpDescriptions;
 import io.github.muntashirakon.AppManager.permission.ReadOnlyPermission;
 
 /**
@@ -160,6 +164,28 @@ public class AppDetailsSearchChoicesTest {
                             it -> AppDetailsSearchChoices.forAppOp(it, CONTAINS), CONTAINS);
             assertEquals(typed, 1, found.size());
         }
+    }
+
+    /**
+     * Issue 31: the row shows the app's own translatable description of an op ahead of the permission's, so the
+     * loader hands the search that same text.
+     */
+    @Test
+    public void anAppOpIsFoundByTheAppsOwnDescriptionItsRowShows() {
+        Context context = RuntimeEnvironment.getApplication();
+        PermissionInfo info = new PermissionInfo();
+        info.name = "android.permission.CAMERA";
+        AppDetailsAppOpItem item = new AppDetailsAppOpItem(OP_CAMERA, info, true, 0, true);
+
+        AppDetailsViewModel.describeAppOp(context, item);
+
+        String own = AppOpDescriptions.getDescription(context, item.name);
+        assertNotNull(item.name, own);
+        assertEquals(own, String.valueOf(item.description));
+        List<AppDetailsAppOpItem> found = AdvancedSearchView.matches(query(own, CONTAINS),
+                Collections.singletonList(item), (AdvancedSearchView.ChoicesGenerator<AppDetailsAppOpItem>)
+                        it -> AppDetailsSearchChoices.forAppOp(it, CONTAINS), CONTAINS);
+        assertEquals(1, found.size());
     }
 
     @NonNull

@@ -53,6 +53,7 @@ import io.github.muntashirakon.AppManager.details.struct.AppDetailsAppOpItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsDefinedPermissionItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsPermissionItem;
+import io.github.muntashirakon.AppManager.permission.AppOpDescriptions;
 import io.github.muntashirakon.AppManager.permission.PermissionProtectionText;
 import io.github.muntashirakon.AppManager.permission.watcher.PermissionWatcher;
 import io.github.muntashirakon.AppManager.permission.watcher.WatchRule;
@@ -769,6 +770,17 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                 holder.textView8.setVisibility(View.VISIBLE);
                 holder.textView8.setText(opTime);
             } else holder.textView8.setVisibility(View.GONE);
+            // Description: the one the loader found, which the search also reads. That's the app's own
+            // (translatable) one first, else the permission's, which follows the system language.
+            CharSequence description = item.description != null ? item.description
+                    : AppOpDescriptions.getDescription(context, opStr);
+            if (description == null && permissionInfo != null) {
+                description = permissionInfo.loadDescription(packageManager);
+            }
+            if (description != null) {
+                holder.textView2.setVisibility(View.VISIBLE);
+                holder.textView2.setText(description);
+            } else holder.textView2.setVisibility(View.GONE);
             // Set others
             if (permissionInfo != null) {
                 // Set permission name
@@ -777,13 +789,6 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                         context.getString(R.string.permission_name),
                         LangUtils.getSeparatorString(),
                         permissionInfo.name));
-                // Description: the one the loader found, which the search also reads
-                CharSequence description = item.description != null ? item.description
-                        : permissionInfo.loadDescription(packageManager);
-                if (description != null) {
-                    holder.textView2.setVisibility(View.VISIBLE);
-                    holder.textView2.setText(description);
-                } else holder.textView2.setVisibility(View.GONE);
                 // Protection level
                 String protectionLevel = PermissionProtectionText.of(context, permissionInfo,
                         Objects.requireNonNull(item.permission).isGranted());
@@ -810,7 +815,6 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                     holder.textView5.setVisibility(View.GONE);
                 }
             } else {
-                holder.textView2.setVisibility(View.GONE);
                 holder.textView3.setVisibility(View.GONE);
                 holder.textView4.setVisibility(View.GONE);
                 holder.textView5.setVisibility(View.GONE);
