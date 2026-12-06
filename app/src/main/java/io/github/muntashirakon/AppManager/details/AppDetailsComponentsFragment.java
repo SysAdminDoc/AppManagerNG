@@ -756,7 +756,7 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
             ThreadUtils.postOnBackgroundThread(() -> {
                 mRequestedProperty = mNeededProperty;
                 mCanStartAnyActivity = SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.START_ANY_ACTIVITY);
-                mPrivileged = viewModel != null ? viewModel.isComponentsPrivileged(mNeededProperty)
+                boolean privileged = viewModel != null ? viewModel.isComponentsPrivileged(mNeededProperty)
                         : ComponentRunFilter.privilegedNow();
                 if (viewModel != null) {
                     // The user first: the first list was checked against user 0, whoever's app it was
@@ -771,6 +771,8 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
                 ThreadUtils.postOnMainThread(() -> {
                     if (!isAdded()) return;
                     showProgress(false);
+                    // Set with the rows it was filtered with, so a second list still on its way can't lend its own
+                    mPrivileged = privileged;
                     synchronized (mAdapterList) {
                         AdapterUtils.notifyDataSetChanged(this, mAdapterList, list);
                     }
@@ -1231,18 +1233,20 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
             if (mPrivileged) {
                 return true;
             }
+            // The unprivileged route is the app's own stopService, so only the app's own permissions count
             boolean hasPermission = serviceInfo.permission == null
-                    || SelfPermissions.checkSelfOrRemotePermission(serviceInfo.permission);
+                    || SelfPermissions.checkSelfPermission(serviceInfo.permission);
             return ServiceActionUtils.canUseUnprivilegedRoute(serviceInfo.exported, serviceInfo.permission,
                     hasPermission, mUserId, UserHandleHidden.myUserId());
         }
 
         private void confirmServiceAction(@NonNull Context context, @NonNull ServiceInfo serviceInfo, boolean start) {
             boolean hasPermission = serviceInfo.permission == null
-                    || SelfPermissions.checkSelfOrRemotePermission(serviceInfo.permission);
+                    || SelfPermissions.checkSelfPermission(serviceInfo.permission);
             boolean privileged = ServiceActionUtils.needsPrivilegedDispatch(serviceInfo.exported, serviceInfo.permission,
                     hasPermission, mUserId, UserHandleHidden.myUserId());
-            if (privileged && !SelfPermissions.isSystemOrRootOrShell()) {
+            // The mode decides: a server left bound after a switch to No-root doesn't make the privileged route one
+            if (privileged && !ComponentRunFilter.privilegedNow()) {
                 UIUtils.displayLongToast(R.string.service_action_requires_privilege);
                 return;
             }

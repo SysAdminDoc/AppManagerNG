@@ -2277,7 +2277,8 @@ public class AppDetailsViewModel extends AndroidViewModel {
             }
             Map<String, ComponentIntentDetails> receiverIntentDetails = collectAllIntentDetails(packageInfo);
             CharSequence appLabel = packageInfo.applicationInfo.loadLabel(mPackageManager);
-            boolean privileged = SelfPermissions.isSystemOrRootOrShell();
+            // The mode decides, not a server left bound after a switch to No-root (#92)
+            boolean privileged = ComponentRunFilter.privilegedNow();
             int myUserId = UserHandleHidden.myUserId();
             for (ActivityInfo activityInfo : packageInfo.receivers) {
                 AppDetailsComponentItem componentItem = new AppDetailsComponentItem(activityInfo);
@@ -2459,17 +2460,22 @@ public class AppDetailsViewModel extends AndroidViewModel {
         return !componentInfo.isEnabled();
     }
 
+    /**
+     * Whether the current mode can start the service. A server left over from ADB or root mode stays bound after a
+     * switch to No-root, so the mode decides, not whichever server answers (#92).
+     */
+    @WorkerThread
     private static boolean canLaunchService(@NonNull ServiceInfo info, int userId) {
-        return SelfPermissions.isSystemOrRootOrShell() || !serviceNeedsPrivilege(info, userId);
+        return ComponentRunFilter.privilegedNow() || !serviceNeedsPrivilege(info, userId);
     }
 
     /**
-     * Whether starting the service takes root, Shizuku or ADB, whatever the current mode is.
+     * Whether starting the service takes root, Shizuku or ADB, whatever the current mode is. The other route is the
+     * app's own startService, so only the app's own permissions count; a bound server would answer for itself.
      */
     @WorkerThread
     private static boolean serviceNeedsPrivilege(@NonNull ServiceInfo info, int userId) {
-        boolean hasPermission = info.permission != null
-                && SelfPermissions.checkSelfOrRemotePermission(info.permission, Users.getSelfOrRemoteUid());
+        boolean hasPermission = info.permission != null && SelfPermissions.checkSelfPermission(info.permission);
         return ServiceActionUtils.needsPrivilegedDispatch(info.exported, info.permission, hasPermission, userId,
                 UserHandleHidden.myUserId());
     }
