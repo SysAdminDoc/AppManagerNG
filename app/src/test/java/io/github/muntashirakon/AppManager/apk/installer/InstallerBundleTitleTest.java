@@ -66,8 +66,9 @@ public class InstallerBundleTitleTest {
         ActivityController<PackageInstallerActivity> controller =
                 Robolectric.buildActivity(PackageInstallerActivity.class, launch).create().start().resume();
         try {
+            // Already unlocked, so create() ran onAuthenticated; a second call would open a second,
+            // blank installer dialog and the test would watch that one
             PackageInstallerActivity activity = controller.get();
-            activity.onAuthenticated(null);
             String label = waitForTitleOtherThan(undefined);
             assertNotNull("The bundle never finished loading", label);
 
