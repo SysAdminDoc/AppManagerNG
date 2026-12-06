@@ -27,6 +27,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - About credits the people who helped, not only the projects (issue #31).
 - An app can have several languages in order of preference (issue #31). On Android 13 and later that needs root or ADB, the same as the single language picker.
 - `scripts/update_definitions.py` refreshes the shipped library, tracker and debloat lists from their submodules and reports what changed (issue #70).
+- Installs can go into a new isolated sandbox, a separate Android user that holds just that app. Settings, Installer, Sandboxes moves one into your profile or purges it. It needs root or ADB (issue #124).
+- The file manager browses and extracts tar, tar.gz and tar.bz2 archives and extracts lone .gz and .bz2 files. Extraction can go to any folder through "Choose folder", and a zip holding an app offers Install and App info (issue #121).
+- Opening an Android App Bundle (.aab) explains that Android can't install one and that converting it needs bundletool on a computer (issue #120).
 
 ### Fixed
 - Revoking permissions or blocking trackers while an App Details tab reloads no longer crashes the app (issue #98).
@@ -60,6 +63,10 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Prefix search matches the start of any word and Suffix the end of any word, not just of the whole name. The main list highlights what each search type matched, a regex included, and the search type menu has a Regex help entry (issue #31).
 - Certificate labels in the Signatures tab, Debloater section titles, App Ops mode names, Recent exits tags and Android's install failure details follow the app language (issue #31).
 - More labels scroll or wrap where a long translation used to cut them off (issue #31).
+- Opening split bundles (.apks, .xapk, .apkm) no longer crashes the app on Android 16 when the file manager or installer reads several at once (issue #122). If a split inside can't be read, the error names that file.
+- Installing a split bundle ends on the app's name again instead of "Undefined: App installed" (issue #118).
+- APKs from download managers that send no file name, size or type open in the installer, and so do files with names like download.bin (issue #119).
+- The installer opens files by what's inside them, so APKs that chat apps rename to .apk.1 or .apk+ and zips holding an APK or a split set install too. A file it can't install names itself and says why instead of showing "Undefined" (issue #120).
 
 ## v0.9.0, 2026-11-22
 
