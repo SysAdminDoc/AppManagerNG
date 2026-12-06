@@ -76,6 +76,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - When Android clears the app's cache while it's running, the app makes its cache folder again, so sharing APKs, backups and conversions stop failing with "No such file or directory" until a restart.
 - A failed backup or conversion closes its checksum file before it removes the unfinished folder.
 - The "Pause apps during data backup" switch shows its saved setting. It showed off even while it was on, and so did the cross-script search and "App rows follow the sort order" switches in Appearance (issue #31).
+- In Hungarian, a failed uninstall names the app it couldn't remove. The message used to be empty.
 
 ## v0.9.0, 2026-11-22
 
