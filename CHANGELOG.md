@@ -78,6 +78,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The "Pause apps during data backup" switch shows its saved setting. It showed off even while it was on, and so did the cross-script search and "App rows follow the sort order" switches in Appearance (issue #31).
 - In Hungarian, a failed uninstall names the app it couldn't remove. The message used to be empty.
 - A greyed-out Start, Send or Query button, or the INTERNET switch when it can't be changed, no longer turns back on when its row scrolls into view or opens. Every button and switch in the App Details lists keeps the state it was given (issues #92 and #61).
+- Updating the app no longer turns off the Internet feature or clears the saved backup list. Upgrade steps left over from App Manager ran again on every AppManagerNG update.
 
 ## v0.9.0, 2026-11-22
 
