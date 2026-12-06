@@ -21,14 +21,12 @@
         android:layout_marginBottom="2dp"
         tools:src="@drawable/ic_information" />
 
-    <TextView
+    <io.github.muntashirakon.widget.MarqueeTextView
         android:id="@+id/label"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:textAppearance="?attr/textAppearanceLabelMedium"
         android:gravity="center_horizontal"
-        android:maxLines="1"
-        android:ellipsize="end"
         tools:text="Info" />
 
 </androidx.appcompat.widget.LinearLayoutCompat>

@@ -9,7 +9,9 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
 import android.content.DialogInterface;
+import android.text.TextUtils;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.TextView;
 
@@ -203,6 +205,37 @@ public class SettingsEditorActivityTest {
         activity.onQueryTextChange("USB debugging");
         waitForRows(activity, 1);
         assertEquals("adb_enabled", text(row(activity, 0), R.id.key));
+    }
+
+    /** #31: the four tabs share the width, so the picked tab's name scrolls when it doesn't fit. */
+    @Test
+    public void aTabNameThatDoesntFitScrolls() {
+        SettingsEditorActivity activity = open();
+        selectTab(activity, 2);
+        TabLayout tabs = activity.findViewById(R.id.tab_layout);
+        for (int i = 0; i < tabs.getTabCount(); ++i) {
+            TextView text = firstText(tabs.getTabAt(i).view);
+            assertNotNull(text);
+            assertEquals(text.getText().toString(), TextUtils.TruncateAt.MARQUEE, text.getEllipsize());
+            assertEquals(text.getText().toString(), i == 2, text.isSelected());
+        }
+    }
+
+    @Nullable
+    private static TextView firstText(@NonNull View view) {
+        if (view instanceof TextView) {
+            return (TextView) view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); ++i) {
+                TextView text = firstText(group.getChildAt(i));
+                if (text != null) {
+                    return text;
+                }
+            }
+        }
+        return null;
     }
 
     /** #31: each table counts its keys and the ones changed here, and category chips narrow it. */

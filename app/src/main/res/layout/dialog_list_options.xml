@@ -75,7 +75,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="@dimen/padding_very_small"
                 android:ellipsize="end"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:maxWidth="180dp"
                 android:minHeight="40dp"
                 android:paddingStart="8dp"
@@ -129,7 +129,7 @@
                 android:layout_marginEnd="@dimen/padding_very_small"
                 android:layout_weight="1"
                 android:ellipsize="end"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:minHeight="40dp"
                 android:text="@string/main_filter_install_date"
                 app:icon="@drawable/ic_calendar_month" />

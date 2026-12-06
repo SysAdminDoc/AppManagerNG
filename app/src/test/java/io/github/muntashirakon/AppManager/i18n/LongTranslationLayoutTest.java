@@ -17,11 +17,13 @@ import android.text.method.SingleLineTransformationMethod;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.view.ContextThemeWrapper;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceViewHolder;
@@ -38,12 +40,16 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
 import io.github.muntashirakon.AppManager.PerProcessActivity;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.utils.TextMarquee;
+import io.github.muntashirakon.multiselection.ReflowMenuItemView;
 
 /**
  * #31: Russian and other long translations were cut with "..." in rows that have room to grow.
@@ -131,6 +137,80 @@ public class LongTranslationLayoutTest {
     }
 
     @Test
+    public void fileModeLabelsThatDontFitScroll() throws ReflectiveOperationException {
+        ActivityController<HostActivity> controller = Robolectric.buildActivity(HostActivity.class).setup();
+        try {
+            HostActivity activity = controller.get();
+            View dialog = LayoutInflater.from(activity).inflate(R.layout.dialog_change_file_mode,
+                    new FrameLayout(activity), false);
+            // Narrow enough that the Russian "Others" and "Execute" don't fit their columns
+            showInWindow(activity, dialog, 200);
+            for (int label : new int[]{R.string.file_mode_others, R.string.file_mode_execute}) {
+                TextView text = findText(dialog, activity.getString(label));
+                assertNotNull(activity.getString(label), text);
+                assertTrue(text.getText() + " is cut instead of scrolling", isScrolling(text));
+            }
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
+    public void aSelectionBarLabelScrollsAndKeepsScrollingWhenItsItemIsChecked() throws ReflectiveOperationException {
+        ActivityController<HostActivity> controller = Robolectric.buildActivity(HostActivity.class).setup();
+        try {
+            HostActivity activity = controller.get();
+            ReflowMenuItemView item = new ReflowMenuItemView(activity);
+            item.setTitle(activity.getString(R.string.backup_restore));
+            // The bar gives each action 80dp or a little more
+            showInWindow(activity, item, 80);
+            TextView label = item.findViewById(io.github.muntashirakon.ui.R.id.label);
+            assertTrue(label.getText() + " is cut instead of scrolling", isScrolling(label));
+            // A checked item selects its children and an unchecked one unselects them
+            item.setChecked(true);
+            item.setChecked(false);
+            assertTrue("unchecking the item stopped the scrolling", isScrolling(label));
+            AccessibilityNodeInfo info = AccessibilityNodeInfo.obtain();
+            label.onInitializeAccessibilityNodeInfo(info);
+            assertFalse("screen readers would call the label selected", info.isSelected());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
+    public void theInterceptorsButtonsWrapALongTranslation() {
+        Context context = themed();
+        View screen = LayoutInflater.from(context).inflate(R.layout.activity_interceptor, new FrameLayout(context), false);
+        TextView reset = screen.findViewById(R.id.reset_intent_button);
+        TextView resend = screen.findViewById(R.id.resend_intent_button);
+        reset.setVisibility(View.VISIBLE);
+        View bar = (View) resend.getParent().getParent();
+        bar.measure(View.MeasureSpec.makeMeasureSpec(NARROW_PHONE_PIXELS, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        bar.layout(0, 0, bar.getMeasuredWidth(), bar.getMeasuredHeight());
+        // "Reset to default" and "Resend intent" side by side don't fit one line each in Russian
+        assertShownWhole(reset, 1);
+        assertShownWhole(resend, 1);
+    }
+
+    @Test
+    public void mainListBadgesShowTheirWholeLabel() {
+        Context context = themed();
+        View row = LayoutInflater.from(context).inflate(R.layout.item_main_v2, new FrameLayout(context), false);
+        TextView adSource = row.findViewById(R.id.ad_source_indicator);
+        TextView backup = row.findViewById(R.id.backup_indicator);
+        adSource.setVisibility(View.VISIBLE);
+        backup.setVisibility(View.VISIBLE);
+        row.measure(View.MeasureSpec.makeMeasureSpec(NARROW_PHONE_PIXELS, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        row.layout(0, 0, row.getMeasuredWidth(), row.getMeasuredHeight());
+        // "Possible ad source" in Russian is wider than the badges used to be allowed
+        assertShownWhole(adSource, 1);
+        assertShownWhole(backup, 1);
+    }
+
+    @Test
     public void aLongToolbarTitleScrolls() {
         ActivityController<ToolbarActivity> controller = Robolectric.buildActivity(ToolbarActivity.class).setup();
         try {
@@ -155,6 +235,40 @@ public class LongTranslationLayoutTest {
             setContentView(toolbar);
             setSupportActionBar(toolbar);
         }
+    }
+
+    public static class HostActivity extends AppCompatActivity {
+        @Override
+        protected void onCreate(@Nullable Bundle savedInstanceState) {
+            setTheme(R.style.AppTheme_V2);
+            super.onCreate(savedInstanceState);
+        }
+    }
+
+    /** A marquee only runs in a window, so {@code view} is shown in one, {@code width} pixels wide. */
+    private static void showInWindow(@NonNull HostActivity activity, @NonNull View view, int width) {
+        FrameLayout frame = new FrameLayout(activity);
+        frame.addView(view, new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT));
+        activity.setContentView(frame);
+        // Long enough for the window's first pass, which attaches the view
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        assertTrue(view.isAttachedToWindow());
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        view.layout(0, 0, view.getMeasuredWidth(), view.getMeasuredHeight());
+    }
+
+    /** Whether the text's marquee is scrolling, or about to, rather than stopped or never made. */
+    private static boolean isScrolling(@NonNull TextView text) throws ReflectiveOperationException {
+        Field field = TextView.class.getDeclaredField("mMarquee");
+        field.setAccessible(true);
+        Object marquee = field.get(text);
+        if (marquee == null) {
+            return false;
+        }
+        Method stopped = marquee.getClass().getDeclaredMethod("isStopped");
+        stopped.setAccessible(true);
+        return !(Boolean) stopped.invoke(marquee);
     }
 
     private static void assertMarquee(@NonNull TextView text, boolean selected) {

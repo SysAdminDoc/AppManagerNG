@@ -21,6 +21,7 @@ import android.net.Uri;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -256,6 +257,33 @@ public class LanSyncActivityTest {
 
         activity.findViewById(R.id.trouble_dismiss).performClick();
         assertEquals(View.GONE, card.getVisibility());
+    }
+
+    /** #31: the tabs share the width, so the picked tab's name scrolls when it doesn't fit. */
+    @Test
+    public void aTabNameThatDoesntFitScrolls() {
+        LanSyncActivity activity = mController.get();
+        TabLayout tabs = activity.findViewById(R.id.tab_layout);
+        tabs.getTabAt(1).select();
+        shadowOf(Looper.getMainLooper()).idle();
+        for (int i = 0; i < tabs.getTabCount(); ++i) {
+            List<TextView> texts = new ArrayList<>();
+            collectTexts(tabs.getTabAt(i).view, texts);
+            assertEquals(1, texts.size());
+            TextView text = texts.get(0);
+            assertEquals(text.getText().toString(), TextUtils.TruncateAt.MARQUEE, text.getEllipsize());
+            assertEquals(text.getText().toString(), i == 1, text.isSelected());
+        }
+    }
+
+    private static void collectTexts(@NonNull View view, @NonNull List<TextView> out) {
+        if (view instanceof TextView) {
+            out.add((TextView) view);
+        } else if (view instanceof ViewGroup) {
+            for (int i = 0; i < ((ViewGroup) view).getChildCount(); ++i) {
+                collectTexts(((ViewGroup) view).getChildAt(i), out);
+            }
+        }
     }
 
     @Test

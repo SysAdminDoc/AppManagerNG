@@ -59,6 +59,7 @@ import io.github.muntashirakon.AppManager.misc.AdvancedSearchView;
 import io.github.muntashirakon.AppManager.settings.Ops;
 import io.github.muntashirakon.AppManager.types.PackageChangeReceiver;
 import io.github.muntashirakon.AppManager.utils.ClipboardUtils;
+import io.github.muntashirakon.AppManager.utils.TextMarquee;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.widget.RecyclerView;
 
@@ -156,6 +157,8 @@ public class LanSyncActivity extends BaseActivity {
         mDevicesPane = findViewById(R.id.devices_pane);
         mAppsPane = findViewById(R.id.apps_pane);
         mTabs = findViewById(R.id.tab_layout);
+        // The tabs share the width, so a long name scrolls
+        TextMarquee.applyToTabs(mTabs);
         mTabs.addTab(mTabs.newTab().setText(R.string.lan_sync_tab_devices));
         mTabs.addTab(mTabs.newTab().setText(R.string.lan_sync_tab_apps));
         mTabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {

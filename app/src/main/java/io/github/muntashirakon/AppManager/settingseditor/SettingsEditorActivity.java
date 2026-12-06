@@ -56,6 +56,7 @@ import java.util.Set;
 import io.github.muntashirakon.AppManager.BaseActivity;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.utils.ClipboardUtils;
+import io.github.muntashirakon.AppManager.utils.TextMarquee;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.AppManager.utils.appearance.ColorCodes;
 import io.github.muntashirakon.util.AdapterUtils;
@@ -130,6 +131,8 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
         mChangeAdapter = new ChangeAdapter(viewModel::revert);
 
         TabLayout tabs = findViewById(R.id.tab_layout);
+        // Four tabs share the width, so a long table name scrolls
+        TextMarquee.applyToTabs(tabs);
         tabs.addTab(tabs.newTab().setText(R.string.system));
         tabs.addTab(tabs.newTab().setText(R.string.settings_editor_tab_secure));
         tabs.addTab(tabs.newTab().setText(R.string.settings_editor_tab_global));
