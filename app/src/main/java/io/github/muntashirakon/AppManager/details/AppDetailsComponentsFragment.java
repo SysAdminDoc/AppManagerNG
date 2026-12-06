@@ -1245,8 +1245,9 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
                     || SelfPermissions.checkSelfPermission(serviceInfo.permission);
             boolean privileged = ServiceActionUtils.needsPrivilegedDispatch(serviceInfo.exported, serviceInfo.permission,
                     hasPermission, mUserId, UserHandleHidden.myUserId());
-            // The mode decides: a server left bound after a switch to No-root doesn't make the privileged route one
-            if (privileged && !ComponentRunFilter.privilegedNow()) {
+            // The mode decides: a server left bound after a switch to No-root doesn't make the privileged route one.
+            // mPrivileged was read off the main thread with the rows, since asking the server is a binder call.
+            if (privileged && !mPrivileged) {
                 UIUtils.displayLongToast(R.string.service_action_requires_privilege);
                 return;
             }
