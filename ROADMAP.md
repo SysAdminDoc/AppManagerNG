@@ -1304,3 +1304,17 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
   Touches: those two callers; the extract prompt already checks on a worker.
   Acceptance: no file read on the main thread for either menu, checked with StrictMode in a test, and Extract still shows only for archives.
   Complexity: S
+
+## Open Parts of Issues Answered in v0.10.0 (2026-12-06)
+
+- [ ] P3: Open and extract 7z archives in the file manager (#121)
+  Why: v0.10.0 added tar, tar.gz, tar.bz2, .gz and .bz2, but #121 asked for 7-Zip. The vendored commons-compress slice under `thirdparty/apache/commons/compress` has tar only, so 7z needs its SevenZ reader plus an LZMA decoder vendored or added as a dependency. That choice is Matt's.
+  Touches: `io/fs/ArchiveFormat.java`, a 7z file system beside `TarFileSystem`, `fm/FmArchiveUtils.java`, NOTICE.
+  Acceptance: a 7z archive browses and extracts in the file manager like a tar does, with a test archive in the unit tests.
+  Complexity: M
+
+- [ ] P3: Refresh the shipped library, tracker and debloat lists without a manual step (#70)
+  Why: `scripts/update_definitions.py` refreshes them by hand. #70 asked for that to happen automatically. A scheduled workflow that commits or opens PRs runs against the no-bot-PR rule, so whether it runs from a workflow or as a release step is Matt's call.
+  Touches: `scripts/update_definitions.py`, the release procedure.
+  Acceptance: every release ships lists refreshed from their sources, and the release notes say which lists changed.
+  Complexity: S
