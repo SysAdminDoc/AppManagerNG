@@ -35,6 +35,7 @@ import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+import androidx.annotation.UiThread;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 import androidx.appcompat.app.AlertDialog;
@@ -1157,30 +1158,35 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
                 .show();
     }
 
+    @UiThread
     private void promptExtractArchive(@NonNull Path archivePath) {
-        if (!FmArchiveUtils.isSupportedArchive(archivePath)) {
-            UIUtils.displayShortToast(R.string.failed_to_extract_archive);
-            return;
-        }
         Uri uri = mPathListAdapter.getCurrentUri();
-        if (uri == null) {
-            return;
-        }
-        Path basePath = Paths.get(uri);
+        // Telling the format apart reads the file's first bytes, so it runs on a worker
+        ThreadUtils.postOnBackgroundThread(() -> {
+            boolean supported = FmArchiveUtils.isSupportedArchive(archivePath);
+            ThreadUtils.postOnMainThread(() -> {
+                if (!isAdded()) {
+                    return;
+                }
+                if (!supported) {
+                    UIUtils.displayShortToast(R.string.failed_to_extract_archive);
+                    return;
+                }
+                if (uri != null) {
+                    showExtractArchiveDialog(archivePath, uri);
+                }
+            });
+        });
+    }
+
+    @UiThread
+    private void showExtractArchiveDialog(@NonNull Path archivePath, @NonNull Uri baseUri) {
         String defaultName = getDirectoryDisplayName(FmArchiveUtils.getExtractFolderName(archivePath.getName()), "archive");
         new TextInputDialogBuilder(mActivity, null)
                 .setTitle(R.string.extract_archive)
                 .setInputText(defaultName)
-                .setPositiveButton(R.string.extract, (dialog, which, inputText, isChecked) -> {
-                    String displayName = getDirectoryDisplayName(inputText, defaultName);
-                    try {
-                        Path destinationPath = getArchiveDestination(basePath, displayName);
-                        startArchiveExtraction(archivePath, destinationPath);
-                    } catch (IOException e) {
-                        Log.w(TAG, e);
-                        showArchiveErrorDialog(R.string.failed_to_extract_archive, e);
-                    }
-                })
+                .setPositiveButton(R.string.extract, (dialog, which, inputText, isChecked) ->
+                        startArchiveExtraction(archivePath, baseUri, getDirectoryDisplayName(inputText, defaultName)))
                 .setNeutralButton(R.string.extract_to_another_folder, (dialog, which, inputText, isChecked) -> {
                     mPendingExtractArchive = archivePath;
                     mPendingExtractName = getDirectoryDisplayName(inputText, defaultName);
@@ -1204,12 +1210,7 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
             UIUtils.displayLongToast(R.string.archive_extract_folder_lost);
             return;
         }
-        try {
-            startArchiveExtraction(archivePath, getArchiveDestination(Paths.get(treeUri), displayName));
-        } catch (IOException | RuntimeException e) {
-            Log.w(TAG, e);
-            showArchiveErrorDialog(R.string.failed_to_extract_archive, e);
-        }
+        startArchiveExtraction(archivePath, treeUri, displayName);
     }
 
     private void startArchiveCreation(@NonNull List<Path> selectedFiles, @NonNull Path archivePath) {
@@ -1269,7 +1270,12 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
         }));
     }
 
-    private void startArchiveExtraction(@NonNull Path archivePath, @NonNull Path destinationPath) {
+    /**
+     * Extracts into a folder called {@code displayName} under {@code baseUri}. Finding or making
+     * that folder queries the file system, so it happens on the worker along with the extraction.
+     */
+    @UiThread
+    private void startArchiveExtraction(@NonNull Path archivePath, @NonNull Uri baseUri, @NonNull String displayName) {
         AtomicReference<Future<?>> extractThread = new AtomicReference<>();
         View view = View.inflate(requireContext(), R.layout.dialog_progress, null);
         LinearProgressIndicator progress = view.findViewById(R.id.progress_linear);
@@ -1293,7 +1299,15 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
             WeakReference<AlertDialog> dialogRef = new WeakReference<>(dialog);
             boolean success = false;
             Throwable failure = null;
+            Path destinationPath = null;
             try {
+                try {
+                    destinationPath = getArchiveDestination(Paths.get(baseUri), displayName);
+                } catch (RuntimeException e) {
+                    // A picked folder the app can't open fails like any other extraction
+                    Log.w(TAG, e);
+                    throw new IOException(e);
+                }
                 FmArchiveUtils.extractArchive(archivePath, destinationPath, this::resolveArchiveConflict,
                         (labelText, done, total) -> updateArchiveProgress(progressRef, labelRef, counterRef,
                                 labelText, done, total));
@@ -1305,6 +1319,7 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
             } finally {
                 boolean finalSuccess = success;
                 Throwable finalFailure = failure;
+                Path finalDestination = destinationPath;
                 AlertDialog d = dialogRef.get();
                 ThreadUtils.postOnMainThread(() -> {
                     if (d != null) {
@@ -1312,7 +1327,7 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
                     }
                     if (finalSuccess) {
                         UIUtils.displayShortToast(R.string.archive_extracted_successfully);
-                        mModel.reload(destinationPath.getName());
+                        mModel.reload(finalDestination.getName());
                     } else {
                         mModel.reload();
                         if (!(finalFailure instanceof InterruptedIOException) && finalFailure != null) {
@@ -1756,6 +1771,7 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
         return displayName;
     }
 
+    @WorkerThread
     @NonNull
     private Path getArchiveDestination(@NonNull Path basePath, @NonNull String displayName) throws IOException {
         if (basePath.hasFile(displayName)) {
