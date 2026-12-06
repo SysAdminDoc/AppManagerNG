@@ -221,6 +221,15 @@ public class Ops {
     }
 
     /**
+     * Whether the mode in use is a privileged one: root, system, ADB or Shizuku. No-root, chosen or fallen back to,
+     * isn't, even while a server another mode started still answers.
+     */
+    @AnyThread
+    public static boolean isPrivileged() {
+        return sDirectRoot || sIsRoot || sIsSystem || sIsAdb || sIsShizuku;
+    }
+
+    /**
      * Whether App Manager is running in system mode
      */
     @AnyThread

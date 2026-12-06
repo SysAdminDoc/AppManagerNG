@@ -61,7 +61,6 @@ import io.github.muntashirakon.AppManager.compat.ActivityManagerCompat;
 import io.github.muntashirakon.AppManager.compat.ManifestCompat;
 import io.github.muntashirakon.AppManager.details.components.BroadcastSendDialogFragment;
 import io.github.muntashirakon.AppManager.details.components.ProviderQueryDialogFragment;
-import io.github.muntashirakon.AppManager.details.components.ProviderQueryUtils;
 import io.github.muntashirakon.AppManager.details.components.ServiceActionUtils;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsActivityItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsComponentItem;
@@ -518,7 +517,28 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
     }
 
     private void configureEmptyState() {
+        if (viewModel != null && viewModel.isRunFilterHidingAll(mNeededProperty)) {
+            // The app declares some, the Can run or Needs root filter hides them all
+            setEmptyState(getRunFilterEmptyString(mNeededProperty), R.string.app_details_empty_message_run_filter,
+                    false);
+            return;
+        }
         setEmptyState(getNotFoundString(mNeededProperty), getEmptySummaryString(mNeededProperty), !mIsExternalApk);
+    }
+
+    @VisibleForTesting
+    static int getRunFilterEmptyString(@ComponentProperty int index) {
+        switch (index) {
+            case SERVICES:
+                return R.string.app_details_empty_title_run_filter_services;
+            case RECEIVERS:
+                return R.string.app_details_empty_title_run_filter_receivers;
+            case PROVIDERS:
+                return R.string.app_details_empty_title_run_filter_providers;
+            case ACTIVITIES:
+            default:
+                return R.string.app_details_empty_title_run_filter_activities;
+        }
     }
 
     private int getNotFoundString(@ComponentProperty int index) {
@@ -712,7 +732,8 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
         private boolean mCanModifyComponentStates;
         private boolean mCanStartAnyActivity;
         /**
-         * Whether root, Shizuku or ADB answered when the list was handed over.
+         * Whether root, Shizuku or ADB answered when the tab's rows were filtered. Every row button goes by it, so the
+         * run filter and the buttons can't disagree (#92).
          */
         private boolean mPrivileged;
         private final int mBlockedIndicatorColor;
@@ -735,7 +756,8 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
             ThreadUtils.postOnBackgroundThread(() -> {
                 mRequestedProperty = mNeededProperty;
                 mCanStartAnyActivity = SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.START_ANY_ACTIVITY);
-                mPrivileged = SelfPermissions.isSystemOrRootOrShell();
+                mPrivileged = viewModel != null ? viewModel.isComponentsPrivileged(mNeededProperty)
+                        : ComponentRunFilter.privilegedNow();
                 if (viewModel != null) {
                     // The user first: the first list was checked against user 0, whoever's app it was
                     mUserId = viewModel.getUserId();
@@ -1052,9 +1074,12 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
             } else holder.processNameView.setVisibility(View.GONE);
             boolean isExported = activityInfo.exported;
             if (componentItem.isLaunchable()) {
+                // The rule the run filter used, with the same answer about root, Shizuku or ADB
+                boolean canOpen = ComponentRunFilter.canRunDirectly(componentItem, mPrivileged);
+                holder.launchBtn.setEnabled(ComponentRunFilter.canRunNow(componentItem, mPrivileged));
                 holder.launchBtn.setOnClickListener(v -> {
                     ComponentName cn = new ComponentName(mPackageName, activityName);
-                    if (componentItem.canLaunch) {
+                    if (canOpen) {
                         Intent intent = new Intent();
                         intent.setComponent(cn);
                         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -1203,7 +1228,7 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
         }
 
         private boolean canStopService(@NonNull ServiceInfo serviceInfo) {
-            if (SelfPermissions.isSystemOrRootOrShell()) {
+            if (mPrivileged) {
                 return true;
             }
             boolean hasPermission = serviceInfo.permission == null
@@ -1330,11 +1355,20 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
                         getString(R.string.process_name), processName));
             } else holder.processNameView.setVisibility(View.GONE);
             if (!mIsExternalApk) {
+                boolean canSend = ComponentRunFilter.canRunNow(componentItem, mPrivileged);
                 holder.launchBtn.setText(R.string.send_broadcast);
                 holder.launchBtn.setIconResource(R.drawable.ic_play_arrow);
-                holder.launchBtn.setOnClickListener(v -> BroadcastSendDialogFragment.show(getParentFragmentManager(),
-                        mPackageName, activityInfo.name, mUserId, activityInfo.exported, activityInfo.permission,
-                        componentItem.getIntentActions(), componentItem.getIntentCategories()));
+                holder.launchBtn.setEnabled(canSend);
+                holder.launchBtn.setOnClickListener(v -> {
+                    if (canSend) {
+                        BroadcastSendDialogFragment.show(getParentFragmentManager(), mPackageName, activityInfo.name,
+                                mUserId, activityInfo.exported, activityInfo.permission,
+                                componentItem.getIntentActions(), componentItem.getIntentCategories());
+                    }
+                });
+                TooltipCompat.setTooltipText(holder.launchBtn, getString(canSend
+                        ? R.string.send_broadcast
+                        : R.string.receiver_broadcast_unavailable));
                 holder.launchBtn.setVisibility(View.VISIBLE);
             } else {
                 holder.launchBtn.setOnClickListener(null);
@@ -1425,7 +1459,7 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
                         getString(R.string.process_name), processName));
             } else holder.processNameView.setVisibility(View.GONE);
             if (!mIsExternalApk) {
-                boolean canQuery = canQueryProvider(providerInfo);
+                boolean canQuery = ComponentRunFilter.canRunNow(componentItem, mPrivileged);
                 holder.launchBtn.setText(R.string.query_provider);
                 holder.launchBtn.setIconResource(R.drawable.ic_database);
                 holder.launchBtn.setEnabled(canQuery);
@@ -1450,18 +1484,6 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
                 holder.toggleSwitch.setVisibility(View.GONE);
                 holder.blockingMethod.setVisibility(View.GONE);
             }
-        }
-
-        private boolean canQueryProvider(@NonNull ProviderInfo providerInfo) {
-            if (ProviderQueryUtils.parseAuthorities(providerInfo.authority).isEmpty()) {
-                return false;
-            }
-            boolean hasReadPermission = providerInfo.readPermission == null
-                    || SelfPermissions.checkSelfPermission(providerInfo.readPermission);
-            String providerPackageName = providerInfo.packageName == null ? mPackageName : providerInfo.packageName;
-            return ProviderQueryUtils.canUseUnprivilegedQuery(providerInfo.exported, providerInfo.readPermission,
-                    hasReadPermission, providerPackageName, ContextUtils.getContext().getPackageName(), mUserId,
-                    UserHandleHidden.myUserId());
         }
     }
 }

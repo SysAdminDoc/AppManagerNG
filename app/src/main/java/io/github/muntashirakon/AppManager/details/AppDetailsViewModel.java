@@ -62,6 +62,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -378,6 +379,10 @@ public class AppDetailsViewModel extends AndroidViewModel {
     private volatile boolean mDangerousPermissionsOnly = false;
     @ComponentRunFilter.Mode
     private volatile int mComponentRunFilter = ComponentRunFilter.ALL;
+    /** Per component tab, whether root, Shizuku or ADB answered when its rows were last filtered. */
+    private final Map<Integer, Boolean> mComponentsPrivileged = new ConcurrentHashMap<>();
+    /** The component tabs whose rows the run filter hid, every one of them, when they were last filtered. */
+    private final Set<Integer> mRunFilterHidAll = ConcurrentHashMap.newKeySet();
 
     public AppDetailsViewModel(@NonNull Application application) {
         super(application);
@@ -604,23 +609,23 @@ public class AppDetailsViewModel extends AndroidViewModel {
             case AppDetailsFragment.ACTIVITIES:
                 synchronized (mActivityItems) {
                     List<AppDetailsItem<ComponentInfo>> activities = filterAndSortComponents(mActivityItems);
-                    mActivities.postValue(activities == null ? null : runFilter(ComponentListFilter.launchableOnly(
+                    mActivities.postValue(activities == null ? null : runFilter(property, ComponentListFilter.launchableOnly(
                             activities, !mExternalApk && Prefs.AppDetailsPage.showLaunchableActivitiesOnly())));
                 }
                 break;
             case AppDetailsFragment.PROVIDERS:
                 synchronized (mProviderItems) {
-                    mProviders.postValue(runFilter(filterAndSortComponents(mProviderItems)));
+                    mProviders.postValue(runFilter(property, filterAndSortComponents(mProviderItems)));
                 }
                 break;
             case AppDetailsFragment.RECEIVERS:
                 synchronized (mReceiverItems) {
-                    mReceivers.postValue(runFilter(filterAndSortComponents(mReceiverItems)));
+                    mReceivers.postValue(runFilter(property, filterAndSortComponents(mReceiverItems)));
                 }
                 break;
             case AppDetailsFragment.SERVICES:
                 synchronized (mServiceItems) {
-                    mServices.postValue(runFilter(filterAndSortComponents(mServiceItems)));
+                    mServices.postValue(runFilter(property, filterAndSortComponents(mServiceItems)));
                 }
                 break;
             case AppDetailsFragment.APP_OPS: {
@@ -751,11 +756,44 @@ public class AppDetailsViewModel extends AndroidViewModel {
     }
 
     /**
-     * The rows the component tabs' run filter keeps, as a new list.
+     * The rows the component tabs' run filter keeps, as a new list. Whether root, Shizuku or ADB answered is kept for
+     * the tab, so its buttons are drawn with the answer its rows were filtered with.
      */
+    @WorkerThread
     @Nullable
-    private List<AppDetailsItem<ComponentInfo>> runFilter(@Nullable List<AppDetailsItem<ComponentInfo>> items) {
-        return items == null ? null : ComponentRunFilter.apply(items, mComponentRunFilter);
+    private List<AppDetailsItem<ComponentInfo>> runFilter(@AppDetailsFragment.Property int property,
+                                                          @Nullable List<AppDetailsItem<ComponentInfo>> items) {
+        if (items == null) {
+            return null;
+        }
+        boolean privileged = ComponentRunFilter.privilegedNow();
+        mComponentsPrivileged.put(property, privileged);
+        List<AppDetailsItem<ComponentInfo>> kept = ComponentRunFilter.apply(items, mComponentRunFilter, privileged);
+        if (!items.isEmpty() && kept.isEmpty()) {
+            mRunFilterHidAll.add(property);
+        } else {
+            mRunFilterHidAll.remove(property);
+        }
+        return kept;
+    }
+
+    /**
+     * Whether the tab has rows that the run filter hides, every one of them, so its empty state can say so instead of
+     * claiming the app declares none.
+     */
+    @AnyThread
+    public boolean isRunFilterHidingAll(@AppDetailsFragment.Property int property) {
+        return mRunFilterHidAll.contains(property);
+    }
+
+    /**
+     * Whether root, Shizuku or ADB answered when the tab's rows were last filtered. Its Start, Send, Query and Launch
+     * buttons go by this, so a row the filter calls privileged-only never has one that's on (#92).
+     */
+    @AnyThread
+    public boolean isComponentsPrivileged(@AppDetailsFragment.Property int property) {
+        Boolean privileged = mComponentsPrivileged.get(property);
+        return privileged != null && privileged;
     }
 
     @SuppressLint("WrongThreadInterprocedural") // AdvancedSearchView's matcher is pure and does not touch the widget.

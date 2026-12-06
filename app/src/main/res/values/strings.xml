@@ -2361,6 +2361,7 @@
     <string name="receiver_broadcast_route_unprivileged">Current app</string>
     <string name="receiver_broadcast_action_required">Enter or choose an action before sending.</string>
     <string name="receiver_broadcast_privileged_required">This broadcast requires root, Shizuku, or ADB mode.</string>
+    <string name="receiver_broadcast_unavailable">Send unavailable: the receiver is disabled or blocked, or it needs root, Shizuku or ADB mode.</string>
     <string name="receiver_broadcast_sent">Broadcast sent.</string>
     <string name="receiver_broadcast_failed">Could not send broadcast: <xliff:g id="error" example="Permission denied">%1$s</xliff:g></string>
     <string name="query">Query</string>
@@ -3190,6 +3191,11 @@
     <string name="dangerous_permissions_only">Dangerous only</string>
     <string name="component_run_filter_can_run">Can run in current mode</string>
     <string name="component_run_filter_needs_privilege">Needs root, Shizuku or ADB</string>
+    <string name="app_details_empty_title_run_filter_activities">No activities match this filter</string>
+    <string name="app_details_empty_title_run_filter_services">No services match this filter</string>
+    <string name="app_details_empty_title_run_filter_receivers">No receivers match this filter</string>
+    <string name="app_details_empty_title_run_filter_providers">No providers match this filter</string>
+    <string name="app_details_empty_message_run_filter">Choose All under Filter to see every one this app declares.</string>
     <string name="tracker_cta_subtitle_unblocked">Block ad, analytics, and crash-reporting components.</string>
     <string name="tracker_cta_subtitle_all_blocked">Blocked from running. Restore if needed.</string>
     <string name="tracker_chip_safe_to_block_hint">Known tracking, advertising or analytics SDK. Safe to disable for most apps.</string>
