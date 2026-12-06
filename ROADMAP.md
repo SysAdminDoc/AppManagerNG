@@ -1212,6 +1212,12 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
 
 ## Found During Device Pass 3 (2026-12-05)
 
+- [ ] P2: Stop a privileged server from an earlier mode making the app look privileged after a mode switch (#92 follow-up)
+  Why: switching the rooted emulator from ADB to Root failed ("Could not connect via Root") while a shell-owned `:priv:0` process from the ADB session was still alive, and worked after a force-stop. `SelfPermissions.isSystemOrRootOrShell()` trusts whatever server is bound, not the chosen mode. The component tabs now decide from the mode and the server together (909ebf0f2), but four paths remain: (a) `ServerStatusChangeReceiver` binds on SERVER_STARTED in any mode, so an old ADB server announcing late rebinds after No-root is chosen; (b) the catch-all No-root fallback in Ops init leaves services bound; (c) `ServiceConnectionWrapper.unbindService()` keeps its binder, and `RootService.stop` may not end a shell-owned `:priv` process; (d) `serviceNeedsPrivilege` checks the permission against the server's uid while the unprivileged start runs as the app.
+  Touches: `ServerStatusChangeReceiver`, `Ops` init, `ServiceConnectionWrapper`, `RootService`, `SelfPermissions`, the service checks in `AppDetailsViewModel`.
+  Acceptance: on a phone and the rooted emulator, every mode switch (No-root, ADB, wireless, Root, auto) leaves only the chosen mode's server bound, a switch to Root works with an old ADB server alive, and other screens stop trusting a leftover server, with tests for (a) to (d). Auto mode and ADB setup rely on the SERVER_STARTED broadcast, so test those paths first.
+  Complexity: M
+
 - [ ] P2: Batch operations list apps from a second user twice, and uninstalling the second user's copy fails in No-root
   Why: on a Samsung phone (Android 16, No-root, apps also installed in user 10) the batch list showed each user-10 app twice, and a batch uninstall of the user-10 copy failed.
   Touches: the batch selection's user/package pairs, `BatchOpsManager` uninstall in No-root (find out why the user-10 uninstall fails before choosing the fix).
