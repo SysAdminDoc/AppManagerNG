@@ -56,6 +56,9 @@ public class AppPref {
     public static final String DEVICE_LOCAL_PREF_NAME = "device_local_secrets";
     private static final String DEVICE_BINDING_KEY = "device_local_binding_id";
     private static final String DEVICE_LOCAL_RESET_NOTICE_KEY = "device_local_secrets_reset_notice";
+    /** The Save APK name format every install got by default before v0.10.0. */
+    static final String OLD_DEFAULT_SAVED_APK_FORMAT = "%label%_%version%";
+    static final String SAVED_APK_FORMAT_MIGRATED_KEY = "saved_apk_format_default_migrated";
 
     private static final int PREF_SKIP = 5;
 
@@ -493,6 +496,7 @@ public class AppPref {
         SharedPreferences.Editor deviceLocalEditor = mDeviceLocalPreferences.edit();
         Map<String, ?> portableValues = mPreferences.getAll();
         Map<String, ?> deviceLocalValues = mDeviceLocalPreferences.getAll();
+        migrateSavedApkFormat(portableEditor, portableValues);
         for (int i = 0; i < PrefKey.sKeys.length; ++i) {
             String key = PrefKey.sKeys[i];
             int type = PrefKey.sTypes[i];
@@ -527,6 +531,23 @@ public class AppPref {
         }
         portableEditor.apply();
         deviceLocalEditor.apply();
+    }
+
+    /**
+     * Moves an APK name format still on the old default to the new one, once. Every install before
+     * v0.10.0 stored the default when it first ran, so the old default can't be told apart from a
+     * format the user picked; any other stored format stays, and after the first run so does this one.
+     */
+    private void migrateSavedApkFormat(@NonNull SharedPreferences.Editor portableEditor,
+                                       @NonNull Map<String, ?> portableValues) {
+        if (portableValues.containsKey(SAVED_APK_FORMAT_MIGRATED_KEY)) {
+            return;
+        }
+        String key = PrefKey.getKey(PrefKey.PREF_SAVED_APK_FORMAT_STR);
+        if (OLD_DEFAULT_SAVED_APK_FORMAT.equals(portableValues.get(key))) {
+            portableEditor.putString(key, (String) getDefaultValue(PrefKey.PREF_SAVED_APK_FORMAT_STR));
+        }
+        portableEditor.putBoolean(SAVED_APK_FORMAT_MIGRATED_KEY, true);
     }
 
     /**
