@@ -27,11 +27,14 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowLog;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.settings.Ops;
@@ -71,6 +74,8 @@ public class InstallerBundleTitleTest {
             PackageInstallerActivity activity = controller.get();
             String label = waitForTitleOtherThan(undefined);
             assertNotNull("The bundle never finished loading", label);
+            // A failed load names the file instead of the app; say why so a failure here is readable
+            assertNotEquals("The bundle didn't load: " + loadFailure(), bundle.getName(), label);
 
             activity.triggerInstall();
             assertEquals("The title changed while the split signers were checked", label, title());
@@ -97,6 +102,20 @@ public class InstallerBundleTitleTest {
             Thread.sleep(50);
         }
         return null;
+    }
+
+    @NonNull
+    private static String loadFailure() {
+        StringBuilder failure = new StringBuilder();
+        for (ShadowLog.LogItem item : ShadowLog.getLogsForTag("PIVM")) {
+            failure.append(item.msg);
+            if (item.throwable != null) {
+                StringWriter trace = new StringWriter();
+                item.throwable.printStackTrace(new PrintWriter(trace));
+                failure.append(System.lineSeparator()).append(trace);
+            }
+        }
+        return failure.length() > 0 ? failure.toString() : "nothing logged";
     }
 
     @Nullable
