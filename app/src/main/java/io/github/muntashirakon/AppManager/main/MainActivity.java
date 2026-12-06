@@ -150,6 +150,8 @@ public class MainActivity extends BaseActivity implements AdvancedSearchView.OnQ
     private MainViewModel.AppListLoadStatus mLastApplicationListLoadStatus;
     MainBatchOpsHandler mBatchOpsHandler;
     private boolean mBatchOpsRecoveryShown;
+    /** A batch was sent off from here and its end hasn't been seen, so the status line still says it's loading. */
+    private boolean mBatchOpsPending;
     private boolean mExportVisibleAppList;
     private boolean mExportAppListExtended;
 
@@ -236,7 +238,7 @@ public class MainActivity extends BaseActivity implements AdvancedSearchView.OnQ
     private final BroadcastReceiver mBatchOpsBroadCastReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            showProgressIndicator(false);
+            settleBatchOps();
         }
     };
 
@@ -604,8 +606,11 @@ public class MainActivity extends BaseActivity implements AdvancedSearchView.OnQ
         } else if (id == R.id.action_backup) {
             if (viewModel != null) {
                 BackupRestoreDialogFragment fragment = BackupRestoreDialogFragment.getInstance(viewModel.getSelectedPackagesWithUsers());
-                fragment.setOnActionBeginListener(mode -> showProgressIndicator(true));
-                fragment.setOnActionCompleteListener((mode, failedPackages) -> showProgressIndicator(false));
+                fragment.setOnActionBeginListener(mode -> {
+                    mBatchOpsPending = true;
+                    showProgressIndicator(true);
+                });
+                fragment.setOnActionCompleteListener((mode, failedPackages) -> settleBatchOps());
                 fragment.show(getSupportFragmentManager(), BackupRestoreDialogFragment.TAG);
             }
         } else if (id == R.id.action_save_apk) {
@@ -792,6 +797,39 @@ public class MainActivity extends BaseActivity implements AdvancedSearchView.OnQ
         }
         ContextCompat.registerReceiver(this, mBatchOpsBroadCastReceiver,
                 new IntentFilter(BatchOpsService.ACTION_BATCH_OPS_COMPLETED), ContextCompat.RECEIVER_NOT_EXPORTED);
+        settleBatchOpsIfFinished();
+    }
+
+    /**
+     * A batch's end is broadcast only to a resumed screen, so one that ended while the user was elsewhere is settled
+     * here.
+     */
+    private void settleBatchOpsIfFinished() {
+        if (mBatchOpsPending && !BatchOpsService.isServiceWorking()) {
+            settleBatchOps();
+        }
+    }
+
+    /**
+     * A batch ended: its spinner and the "Loading apps" it put up go, and the status line says what's listed again.
+     * A batch that changed no app (Save APK) doesn't reload the list, so nothing else would put it back.
+     */
+    private void settleBatchOps() {
+        mBatchOpsPending = false;
+        MainViewModel.AppListLoadStatus status = mLastApplicationListLoadStatus;
+        if (status != null && status.state == MainViewModel.AppListLoadState.LOADING) {
+            // The list is loading, and its end puts the status line back.
+            return;
+        }
+        showProgressIndicator(false);
+        updateMainListState(mAdapter != null ? mAdapter.getItemCount() : 0);
+        if (status != null) {
+            if (status.isFailed()) {
+                showApplicationListLoadFailure(status);
+            } else if (status.hasEnumerationWarning()) {
+                showPackageEnumerationWarning(status);
+            }
+        }
     }
 
     @Override
@@ -1260,6 +1298,7 @@ public class MainActivity extends BaseActivity implements AdvancedSearchView.OnQ
     }
 
     private void dispatchBatchService(@NonNull BatchQueueItem item) {
+        mBatchOpsPending = true;
         showProgressIndicator(true);
         Intent intent = BatchOpsService.getServiceIntent(this, item);
         ContextCompat.startForegroundService(this, intent);
