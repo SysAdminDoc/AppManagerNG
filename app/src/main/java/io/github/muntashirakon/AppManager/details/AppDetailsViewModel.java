@@ -205,10 +205,22 @@ public class AppDetailsViewModel extends AndroidViewModel {
         mPermOpResultLiveData.setValue(null);
     }
 
+    /**
+     * Hands a permission or app op result to the tab that asked, and after a change has App Info count the
+     * dangerous permissions again, since a grant changes no package and nothing else reloads App Info (#103).
+     */
+    @AnyThread
+    private void postPermOpResult(@NonNull PermOpResult result) {
+        mPermOpResultLiveData.postValue(result);
+        if (result.success) {
+            mTagsAlteredLiveData.postValue(true);
+        }
+    }
+
     public void resetAppOpsAsync(@AppDetailsFragment.Property int property) {
         mExecutor.execute(() -> {
             boolean ok = resetAppOps();
-            mPermOpResultLiveData.postValue(ok
+            postPermOpResult(ok
                     ? PermOpResult.success(property)
                     : appOpsFailure(property, R.string.failed_to_reset_app_ops));
         });
@@ -217,7 +229,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
     public void ignoreDangerousAppOpsAsync(@AppDetailsFragment.Property int property) {
         mExecutor.execute(() -> {
             boolean ok = ignoreDangerousAppOps();
-            mPermOpResultLiveData.postValue(ok
+            postPermOpResult(ok
                     ? PermOpResult.success(property)
                     : appOpsFailure(property, R.string.failed_to_deny_dangerous_app_ops));
         });
@@ -226,7 +238,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
     public void setAppOpAsync(@AppDetailsFragment.Property int property, int op, int mode) {
         mExecutor.execute(() -> {
             boolean ok = setAppOp(op, mode);
-            mPermOpResultLiveData.postValue(ok
+            postPermOpResult(ok
                     ? PermOpResult.success(property)
                     : appOpsFailure(property, R.string.failed_to_enable_op));
         });
@@ -235,7 +247,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
     public void revokeDangerousPermissionsAsync(@AppDetailsFragment.Property int property) {
         mExecutor.execute(() -> {
             boolean ok = revokeDangerousPermissions();
-            mPermOpResultLiveData.postValue(ok
+            postPermOpResult(ok
                     ? PermOpResult.success(property)
                     : PermOpResult.failure(property, R.string.failed_to_deny_dangerous_perms));
         });
@@ -245,7 +257,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
                                   @AppOpsManagerCompat.Mode int mode) {
         mExecutor.execute(() -> {
             boolean ok = setAppOpMode(item, mode);
-            mPermOpResultLiveData.postValue(ok
+            postPermOpResult(ok
                     ? PermOpResult.successWithItem(property, item)
                     : appOpsFailure(property, R.string.failed_to_change_app_op_mode));
         });
@@ -255,7 +267,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
                                           @AppOpsManagerCompat.Mode int mode) {
         mExecutor.execute(() -> {
             boolean ok = setAppOps(ops, mode);
-            mPermOpResultLiveData.postValue(ok
+            postPermOpResult(ok
                     ? PermOpResult.success(property)
                     : appOpsFailure(property, R.string.failed_to_change_app_op_mode));
         });
@@ -285,15 +297,15 @@ public class AppDetailsViewModel extends AndroidViewModel {
         mExecutor.execute(() -> {
             try {
                 if (togglePermission(item)) {
-                    mPermOpResultLiveData.postValue(PermOpResult.successWithItem(property, item));
+                    postPermOpResult(PermOpResult.successWithItem(property, item));
                 } else {
-                    mPermOpResultLiveData.postValue(PermOpResult.failure(property, item.isGranted()
+                    postPermOpResult(PermOpResult.failure(property, item.isGranted()
                             ? R.string.failed_to_revoke_permission
                             : R.string.failed_to_grant_permission));
                 }
             } catch (Exception e) {
                 Log.e(TAG, "Could not change permission %s.", e, item.name);
-                mPermOpResultLiveData.postValue(PermOpResult.failure(property, item.isGranted()
+                postPermOpResult(PermOpResult.failure(property, item.isGranted()
                         ? R.string.failed_to_revoke_permission
                         : R.string.failed_to_grant_permission));
             }
@@ -319,10 +331,10 @@ public class AppDetailsViewModel extends AndroidViewModel {
                         item.internetAccess = InternetAccess.setBlocked(packageName, userId, !current.blocked);
                     }
                 }
-                mPermOpResultLiveData.postValue(PermOpResult.successWithItem(property, item));
+                postPermOpResult(PermOpResult.successWithItem(property, item));
             } catch (Exception e) {
                 Log.e(TAG, "Could not change internet access of %s.", e, packageName);
-                mPermOpResultLiveData.postValue(PermOpResult.failure(property, R.string.internet_access_change_failed));
+                postPermOpResult(PermOpResult.failure(property, R.string.internet_access_change_failed));
             }
         });
     }

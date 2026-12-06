@@ -2805,19 +2805,35 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                 .setTitle(R.string.health_connect_dialog_title)
                 .setMessage(body)
                 .setPositiveButton(R.string.close, null);
-        if (info.isSupported()) {
+        Intent permissionsPage = healthConnectPermissionsIntent(context, info, mPackageName);
+        if (permissionsPage != null) {
             builder.setNeutralButton(R.string.health_connect_open_permissions,
-                    (dialog, which, isChecked) -> openHealthConnectPermissions(context));
+                    (dialog, which, isChecked) -> openHealthConnectPermissions(context, permissionsPage));
         }
         builder.show();
     }
 
-    private void openHealthConnectPermissions(@NonNull Context context) {
+    /**
+     * Health Connect's page for this app's health permissions, or null when the app asks for none or nothing on the
+     * device opens that page. The button used to show for every app on Android 14 and up and fail on a tap (#103).
+     */
+    @VisibleForTesting
+    @Nullable
+    static Intent healthConnectPermissionsIntent(@NonNull Context context, @NonNull HealthConnectInfo info,
+                                                 @NonNull String packageName) {
+        if (!info.isSupported() || !info.hasRequestedHealthPermissions()) {
+            return null;
+        }
+        Intent intent = new Intent(ACTION_MANAGE_HEALTH_PERMISSIONS)
+                .putExtra(Intent.EXTRA_PACKAGE_NAME, packageName);
+        return intent.resolveActivity(context.getPackageManager()) != null ? intent : null;
+    }
+
+    private void openHealthConnectPermissions(@NonNull Context context, @NonNull Intent intent) {
         try {
-            Intent intent = new Intent(ACTION_MANAGE_HEALTH_PERMISSIONS)
-                    .putExtra(Intent.EXTRA_PACKAGE_NAME, mPackageName);
             context.startActivity(intent);
         } catch (Exception th) {
+            Log.w(TAG, "Could not open Health Connect permissions", th);
             displayShortToast(R.string.health_connect_permissions_unavailable);
         }
     }
@@ -2864,11 +2880,27 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                 .setTitle(R.string.credential_provider_dialog_title)
                 .setMessage(body)
                 .setPositiveButton(R.string.close, null);
-        if (info.isSupported()) {
+        Intent settingsPage = credentialProviderSettingsIntent(context, info);
+        if (settingsPage != null) {
             builder.setNeutralButton(R.string.credential_provider_open_settings,
-                    (dialog, which, isChecked) -> openCredentialProviderSettings(context));
+                    (dialog, which, isChecked) -> openCredentialProviderSettings(context, settingsPage));
         }
         builder.show();
+    }
+
+    /**
+     * Android's credential provider settings, or null when the app isn't a provider or nothing on the device opens
+     * that page. The button showed for every app on Android 14 and up and failed on some phones (#103).
+     */
+    @VisibleForTesting
+    @Nullable
+    static Intent credentialProviderSettingsIntent(@NonNull Context context,
+                                                   @NonNull CredentialProviderManifestInfo info) {
+        if (!info.isSupported() || !info.hasProviderServices()) {
+            return null;
+        }
+        Intent intent = new Intent(ACTION_CREDENTIAL_PROVIDER_SETTINGS);
+        return intent.resolveActivity(context.getPackageManager()) != null ? intent : null;
     }
 
     private void showManifestMetadataDialog(@NonNull Context context, @NonNull ManifestMetadataInfo info) {
@@ -2888,10 +2920,11 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                 .show();
     }
 
-    private void openCredentialProviderSettings(@NonNull Context context) {
+    private void openCredentialProviderSettings(@NonNull Context context, @NonNull Intent intent) {
         try {
-            context.startActivity(new Intent(ACTION_CREDENTIAL_PROVIDER_SETTINGS));
+            context.startActivity(intent);
         } catch (Exception th) {
+            Log.w(TAG, "Could not open credential provider settings", th);
             displayShortToast(R.string.credential_provider_settings_unavailable);
         }
     }
@@ -3408,6 +3441,8 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                                     ThreadUtils.postOnMainThread(() -> {
                                         if (success) {
                                             UIUtils.displayShortToast(R.string.done);
+                                            // Clearing data also resets the app's runtime permissions (#103)
+                                            refreshDetails();
                                         } else UIUtils.displayShortToast(R.string.failed);
                                         if (shizukuPermissionRevoked) {
                                             showShizukuPermissionRevokedDialog();

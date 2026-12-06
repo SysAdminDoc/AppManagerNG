@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.PermissionInfo;
 import android.content.pm.verify.domain.DomainVerificationUserState;
 import android.os.Build;
 import android.os.UserHandleHidden;
@@ -21,6 +22,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
+import androidx.core.content.pm.PermissionInfoCompat;
 import androidx.core.util.Pair;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
@@ -31,6 +33,7 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
@@ -258,6 +261,52 @@ public class AppInfoViewModel extends AndroidViewModel {
         return sb.toString();
     }
 
+    /**
+     * How many dangerous permissions the app asks for, then how many it holds now. An installed app's grants are read
+     * again: the PackageInfo App Details loaded keeps the grants it had then, so a permission switch or a data clear
+     * left the count behind (#103). An APK file has no grants of its own to read. Unknown permissions are skipped.
+     */
+    @VisibleForTesting
+    @WorkerThread
+    @NonNull
+    static int[] countDangerousPermissions(@NonNull PackageManager pm, @NonNull PackageInfo packageInfo,
+                                           boolean isExternalApk, @UserIdInt int userId) {
+        String[] perms = packageInfo.requestedPermissions;
+        if (perms == null) {
+            return new int[]{0, 0};
+        }
+        int[] permFlags = packageInfo.requestedPermissionsFlags;
+        if (!isExternalApk) {
+            try {
+                PackageInfo current = PackageManagerCompat.getPackageInfo(packageInfo.packageName,
+                        PackageManager.GET_PERMISSIONS, userId);
+                if (current != null && Arrays.equals(perms, current.requestedPermissions)) {
+                    permFlags = current.requestedPermissionsFlags;
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Could not read the current grants of %s", e, packageInfo.packageName);
+            }
+        }
+        int total = 0;
+        int granted = 0;
+        for (int i = 0; i < perms.length; i++) {
+            if (ThreadUtils.isInterrupted()) break;
+            try {
+                PermissionInfo info = pm.getPermissionInfo(perms[i], 0);
+                if (PermissionInfoCompat.getProtection(info) == PermissionInfo.PROTECTION_DANGEROUS) {
+                    total++;
+                    if (permFlags != null && i < permFlags.length
+                            && (permFlags[i] & PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0) {
+                        granted++;
+                    }
+                }
+            } catch (Exception ignore) {
+                // An unknown or removed permission, so one broken lookup doesn't drop the whole count
+            }
+        }
+        return new int[]{total, granted};
+    }
+
     @WorkerThread
     private void loadTagCloudInternal(@NonNull PackageInfo packageInfo, boolean isExternalApk) {
         if (mMainModel == null) return;
@@ -297,36 +346,13 @@ public class AppInfoViewModel extends AndroidViewModel {
                     }
                 }
             }
-            // Dangerous-permission overview: walk requestedPermissions, classify each
-            // as PROTECTION_DANGEROUS via PermissionInfoCompat, and tally how many of
-            // those the user has granted (REQUESTED_PERMISSION_GRANTED bit on the
-            // parallel requestedPermissionsFlags array). Lookup failures are skipped
-            // so a single broken permission resolution doesn't drop the whole count.
+            // Dangerous-permission overview
             if (packageInfo.requestedPermissions != null) {
-                String[] perms = packageInfo.requestedPermissions;
-                int[] permFlags = packageInfo.requestedPermissionsFlags;
-                int total = 0;
-                int granted = 0;
-                android.content.pm.PackageManager pm = getApplication().getPackageManager();
-                for (int i = 0; i < perms.length; i++) {
-                    if (ThreadUtils.isInterrupted()) return;
-                    try {
-                        android.content.pm.PermissionInfo info =
-                                pm.getPermissionInfo(perms[i], 0);
-                        int prot = androidx.core.content.pm.PermissionInfoCompat.getProtection(info);
-                        if (prot == android.content.pm.PermissionInfo.PROTECTION_DANGEROUS) {
-                            total++;
-                            boolean isGranted = permFlags != null && i < permFlags.length
-                                    && (permFlags[i] & android.content.pm.PackageInfo
-                                            .REQUESTED_PERMISSION_GRANTED) != 0;
-                            if (isGranted) granted++;
-                        }
-                    } catch (Exception ignore) {
-                        // unknown / removed permission; skip
-                    }
-                }
-                tagCloud.dangerousPermissionTotal = total;
-                tagCloud.dangerousPermissionGranted = granted;
+                int[] counts = countDangerousPermissions(getApplication().getPackageManager(), packageInfo,
+                        isExternalApk, userId);
+                if (ThreadUtils.isInterrupted()) return;
+                tagCloud.dangerousPermissionTotal = counts[0];
+                tagCloud.dangerousPermissionGranted = counts[1];
             }
             tagCloud.splitCount = mMainModel.getSplitCount();
             tagCloud.isDebuggable = (applicationInfo.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
