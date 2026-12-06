@@ -293,6 +293,15 @@
         \n- <a href="https://github.com/RikkaApps/Shizuku">Shizuku</a>
         \n- <a href="https://github.com/eclipse/tm4e">tm4e</a>
         \n- <a href="https://github.com/tuyafeng/Watt">Watt</a></string>
+    <string name="credits_supporters">Supporters</string>
+    <string name="credits_translations">Translations</string>
+    <string name="credits_code">Code</string>
+    <string name="credits_reports_and_ideas">Bug reports and ideas</string>
+    <!-- A person in the credits, then what they helped with: a language, or issue numbers like #31 -->
+    <string name="credits_person_detail">%1$s (%2$s)</string>
+    <string name="credits_upstream_title">The original App Manager</string>
+    <string name="credits_upstream"><a href="https://github.com/MuntashirAkon">Muntashir Al-Islam</a> and <a href="https://github.com/MuntashirAkon/AppManager/graphs/contributors">everyone else who worked on App Manager</a>, the app AppManagerNG continues</string>
+    <string name="credits_projects_title">Projects</string>
     <string name="word_wrap">Toggle word wrap</string>
     <string name="editor_show_invisible_chars">Show invisible characters</string>
     <string name="editor_show_changes">Show changes</string>

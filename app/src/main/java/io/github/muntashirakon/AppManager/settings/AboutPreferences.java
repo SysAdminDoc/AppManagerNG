@@ -18,6 +18,11 @@ import androidx.preference.Preference;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.json.JSONException;
+
+import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -25,6 +30,7 @@ import io.github.muntashirakon.AppManager.BuildConfig;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.changelog.ChangelogDialogUi;
 import io.github.muntashirakon.AppManager.changelog.ChangelogRecyclerAdapter;
+import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.misc.BugReportTemplate;
 import io.github.muntashirakon.AppManager.misc.DiagnosticUtils;
 import io.github.muntashirakon.AppManager.misc.HelpActivity;
@@ -36,6 +42,8 @@ import io.github.muntashirakon.dialog.AlertDialogBuilder;
 import io.github.muntashirakon.dialog.ScrollableDialogBuilder;
 
 public class AboutPreferences extends PreferenceFragment {
+    private static final String TAG = AboutPreferences.class.getSimpleName();
+
     private MainPreferencesViewModel mModel;
 
     @Override
@@ -90,12 +98,29 @@ public class AboutPreferences extends PreferenceFragment {
         // Credits
         ((Preference) Objects.requireNonNull(findPreference("credits")))
                 .setOnPreferenceClickListener(preference -> {
-                    new ScrollableDialogBuilder(requireActivity())
-                            .setTitle(R.string.credits)
-                            .setMessage(R.string.credits_message)
-                            .enableAnchors()
-                            .setNegativeButton(R.string.close, null)
-                            .show();
+                    Context appContext = requireContext().getApplicationContext();
+                    ThreadUtils.postOnBackgroundThread(() -> {
+                        List<Credits.Person> people;
+                        try {
+                            people = Credits.load(appContext);
+                        } catch (IOException | JSONException e) {
+                            // The projects and the original app are still credited
+                            Log.e(TAG, "Couldn't read the credits", e);
+                            people = Collections.emptyList();
+                        }
+                        List<Credits.Person> loaded = people;
+                        ThreadUtils.postOnMainThread(() -> {
+                            if (!isAdded()) {
+                                return;
+                            }
+                            new ScrollableDialogBuilder(requireActivity())
+                                    .setTitle(R.string.credits)
+                                    .setMessage(Credits.build(requireContext(), loaded))
+                                    .enableAnchors()
+                                    .setNegativeButton(R.string.close, null)
+                                    .show();
+                        });
+                    });
                     return true;
                 });
         // The bug form's environment fields, filled in (#35)

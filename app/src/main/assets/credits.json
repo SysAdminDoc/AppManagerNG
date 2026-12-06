@@ -1,0 +1,20 @@
+{
+  "about": "People listed under Settings > About > Credits. Roles: supporter, translation (language tags), code and ideas (issue or pull request numbers). Supporters are shown first. Links must be https.",
+  "people": [
+    {
+      "name": "antiframe",
+      "link": "https://github.com/antiframe",
+      "roles": {
+        "translation": ["ru"],
+        "ideas": ["#31"]
+      }
+    },
+    {
+      "name": "ifritraen",
+      "link": "https://github.com/ifritraen",
+      "roles": {
+        "code": ["#24"]
+      }
+    }
+  ]
+}
