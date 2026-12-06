@@ -63,6 +63,22 @@ final class FmArchiveUtils {
     }
 
     /**
+     * The folder name offered when extracting an archive. A compressed tarball loses its whole
+     * double extension ({@code links.tar.gz} and {@code links.tgz} both give {@code links}), any
+     * other name loses its last extension.
+     */
+    @NonNull
+    static String getExtractFolderName(@NonNull String archiveName) {
+        String lower = archiveName.toLowerCase(Locale.ROOT);
+        for (String suffix : new String[]{".tar.gz", ".tgz", ".tar.bz2", ".tbz2"}) {
+            if (lower.endsWith(suffix) && lower.length() > suffix.length()) {
+                return archiveName.substring(0, archiveName.length() - suffix.length());
+            }
+        }
+        return Paths.trimPathExtension(archiveName);
+    }
+
+    /**
      * Extracts any archive {@link #isSupportedArchive} accepts. Every format goes through the same
      * name, containment, symlink and size checks as ZIP.
      */

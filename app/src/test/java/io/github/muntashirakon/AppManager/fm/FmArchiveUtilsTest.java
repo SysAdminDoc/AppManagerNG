@@ -45,6 +45,24 @@ public class FmArchiveUtilsTest {
     }
 
     @Test
+    public void extractFolderName_dropsWholeTarballExtension() {
+        assertEquals("links", FmArchiveUtils.getExtractFolderName("links.tar.gz"));
+        assertEquals("links", FmArchiveUtils.getExtractFolderName("links.tgz"));
+        assertEquals("links", FmArchiveUtils.getExtractFolderName("links.tar.bz2"));
+        assertEquals("links", FmArchiveUtils.getExtractFolderName("links.tbz2"));
+        assertEquals("Links", FmArchiveUtils.getExtractFolderName("Links.TAR.GZ"));
+        assertEquals("my.backup", FmArchiveUtils.getExtractFolderName("my.backup.tar.gz"));
+    }
+
+    @Test
+    public void extractFolderName_dropsOnlyLastExtensionOfOtherArchives() {
+        assertEquals("photos", FmArchiveUtils.getExtractFolderName("photos.zip"));
+        assertEquals("links", FmArchiveUtils.getExtractFolderName("links.tar"));
+        assertEquals("notes.txt", FmArchiveUtils.getExtractFolderName("notes.txt.gz"));
+        assertEquals(".tgz", FmArchiveUtils.getExtractFolderName(".tgz"));
+    }
+
+    @Test
     public void createAndExtractZipArchive_preservesTree() throws Exception {
         Path source = root.createNewDirectory("source");
         writeText(source.createNewFile("plain.txt", null), "plain");

@@ -1167,7 +1167,7 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
             return;
         }
         Path basePath = Paths.get(uri);
-        String defaultName = getDirectoryDisplayName(Paths.trimPathExtension(archivePath.getName()), "archive");
+        String defaultName = getDirectoryDisplayName(FmArchiveUtils.getExtractFolderName(archivePath.getName()), "archive");
         new TextInputDialogBuilder(mActivity, null)
                 .setTitle(R.string.extract_archive)
                 .setInputText(defaultName)
