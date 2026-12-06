@@ -45,6 +45,7 @@ import java.io.StringWriter;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.settings.Ops;
 import io.github.muntashirakon.io.IoUtils;
+import io.github.muntashirakon.test.shadows.ShadowAhoCorasick;
 
 /**
  * Installing a split bundle (.xapk, .apks, .apkm) used to end on "Undefined: App installed" (#118):
@@ -59,7 +60,7 @@ public class InstallerBundleTitleTest {
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     @Test
-    @Config(shadows = InstallerBundleTitleTest.ShadowArchiveParserWithoutSigners.class)
+    @Config(shadows = {InstallerBundleTitleTest.ShadowArchiveParserWithoutSigners.class, ShadowAhoCorasick.class})
     public void aBundleKeepsItsAppNameThroughTheInstallAndOnTheResult() throws Exception {
         Application context = RuntimeEnvironment.getApplication();
         String undefined = context.getString(R.string._undefined);
