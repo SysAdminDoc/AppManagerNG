@@ -143,10 +143,9 @@ public final class ApkUtils {
         String datetime = DateUtils.formatDateTime(context, System.currentTimeMillis());
         // Reading every APK's entries costs time, so only when the name needs it
         String abi = format.contains(TOKEN_ABI) ? abiTokenOf(info) : null;
-        ApkNamer namer = sha256Short -> ExportFilenameUtils.sanitizeBaseName(formatApkFilename(format, label,
-                        packageInfo.packageName, packageInfo.versionName, PackageInfoCompat.getLongVersionCode(packageInfo),
-                        info.targetSdkVersion, minSdk, datetime, abi, sha256Short),
-                EXT_APKS, packageInfo.packageName);
+        ApkNamer namer = sha256Short -> apkBaseName(format, label, packageInfo.packageName,
+                packageInfo.versionName, PackageInfoCompat.getLongVersionCode(packageInfo), info.targetSdkVersion,
+                minSdk, datetime, abi, sha256Short);
         return saveNamed(dir, format, namer, bundle ? EXT_APKS : EXT_APK, out -> {
             if (bundle) {
                 SplitApkExporter.saveApks(packageInfo, out);
@@ -154,6 +153,30 @@ public final class ApkUtils {
                 IoUtils.copy(Paths.get(info.publicSourceDir), out);
             }
         });
+    }
+
+    /**
+     * The name, without its extension, of a saved or shared APK: the format from the settings filled
+     * in, with only what a file name can't hold taken out, so a Cyrillic or Chinese label stays as it
+     * is (#44). Every APK export is named here: Save APK from the main list or App Info, Share APK and
+     * Local Sync's Save to Downloads.
+     *
+     * @param abi         the {@link #TOKEN_ABI} value, {@code null} when the format doesn't use it
+     * @param sha256Short the {@link #TOKEN_SHA256_SHORT} value, {@code null} when the format doesn't use it
+     */
+    @NonNull
+    public static String apkBaseName(@NonNull String format,
+                                     @NonNull String label,
+                                     @NonNull String packageName,
+                                     @Nullable String version,
+                                     long versionCode,
+                                     int targetSdk,
+                                     @Nullable Integer minSdk,
+                                     @NonNull String datetime,
+                                     @Nullable String abi,
+                                     @Nullable String sha256Short) {
+        return ExportFilenameUtils.sanitizeUnicodeBaseName(formatApkFilename(format, label, packageName, version,
+                versionCode, targetSdk, minSdk, datetime, abi, sha256Short), EXT_APKS, packageName);
     }
 
     @WorkerThread
@@ -166,10 +189,19 @@ public final class ApkUtils {
                 apks.add(new File(split));
             }
         }
+        return abiTokenOf(apks, info.packageName);
+    }
+
+    /**
+     * The {@link #TOKEN_ABI} value for these APKs (base and splits), or "unknown" when they can't be read.
+     */
+    @WorkerThread
+    @NonNull
+    public static String abiTokenOf(@NonNull List<File> apks, @NonNull String packageName) {
         try {
             return abiToken(nativeAbisOf(apks));
         } catch (IOException e) {
-            Log.w(TAG, "Could not read the native code of %s", e, info.packageName);
+            Log.w(TAG, "Could not read the native code of %s", e, packageName);
             return "unknown";
         }
     }

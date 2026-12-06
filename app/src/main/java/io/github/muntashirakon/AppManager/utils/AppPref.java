@@ -779,7 +779,7 @@ public class AppPref {
                 // This is default for root
                 return ComponentRule.COMPONENT_TO_BE_BLOCKED_IFW_DISABLE;
             case PREF_SAVED_APK_FORMAT_STR:
-                return "%label%_%version%";
+                return "%label%_%abi%_%version%_%sha256_short%";
             case PREF_TRACKER_BLOCKING_INTENSITY_STR:
                 return io.github.muntashirakon.AppManager.rules.compontents.TrackerBlockingIntensity.STRICT.name();
             case PREF_AUTHORIZATION_KEY_STR:

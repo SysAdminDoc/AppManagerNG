@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
@@ -31,14 +32,19 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.List;
 
+import io.github.muntashirakon.AppManager.apk.ApkUtils;
+import io.github.muntashirakon.AppManager.apk.installer.FileNameChecksum;
 import io.github.muntashirakon.AppManager.fm.FmProvider;
+import io.github.muntashirakon.AppManager.self.filecache.FileCache;
+import io.github.muntashirakon.AppManager.utils.AppPref;
+import io.github.muntashirakon.AppManager.utils.ContextUtils;
+import io.github.muntashirakon.AppManager.utils.DateUtils;
 
 /**
  * Ways out for a received APK when this app's installer can't put it on: Android's own installer
  * (single APKs only, it doesn't take splits) or a copy in Downloads.
  */
 public final class ReceivedApkExport {
-    private static final int MAX_NAME_CHARS = 96;
     private static final int MAX_NAME_TRIES = 1000;
 
     /**
@@ -86,14 +92,31 @@ public final class ReceivedApkExport {
         }
         boolean bundle = entry.isBundle();
         List<File> files = entry.files();
+        // Named like every other saved APK, under the name format from the settings (#44)
+        String format = AppPref.getString(AppPref.PrefKey.PREF_SAVED_APK_FORMAT_STR);
+        boolean withChecksum = format.contains(ApkUtils.TOKEN_SHA256_SHORT);
+        File staged = null;
         boolean saved = false;
         try {
-            OutputStream out = destination.open(fileNameFor(entry.app, bundle),
+            File source = bundle ? null : files.get(0);
+            if (bundle && withChecksum) {
+                // The checksum in the name is of the saved bundle, known only once it's written
+                staged = FileCache.getGlobalFileCache().createCachedFile("apks");
+                LanSyncDownloader.writeBundle(new FileOutputStream(staged), entry.app.files, files);
+                source = staged;
+            }
+            String sha256Short = null;
+            if (withChecksum) {
+                try (InputStream in = new FileInputStream(source)) {
+                    sha256Short = FileNameChecksum.sha256Hex(in).substring(0, 8);
+                }
+            }
+            OutputStream out = destination.open(fileNameFor(entry, format, sha256Short),
                     bundle ? LanSyncDownloader.MIME_APKS : LanSyncDownloader.MIME_APK);
-            if (bundle) {
+            if (source == null) {
                 LanSyncDownloader.writeBundle(out, entry.app.files, files);
             } else {
-                try (OutputStream o = out; InputStream in = new FileInputStream(files.get(0))) {
+                try (OutputStream o = out; InputStream in = new FileInputStream(source)) {
                     byte[] buffer = new byte[64 * 1024];
                     int n;
                     while ((n = in.read(buffer)) > 0) {
@@ -105,6 +128,9 @@ public final class ReceivedApkExport {
             saved = true;
             return name;
         } finally {
+            if (staged != null) {
+                FileCache.getGlobalFileCache().delete(staged);
+            }
             if (!saved) {
                 destination.abort();
             }
@@ -112,41 +138,39 @@ public final class ReceivedApkExport {
     }
 
     /**
-     * Label and version, with anything a file name can't hold swapped for an underscore.
+     * The name under the settings' format, through the same naming as every other saved APK. Only
+     * what a file name can't hold is taken out, so a Cyrillic or Chinese label stays as it is.
      */
+    @WorkerThread
     @NonNull
-    static String fileNameFor(@NonNull SyncApp app, boolean bundle) {
-        String name = clean(app.label);
-        if (name.isEmpty()) {
-            name = clean(app.packageName);
-        }
-        String version = clean(app.versionName);
-        StringBuilder sb = new StringBuilder(name);
-        if (!version.isEmpty()) {
-            sb.append('_').append(version);
-        }
-        if (sb.length() > MAX_NAME_CHARS) {
-            sb.setLength(MAX_NAME_CHARS);
-        }
-        return sb.append(bundle ? ".apks" : ".apk").toString();
+    private static String fileNameFor(@NonNull ReceivedApkStore.Entry entry, @NonNull String format,
+                                      @Nullable String sha256Short) {
+        SyncApp app = entry.app;
+        List<File> files = entry.files();
+        String label = app.label != null && !app.label.trim().isEmpty() ? app.label : app.packageName;
+        String abi = format.contains(ApkUtils.TOKEN_ABI) ? ApkUtils.abiTokenOf(files, app.packageName) : null;
+        int targetSdk = format.contains("%target_sdk%") ? targetSdkOf(baseApkOf(entry)) : 0;
+        Integer minSdk = app.minSdk > 0 ? app.minSdk : null;
+        String datetime = DateUtils.formatDateTime(ContextUtils.getContext(), System.currentTimeMillis());
+        String name = ApkUtils.apkBaseName(format, label, app.packageName, app.versionName, app.versionCode,
+                targetSdk, minSdk, datetime, abi, sha256Short);
+        return name + (entry.isBundle() ? ApkUtils.EXT_APKS : ApkUtils.EXT_APK);
     }
 
     @NonNull
-    private static String clean(@Nullable String text) {
-        if (text == null) {
-            return "";
+    private static File baseApkOf(@NonNull ReceivedApkStore.Entry entry) {
+        for (SyncApp.ApkFileInfo info : entry.app.files) {
+            if ("base.apk".equals(info.name)) {
+                return entry.file(info.name);
+            }
         }
-        StringBuilder sb = new StringBuilder(text.length());
-        for (int i = 0; i < text.length(); ++i) {
-            char c = text.charAt(i);
-            sb.append(Character.isLetterOrDigit(c) || c == '.' || c == '-' || c == '_' || c == ' ' ? c : '_');
-        }
-        String cleaned = sb.toString().trim();
-        int start = 0;
-        while (start < cleaned.length() && cleaned.charAt(start) == '.') {
-            ++start;
-        }
-        return cleaned.substring(start);
+        return entry.files().get(0);
+    }
+
+    private static int targetSdkOf(@NonNull File apk) {
+        PackageInfo info = ContextUtils.getContext().getPackageManager()
+                .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+        return info != null && info.applicationInfo != null ? info.applicationInfo.targetSdkVersion : 0;
     }
 
     /**

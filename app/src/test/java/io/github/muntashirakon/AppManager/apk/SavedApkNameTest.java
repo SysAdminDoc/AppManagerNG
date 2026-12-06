@@ -5,6 +5,7 @@ package io.github.muntashirakon.AppManager.apk;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
 
 import androidx.annotation.NonNull;
 
@@ -19,6 +20,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -28,10 +30,12 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import io.github.muntashirakon.AppManager.apk.installer.FileNameChecksum;
+import io.github.muntashirakon.AppManager.utils.AppPref;
 import io.github.muntashirakon.AppManager.utils.DigestUtils;
 import io.github.muntashirakon.io.IoUtils;
 import io.github.muntashirakon.io.Path;
 import io.github.muntashirakon.io.Paths;
+import io.github.muntashirakon.test.CachedAppContext;
 
 /**
  * Saved APKs can be named with their native code ABIs and the start of their SHA-256 (#44). The
@@ -124,6 +128,66 @@ public class SavedApkNameTest {
         assertEquals("Example.apk", saved.getName());
         assertEquals(Collections.singletonList("Example.apk"), writtenTo);
         assertArrayEquals(bytes, read(saved));
+    }
+
+    @Test
+    public void theDefaultFormatHasTheAbiAndChecksum() {
+        // Fresh settings, so a format another test left can't stand in for the default
+        CachedAppContext.forgetWithPrefs();
+        try {
+            assertEquals("%label%_%abi%_%version%_%sha256_short%",
+                    AppPref.getString(AppPref.PrefKey.PREF_SAVED_APK_FORMAT_STR));
+        } finally {
+            CachedAppContext.forgetWithPrefs();
+        }
+    }
+
+    @Test
+    public void aCyrillicLabelStaysInTheName() throws Exception {
+        // Was "_1.2.3_0f3a9c7b" trimmed to "1.2.3_0f3a9c7b": the label was taken out letter by letter
+        String maps = new String(new int[]{0x041A, 0x0430, 0x0440, 0x0442, 0x044B}, 0, 5);
+        assertEquals(maps + "_universal_1.2.3_0f3a9c7b",
+                baseName("%label%_%abi%_%version%_%sha256_short%", maps));
+        String chinese = new String(new int[]{0x5730, 0x56FE}, 0, 2);
+        assertEquals(chinese + "_1.2.3", baseName("%label%_%version%", chinese));
+    }
+
+    @Test
+    public void onlyWhatAFileSystemRefusesIsTakenOut() throws Exception {
+        assertEquals("A_B_C_D_E_F_G_H_I", baseName("%label%", "A/B\\C:D*E?F\"G<H>I"));
+        assertEquals("Price $5 (beta) & more", baseName("%label%", "Price $5 (beta) & more"));
+        // A run of refused characters is one underscore; dots and spaces at the ends go
+        assertEquals("Evil_App", baseName("%label%", " ../..:Evil*/App?. "));
+        // Control characters and the marks that flip text direction, which can make "gpj.exe" show as "exe.jpg"
+        String flipped = "photo" + new String(new int[]{0x202E}, 0, 1) + "gpj";
+        assertEquals("photo_gpj", baseName("%label%", flipped));
+        assertEquals("a_b", baseName("%label%", "a" + (char) 7 + "b"));
+        // Nothing left of the label: the package name
+        assertEquals("com.example", baseName("%label%", "///"));
+        assertEquals("CON_file", baseName("%label%", "CON"));
+    }
+
+    @Test
+    public void aLongUnicodeNameIsCutBetweenTwoLetters() throws Exception {
+        int[] codePoints = new int[200];
+        Arrays.fill(codePoints, 0x0416);
+        String name = baseName("%label%", new String(codePoints, 0, codePoints.length));
+        int bytes = name.getBytes(StandardCharsets.UTF_8).length;
+        assertEquals("Two bytes a letter, cut between two of them", 0, bytes % 2);
+        assertEquals(bytes / 2, name.length());
+        assertTrue(bytes + ApkUtils.EXT_APKS.length() <= 255);
+        assertTrue(bytes > 200);
+    }
+
+    /**
+     * {@code ApkUtils.apkBaseName}, which names every saved and shared APK.
+     */
+    @NonNull
+    private static String baseName(@NonNull String format, @NonNull String label) throws Exception {
+        Method method = ApkUtils.class.getMethod("apkBaseName", String.class, String.class, String.class,
+                String.class, long.class, int.class, Integer.class, String.class, String.class, String.class);
+        return (String) method.invoke(null, format, label, "com.example", "1.2.3", 1L, 35, 23, "2026-12-05",
+                "universal", "0f3a9c7b");
     }
 
     @NonNull

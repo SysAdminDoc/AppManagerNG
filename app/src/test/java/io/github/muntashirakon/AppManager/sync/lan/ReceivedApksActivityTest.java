@@ -50,6 +50,7 @@ import io.github.muntashirakon.AppManager.apk.installer.PackageInstallerActivity
 import io.github.muntashirakon.AppManager.apk.installer.PackageInstallerCompat;
 import io.github.muntashirakon.AppManager.fm.FmProvider;
 import io.github.muntashirakon.AppManager.settings.Ops;
+import io.github.muntashirakon.AppManager.utils.DigestUtils;
 import io.github.muntashirakon.widget.RecyclerView;
 
 @RunWith(RobolectricTestRunner.class)
@@ -150,9 +151,12 @@ public class ReceivedApksActivityTest {
                 .putExtra(ReceivedApksActivity.EXTRA_PACKAGE_NAME, PKG));
 
         String toast = waitFor(ShadowToast::getTextOfLatestToast);
-        assertEquals(mContext.getString(R.string.received_apks_saved, PKG + "_v1.apk"), toast);
-        assertArrayEquals(Files.readAllBytes(mEntry.file("base.apk").toPath()),
-                Files.readAllBytes(new File(downloads, PKG + "_v1.apk").toPath()));
+        // Named like every saved APK, under the default format (#44)
+        byte[] bytes = Files.readAllBytes(mEntry.file("base.apk").toPath());
+        String name = PKG + "_universal_v1_"
+                + DigestUtils.getHexDigest(DigestUtils.SHA_256, bytes).substring(0, 8) + ".apk";
+        assertEquals(mContext.getString(R.string.received_apks_saved, name), toast);
+        assertArrayEquals(bytes, Files.readAllBytes(new File(downloads, name).toPath()));
         assertTrue("Saving keeps the received copy", mEntry.file("base.apk").isFile());
     }
 

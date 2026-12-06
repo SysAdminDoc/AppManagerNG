@@ -34,6 +34,7 @@ import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -43,6 +44,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import io.github.muntashirakon.AppManager.fm.FmProvider;
+import io.github.muntashirakon.AppManager.utils.AppPref;
+import io.github.muntashirakon.AppManager.utils.DigestUtils;
 
 @RunWith(RobolectricTestRunner.class)
 public class ReceivedApkExportTest {
@@ -56,6 +59,7 @@ public class ReceivedApkExportTest {
     private File mApk;
     private ReceivedApkStore mStore;
     private File mDownloads;
+    private long mVersionCode = 10;
 
     @Before
     public void setUp() throws Exception {
@@ -66,13 +70,38 @@ public class ReceivedApkExportTest {
     }
 
     @Test
-    public void aSingleApkIsCopiedUnderItsLabelAndVersion() throws Exception {
+    public void aSingleApkIsNamedLikeEverySavedApk() throws Exception {
         ReceivedApkStore.Entry entry = received("base.apk");
 
         String name = ReceivedApkExport.save(entry, new ReceivedApkExport.FolderDestination(mDownloads));
 
-        assertEquals(PKG + "_v1.apk", name);
+        // The default format from the settings, as Save APK and Share APK use (#44)
+        assertEquals(PKG + "_universal_v1_" + sha256Short(Files.readAllBytes(mApk.toPath())) + ".apk", name);
         assertArrayEquals(Files.readAllBytes(mApk.toPath()), Files.readAllBytes(new File(mDownloads, name).toPath()));
+    }
+
+    @Test
+    public void aFormatSetInTheSettingsIsUsed() throws Exception {
+        ReceivedApkStore.Entry entry = received("base.apk");
+        String before = AppPref.getString(AppPref.PrefKey.PREF_SAVED_APK_FORMAT_STR);
+        AppPref.set(AppPref.PrefKey.PREF_SAVED_APK_FORMAT_STR, "%package_name%-%version_code%");
+        try {
+            String name = ReceivedApkExport.save(entry, new ReceivedApkExport.FolderDestination(mDownloads));
+
+            assertEquals(PKG + "-1.apk", name);
+        } finally {
+            AppPref.set(AppPref.PrefKey.PREF_SAVED_APK_FORMAT_STR, before);
+        }
+    }
+
+    @Test
+    public void aCyrillicLabelStaysInTheName() throws Exception {
+        String maps = new String(new int[]{0x041A, 0x0430, 0x0440, 0x0442, 0x044B}, 0, 5);
+        ReceivedApkStore.Entry entry = received(named(maps, "1.2.3"), "base.apk");
+
+        String name = ReceivedApkExport.save(entry, new ReceivedApkExport.FolderDestination(mDownloads));
+
+        assertEquals(maps + "_universal_1.2.3_" + sha256Short(Files.readAllBytes(mApk.toPath())) + ".apk", name);
     }
 
     @Test
@@ -81,7 +110,9 @@ public class ReceivedApkExportTest {
 
         String name = ReceivedApkExport.save(entry, new ReceivedApkExport.FolderDestination(mDownloads));
 
-        assertEquals(PKG + "_v1.apks", name);
+        // The checksum in the name is of the bundle as saved
+        assertEquals(PKG + "_universal_v1_" + sha256Short(Files.readAllBytes(new File(mDownloads, name).toPath()))
+                + ".apks", name);
         List<String> names = new ArrayList<>();
         try (ZipFile zip = new ZipFile(new File(mDownloads, name))) {
             for (ZipEntry zipEntry : Collections.list(zip.entries())) {
@@ -102,7 +133,7 @@ public class ReceivedApkExportTest {
         String first = ReceivedApkExport.save(entry, new ReceivedApkExport.FolderDestination(mDownloads));
         String second = ReceivedApkExport.save(entry, new ReceivedApkExport.FolderDestination(mDownloads));
 
-        assertEquals(PKG + "_v1 (1).apk", second);
+        assertEquals(first.substring(0, first.length() - 4) + " (1).apk", second);
         assertTrue(new File(mDownloads, first).isFile());
         assertTrue(new File(mDownloads, second).isFile());
     }
@@ -168,27 +199,26 @@ public class ReceivedApkExportTest {
     }
 
     @Test
-    public void fileNamesKeepOnlyCharactersAFileNameCanHold() {
-        SyncApp sneaky = new SyncApp("com.example.app", "../..:Evil*/App?", 3, "1.0/beta", false,
-                Collections.singletonList(SyncFixtures.SIGNER_A), Collections.<String>emptyList(),
-                Collections.singletonList(new SyncApp.ApkFileInfo("base.apk", 1)));
-        String name = ReceivedApkExport.fileNameFor(sneaky, false);
+    public void fileNamesKeepOnlyCharactersAFileNameCanHold() throws Exception {
+        String sha = sha256Short(Files.readAllBytes(mApk.toPath()));
+        String name = ReceivedApkExport.save(received(named("../..:Evil*/App?", "1.0/beta"), "base.apk"),
+                new ReceivedApkExport.FolderDestination(mDownloads));
         assertFalse(name, name.contains("/"));
         assertFalse(name, name.contains(":"));
         assertFalse(name, name.startsWith("."));
-        assertTrue(name, name.endsWith("1.0_beta.apk"));
+        assertTrue(name, name.startsWith("Evil_App_"));
+        assertTrue(name, name.endsWith("1.0_beta_" + sha + ".apk"));
 
-        SyncApp unnamed = new SyncApp("com.example.app", "  ", 3, "", false,
-                Collections.singletonList(SyncFixtures.SIGNER_A), Collections.<String>emptyList(),
-                Collections.singletonList(new SyncApp.ApkFileInfo("base.apk", 1)));
-        assertEquals("com.example.app.apks", ReceivedApkExport.fileNameFor(unnamed, true));
+        // No label: the package name
+        name = ReceivedApkExport.save(received(named("  ", "1"), "base.apk"),
+                new ReceivedApkExport.FolderDestination(mDownloads));
+        assertEquals(PKG + "_universal_1_" + sha + ".apk", name);
 
         char[] longLabel = new char[300];
         Arrays.fill(longLabel, 'a');
-        SyncApp verbose = new SyncApp("com.example.app", new String(longLabel), 3, "1", false,
-                Collections.singletonList(SyncFixtures.SIGNER_A), Collections.<String>emptyList(),
-                Collections.singletonList(new SyncApp.ApkFileInfo("base.apk", 1)));
-        assertTrue(ReceivedApkExport.fileNameFor(verbose, false).length() <= 100);
+        name = ReceivedApkExport.save(received(named(new String(longLabel), "1"), "base.apk"),
+                new ReceivedApkExport.FolderDestination(mDownloads));
+        assertTrue(name, name.getBytes(StandardCharsets.UTF_8).length <= 255);
     }
 
     @Test
@@ -240,7 +270,12 @@ public class ReceivedApkExportTest {
 
     @NonNull
     private ReceivedApkStore.Entry received(@NonNull String... names) throws IOException {
-        ReceivedApkStore.Entry entry = mStore.open(app(names), System.currentTimeMillis());
+        return received(app(names), names);
+    }
+
+    @NonNull
+    private ReceivedApkStore.Entry received(@NonNull SyncApp app, @NonNull String... names) throws IOException {
+        ReceivedApkStore.Entry entry = mStore.open(app, System.currentTimeMillis());
         for (String name : names) {
             Files.copy(mApk.toPath(), entry.file(name).toPath());
         }
@@ -255,6 +290,19 @@ public class ReceivedApkExportTest {
         }
         return SyncFixtures.app(PKG, 1, Collections.singletonList(ApkSignatureGateTest.TEXTLAUNCHER_SIGNER),
                 Collections.<String>emptyList(), files);
+    }
+
+    @NonNull
+    private SyncApp named(@NonNull String label, @NonNull String version) {
+        // A version code of its own, so each one is a separate entry in the store
+        return new SyncApp(PKG, label, ++mVersionCode, version, false,
+                Collections.singletonList(ApkSignatureGateTest.TEXTLAUNCHER_SIGNER), Collections.<String>emptyList(),
+                Collections.singletonList(new SyncApp.ApkFileInfo("base.apk", mApk.length())));
+    }
+
+    @NonNull
+    private static String sha256Short(@NonNull byte[] bytes) {
+        return DigestUtils.getHexDigest(DigestUtils.SHA_256, bytes).substring(0, 8);
     }
 
     @NonNull
