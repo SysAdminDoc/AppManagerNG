@@ -1,20 +1,20 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/SysAdminDoc/AppManagerNG",
-  "releaseUrl": "https://github.com/SysAdminDoc/AppManagerNG/releases/tag/v0.9.0",
-  "publishedAt": "2026-11-22T20:13:42Z",
-  "tag": "v0.9.0",
-  "tagObjectSha": "7de6cd82c8b95bbe232141ae82bcbded12e2b76e",
-  "tagCommit": "475b42e1854b1edb20c920e5802da4f6daa2ab08",
-  "versionName": "0.9.0",
-  "versionCode": 35,
+  "releaseUrl": "https://github.com/SysAdminDoc/AppManagerNG/releases/tag/v0.10.0",
+  "publishedAt": "2026-12-06T11:39:40Z",
+  "tag": "v0.10.0",
+  "tagObjectSha": "d3b4e17759ccc75bf655fded381e072de63f6738",
+  "tagCommit": "f6de870a8e9ed82e8aa84d1051b6346493375d8e",
+  "versionName": "0.10.0",
+  "versionCode": 36,
   "packageName": "io.github.sysadmindoc.AppManagerNG",
   "targetSdk": 36,
   "selectedArtifact": {
     "name": "AppManagerNG-reproducible-floss-release.apk",
-    "size": 20533731,
-    "sha256": "b84cba9b09436c46e585f0dff6cfbf312e04d6d90f279bcbabd92efbbcf9e1d9",
-    "url": "https://github.com/SysAdminDoc/AppManagerNG/releases/download/v0.9.0/AppManagerNG-reproducible-floss-release.apk"
+    "size": 21045394,
+    "sha256": "7f9db35a92dd19b3b8d0469af022c43c33f31914810dc836d9a5be6ece8f8d56",
+    "url": "https://github.com/SysAdminDoc/AppManagerNG/releases/download/v0.10.0/AppManagerNG-reproducible-floss-release.apk"
   },
   "signingCertificateSha256": "215fb470632ea6cd59a4baab350a9e0b99ad110fddfaf5a9ea6461e5d0c2386c"
 }

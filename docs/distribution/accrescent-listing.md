@@ -4,7 +4,7 @@
 
 Status: packaging helper ready; listing blocked by current Accrescent policy
 and maintainer-only external access.
-Checked: 2026-11-22.
+Checked: 2026-12-06.
 
 This packet is the source-of-truth for preparing AppManagerNG's Accrescent
 submission. It is not proof that an external developer-console upload has been
@@ -15,14 +15,14 @@ product flavor or an explicit policy exception.
 ## Current Release
 
 - Repository: `https://github.com/SysAdminDoc/AppManagerNG`
-- Tag: `v0.9.0`
-- Commit: `475b42e1854b1edb20c920e5802da4f6daa2ab08`
+- Tag: `v0.10.0`
+- Commit: `f6de870a8e9ed82e8aa84d1051b6346493375d8e`
 - Package name: `io.github.sysadmindoc.AppManagerNG`
 - Display name: `AppManagerNG`
-- Version name: `0.9.0`
-- Version code: `35`
+- Version name: `0.10.0`
+- Version code: `36`
 - Target SDK: `36`
-- Release: `https://github.com/SysAdminDoc/AppManagerNG/releases/tag/v0.9.0`
+- Release: `https://github.com/SysAdminDoc/AppManagerNG/releases/tag/v0.10.0`
 - Signing certificate SHA-256:
   `21:5F:B4:70:63:2E:A6:CD:59:A4:BA:AB:35:0A:9E:0B:99:AD:11:0F:DD:FA:F5:A9:EA:64:61:E5:D0:C2:38:6C`
 
@@ -55,8 +55,8 @@ signing fields used by the Gradle release build.
 Expected output:
 
 ```text
-app/build/outputs/accrescent/AppManagerNG-0.9.0-floss-accrescent.apks
-app/build/outputs/accrescent/AppManagerNG-0.9.0-floss-accrescent.apks.sha256
+app/build/outputs/accrescent/AppManagerNG-0.10.0-floss-accrescent.apks
+app/build/outputs/accrescent/AppManagerNG-0.10.0-floss-accrescent.apks.sha256
 ```
 
 ## Automated Checks

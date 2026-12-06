@@ -3,7 +3,7 @@
 # F-Droid Listing Packet
 
 Status: ready for fdroiddata merge-request preparation.
-Checked: 2026-11-22.
+Checked: 2026-12-06.
 
 This packet is the source-of-truth for preparing AppManagerNG's F-Droid.org
 submission. It is not proof that an external fdroiddata merge request has been
@@ -12,13 +12,13 @@ filed or accepted.
 ## Current Release
 
 - Repository: `https://github.com/SysAdminDoc/AppManagerNG`
-- Tag: `v0.9.0`
-- Commit: `475b42e1854b1edb20c920e5802da4f6daa2ab08`
+- Tag: `v0.10.0`
+- Commit: `f6de870a8e9ed82e8aa84d1051b6346493375d8e`
 - Package name: `io.github.sysadmindoc.AppManagerNG`
 - Display name: `AppManagerNG`
-- Version name: `0.9.0`
-- Version code: `35`
-- Release: `https://github.com/SysAdminDoc/AppManagerNG/releases/tag/v0.9.0`
+- Version name: `0.10.0`
+- Version code: `36`
+- Release: `https://github.com/SysAdminDoc/AppManagerNG/releases/tag/v0.10.0`
 - License: `GPL-3.0-or-later`
 
 ## Build Target
@@ -51,9 +51,9 @@ RepoType: git
 Repo: https://github.com/SysAdminDoc/AppManagerNG.git
 
 Builds:
-  - versionName: 0.9.0
-    versionCode: 35
-    commit: 475b42e1854b1edb20c920e5802da4f6daa2ab08
+  - versionName: 0.10.0
+    versionCode: 36
+    commit: f6de870a8e9ed82e8aa84d1051b6346493375d8e
     submodules: true
     gradle:
       - floss
@@ -63,8 +63,8 @@ Builds:
 
 AutoUpdateMode: Version v%v
 UpdateCheckMode: Tags
-CurrentVersion: 0.9.0
-CurrentVersionCode: 35
+CurrentVersion: 0.10.0
+CurrentVersionCode: 36
 ```
 
 The `rm` entries remove binary test fixtures that are not part of the release
