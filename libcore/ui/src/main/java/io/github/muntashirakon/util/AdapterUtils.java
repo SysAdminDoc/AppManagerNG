@@ -212,9 +212,12 @@ public final class AdapterUtils {
     private static void fixTextSelectionInView(@Nullable View view) {
         if (view instanceof TextView) {
             TextView tv = (TextView) view;
-            // Apply the enabled toggle workaround
-            tv.setEnabled(false);
-            tv.setEnabled(true);
+            // Only selectable text needs the enabled toggle. Buttons and switches are TextViews too, and the toggle
+            // turned one its row had turned off back on (#92, #61), so anything else keeps the state it was bound with.
+            if (tv.isTextSelectable() && tv.isEnabled()) {
+                tv.setEnabled(false);
+                tv.setEnabled(true);
+            }
         } else if (view instanceof ViewGroup) {
             // If it's a ViewGroup, recurse into children
             ViewGroup vg = (ViewGroup) view;

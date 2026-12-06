@@ -77,6 +77,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A failed backup or conversion closes its checksum file before it removes the unfinished folder.
 - The "Pause apps during data backup" switch shows its saved setting. It showed off even while it was on, and so did the cross-script search and "App rows follow the sort order" switches in Appearance (issue #31).
 - In Hungarian, a failed uninstall names the app it couldn't remove. The message used to be empty.
+- A greyed-out Start, Send or Query button, or the INTERNET switch when it can't be changed, no longer turns back on when its row scrolls into view or opens. Every button and switch in the App Details lists keeps the state it was given (issues #92 and #61).
 
 ## v0.9.0, 2026-11-22
 
