@@ -55,7 +55,10 @@ final class NotificationFilterEngine {
         /** Whether the root server is up, for a removal a listener isn't allowed. */
         boolean isRoot();
 
-        /** Whether a snoozed notification can be brought back early (root or ADB, Android 11 and later). */
+        /**
+         * Whether a snoozed notification can be brought back early (Android 11 and later, in every mode: right away
+         * with root or ADB, a moment later without).
+         */
         boolean canUnsnooze();
 
         /** Hides another app's notification for a while (Android 8 and later). @return Whether it was asked. */

@@ -677,7 +677,7 @@ public class NotificationFilterEngineTest {
         mEngine.onPosted(first);
         String copyTag = NotificationReposter.copyTag(first.getKey());
 
-        // Without root or ADB it stays snoozed, and its copy shows the update, so nothing is lost.
+        // Below Android 11 it stays snoozed, and its copy shows the update, so nothing is lost.
         mShade.snoozed.add(withFlags(CHAT, 3, "Upload done", Notification.FLAG_ONGOING_EVENT));
         mEngine.onPosted(notification(SHOP, 9, "Something else"));
         assertEquals("Upload done", text(mShade.posted.get(copyTag)));
@@ -818,7 +818,7 @@ public class NotificationFilterEngineTest {
 
         rules(rule("upload", Action.SILENT));
         mEngine.sweep();
-        assertEquals("no root or ADB: it stays hidden and the copy stays", 0, count("unsnooze " + upload.getKey()));
+        assertEquals("below Android 11: it stays hidden and the copy stays", 0, count("unsnooze " + upload.getKey()));
         assertNotNull(mShade.posted.get(copyTag));
 
         mShade.canUnsnooze = true;

@@ -3,8 +3,11 @@
 package io.github.muntashirakon.AppManager.notificationfilter;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import android.app.NotificationManager;
+import android.os.Build;
 import android.service.notification.NotificationListenerService.Ranking;
 import android.service.notification.NotificationListenerService.RankingMap;
 
@@ -13,6 +16,7 @@ import androidx.annotation.NonNull;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -37,6 +41,31 @@ public class NotificationFilterServiceTest {
         assertEquals(NotificationManager.IMPORTANCE_LOW, NotificationFilterService.importanceIn(KEY, null, withIt));
         assertEquals(-1, NotificationFilterService.importanceIn(KEY, null, newerWithoutIt));
         assertEquals(-1, NotificationFilterService.importanceIn(KEY, null, null));
+    }
+
+    /**
+     * #32: in No-root mode a notification snoozed by a rule that was then deleted stayed hidden until its snooze ran
+     * out, up to 12 hours, since only root or ADB could bring it back. On Android 11 and later a moment's snooze
+     * replaces the long one in every mode.
+     */
+    @Test
+    public void aSnoozedNotificationCanBeBroughtBackWithoutRoot() throws Exception {
+        assertTrue(listenerShade().canUnsnooze());
+    }
+
+    @Test
+    @Config(sdk = Build.VERSION_CODES.Q)
+    public void belowAndroid11TheSnoozeHasToRunOut() throws Exception {
+        assertFalse(listenerShade().canUnsnooze());
+    }
+
+    /** The service's own shade, in No-root mode as the tests run. */
+    @NonNull
+    private static NotificationFilterEngine.Shade listenerShade() throws Exception {
+        Class<?> type = Class.forName(NotificationFilterService.class.getName() + "$ListenerShade");
+        Constructor<?> constructor = type.getDeclaredConstructor(NotificationFilterService.class);
+        constructor.setAccessible(true);
+        return (NotificationFilterEngine.Shade) constructor.newInstance(new NotificationFilterService());
     }
 
     @NonNull

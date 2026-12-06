@@ -20,11 +20,14 @@ import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.LruCache;
 
+import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
+
+import java.lang.ref.WeakReference;
 
 import io.github.muntashirakon.AppManager.i18n.LanguagePackCompat;
 import io.github.muntashirakon.AppManager.ipc.LocalServices;
@@ -42,6 +45,15 @@ import io.github.muntashirakon.AppManager.utils.UIUtils;
  */
 public class NotificationFilterService extends NotificationListenerService {
     private static final String TAG = "NotificationFilterService";
+    /**
+     * Without root or ADB a snoozed notification is snoozed again for this long, and comes back when it runs out.
+     * Android 11 and later snooze one that's already snoozed again.
+     */
+    static final long BRING_BACK_MILLIS = 1000;
+
+    /** The listener while Android has it connected. It runs in the app's own process. */
+    @Nullable
+    private static WeakReference<NotificationFilterService> sConnected;
 
     @Nullable
     private NotificationFilterEngine mEngine;
@@ -106,7 +118,24 @@ public class NotificationFilterService extends NotificationListenerService {
         if (mSettings != null) {
             mSettings.registerRulesListener(mOnRulesChanged);
         }
+        sConnected = new WeakReference<>(this);
         scheduleCheck();
+    }
+
+    /**
+     * Applies the rules to what's in the shade and to what's snoozed, as saving a rule does. What no rule takes any
+     * more comes back.
+     *
+     * @return Whether the listener is connected, so there was something to check.
+     */
+    @MainThread
+    public static boolean reevaluate() {
+        NotificationFilterService service = sConnected != null ? sConnected.get() : null;
+        if (service == null || !service.mConnected) {
+            return false;
+        }
+        service.mHandler.post(service.mOnRulesChanged);
+        return true;
     }
 
     @Override
@@ -123,7 +152,11 @@ public class NotificationFilterService extends NotificationListenerService {
 
     private void stopWatching() {
         mConnected = false;
+        if (sConnected != null && sConnected.get() == this) {
+            sConnected = null;
+        }
         mHandler.removeCallbacks(mCheck);
+        mHandler.removeCallbacks(mOnRulesChanged);
         if (mStopReceiverRegistered) {
             unregisterReceiver(mPackageStopped);
             mStopReceiverRegistered = false;
@@ -239,10 +272,13 @@ public class NotificationFilterService extends NotificationListenerService {
 
         @Override
         public boolean canUnsnooze() {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                // "cmd notification unsnooze" came with Android 11.
-                return false;
-            }
+            // "cmd notification unsnooze" and snoozing one that's already snoozed both came with Android 11. Below it a
+            // snooze has to run out.
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
+        }
+
+        /** Whether "cmd notification unsnooze" can be run, which needs root or ADB. */
+        private boolean canRunUnsnooze() {
             if (Ops.isDirectRoot()) {
                 return true;
             }
@@ -286,10 +322,16 @@ public class NotificationFilterService extends NotificationListenerService {
 
         @Override
         public void unsnooze(@NonNull String key) {
+            if (!canRunUnsnooze()) {
+                // No root or ADB: a moment's snooze replaces the long one.
+                snooze(key, BRING_BACK_MILLIS);
+                return;
+            }
             ThreadUtils.postOnBackgroundThread(() -> {
                 Runner.Result result = Runner.runCommand(new String[]{"cmd", "notification", "unsnooze", key});
                 if (!result.isSuccessful()) {
                     Log.w(TAG, "Could not bring back a snoozed notification: %s", result.getOutput());
+                    mHandler.post(() -> snooze(key, BRING_BACK_MILLIS));
                 }
             });
         }

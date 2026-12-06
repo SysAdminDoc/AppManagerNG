@@ -2609,6 +2609,9 @@
     <string name="notification_filter_rules_summary">Checked from the top. The first rule that matches decides.</string>
     <string name="notification_filter_flash_note">Silent and Vibrate only post a quiet copy and remove the original, so its pop-up may flash for a moment.</string>
     <string name="notification_filter_rules_empty">No rules yet.</string>
+    <string name="notification_filter_reevaluate">Re-evaluate notifications</string>
+    <string name="notification_filter_reevaluated">Checking what\'s shown and snoozed against the rules</string>
+    <string name="notification_filter_reevaluate_no_access">Notification access is off, so there\'s nothing to check</string>
     <string name="notification_filter_rule_add">Add rule</string>
     <string name="notification_filter_rule_move_up">Move up</string>
     <string name="notification_filter_rule_move_down">Move down</string>

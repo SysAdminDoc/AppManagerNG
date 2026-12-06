@@ -4,6 +4,7 @@ package io.github.muntashirakon.AppManager.notificationfilter;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -11,7 +12,10 @@ import static org.junit.Assert.fail;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Application;
+import android.app.Notification;
 import android.content.Intent;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AutoCompleteTextView;
@@ -32,9 +36,14 @@ import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
+import org.robolectric.android.controller.ServiceController;
+import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowNotificationListenerService;
+import org.robolectric.shadows.ShadowToast;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import io.github.muntashirakon.AppManager.R;
@@ -130,6 +139,63 @@ public class NotificationFilterActivityTest {
 
         assertEquals(0, activity.getRulesList().getChildCount());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.rules_empty).getVisibility());
+    }
+
+    /** #32: the menu can check everything again on demand, which is what saving or deleting a rule does. */
+    @Test
+    public void reevaluateAppliesTheRulesToWhatIsAlreadyShown() {
+        mSettings.setRules(Collections.singletonList(
+                new NotificationFilterRule("s", "Sale", null, Field.ANY, "sale", false, Action.BLOCK)));
+        ServiceController<NotificationFilterService> service =
+                Robolectric.buildService(NotificationFilterService.class).create();
+        service.get().onListenerConnected();
+        try {
+            // Already in the shade when the listener connected, as after a rule the shade wasn't checked against
+            ShadowNotificationListenerService shade = Shadow.extract(service.get());
+            shade.addActiveNotification("com.example.shop", 1, new Notification.Builder(mApp, "offers")
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle("Big sale today")
+                    .build());
+            NotificationFilterActivity activity = openFilter();
+
+            assertTrue(activity.onOptionsItemSelected(reevaluateItem(activity)));
+            ShadowLooper.idleMainLooper();
+
+            assertEquals(0, service.get().getActiveNotifications().length);
+            assertEquals(mApp.getString(resId("string", "notification_filter_reevaluated")),
+                    String.valueOf(ShadowToast.getTextOfLatestToast()));
+        } finally {
+            service.get().onListenerDisconnected();
+            service.destroy();
+        }
+    }
+
+    @Test
+    public void reevaluateSaysWhenThereIsNoListener() {
+        NotificationFilterActivity activity = openFilter();
+
+        assertTrue(activity.onOptionsItemSelected(reevaluateItem(activity)));
+
+        assertEquals(mApp.getString(resId("string", "notification_filter_reevaluate_no_access")),
+                String.valueOf(ShadowToast.getTextOfLatestToast()));
+    }
+
+    @NonNull
+    private MenuItem reevaluateItem(@NonNull NotificationFilterActivity activity) {
+        int id = resId("id", "action_reevaluate");
+        assertNotEquals("The menu has a Re-evaluate notifications item", 0, id);
+        Menu menu = shadowOf(activity).getOptionsMenu();
+        assertNotNull(menu);
+        MenuItem item = menu.findItem(id);
+        assertNotNull(item);
+        assertEquals(mApp.getString(resId("string", "notification_filter_reevaluate")), item.getTitle().toString());
+        return item;
+    }
+
+    /** Looked up by name, so these tests also run against a build without the item. */
+    private int resId(@NonNull String type, @NonNull String name) {
+        int id = mApp.getResources().getIdentifier(name, type, mApp.getPackageName());
+        return id != 0 ? id : mApp.getResources().getIdentifier(name, type, R.class.getPackage().getName());
     }
 
     @Test

@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.LayoutInflater;
+import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
@@ -118,9 +119,21 @@ public class NotificationFilterActivity extends BaseActivity {
     }
 
     @Override
+    public boolean onCreateOptionsMenu(@NonNull Menu menu) {
+        getMenuInflater().inflate(R.menu.activity_notification_filter_actions, menu);
+        return super.onCreateOptionsMenu(menu);
+    }
+
+    @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         if (item.getItemId() == android.R.id.home) {
             finish();
+            return true;
+        }
+        if (item.getItemId() == R.id.action_reevaluate) {
+            // Rules are applied on their own when they change. This is for when something still looks wrong.
+            UIUtils.displayShortToast(NotificationFilterService.reevaluate() ? R.string.notification_filter_reevaluated
+                    : R.string.notification_filter_reevaluate_no_access);
             return true;
         }
         return super.onOptionsItemSelected(item);
