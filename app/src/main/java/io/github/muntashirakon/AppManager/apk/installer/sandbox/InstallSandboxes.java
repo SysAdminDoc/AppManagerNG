@@ -185,7 +185,8 @@ public final class InstallSandboxes {
         int max = parseMaxUsers(sShell.run("pm", "get-max-users").output);
         int current = countUsers(sShell.run("pm", "list", "users").output);
         if (max > 0 && current >= max) {
-            throw new SandboxException(context.getString(R.string.install_sandbox_user_limit, max));
+            throw new SandboxException(context.getResources().getQuantityString(R.plurals.install_sandbox_user_limit,
+                    max, max));
         }
         String userName = "Sandbox " + name;
         ShellResult result = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N

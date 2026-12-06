@@ -1853,8 +1853,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         Context context = requireContext();
         SearchableMultiChoiceDialogBuilder<ComponentRule> builder = new SearchableMultiChoiceDialogBuilder<>(context,
                 trackers, trackerChecklistNames(context, trackers))
-                .setTitle(getString(R.string.tracker_checklist_title, TrackerChecklist.countActive(trackers),
-                        trackers.size()))
+                .setTitle(TrackerChecklist.title(context, trackers))
                 .addSelections(TrackerChecklist.checkedAtStart(trackers))
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.apply, (dialog, which, selectedItems) -> {
@@ -2058,8 +2057,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         if (!tagCloud.trackerComponents.isEmpty() && !trackersRowShown) {
             List<ComponentRule> trackers = tagCloud.trackerComponents;
             CharSequence[] trackerComponentNames = trackerChecklistNames(context, trackers);
-            String title = getString(R.string.tracker_checklist_title, TrackerChecklist.countActive(trackers),
-                    trackers.size());
+            String title = TrackerChecklist.title(context, trackers);
             TagItem trackerTag = new TagItem();
             tagItems.add(trackerTag);
             trackerTag.setText(getResources().getQuantityString(R.plurals.no_of_trackers,

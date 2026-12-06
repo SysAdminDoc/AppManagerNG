@@ -36,6 +36,7 @@ public class InstallSandboxesTest {
     private final List<String> mCommands = new ArrayList<>();
     private InstallSandboxes.Shell mOriginal;
     private String mUsers;
+    private int mMaxUsers;
     private String mCreateOutput;
     private String mRemoveOutput;
     private String mInstallExistingOutput;
@@ -46,6 +47,7 @@ public class InstallSandboxesTest {
         mContext = RuntimeEnvironment.getApplication();
         mOriginal = InstallSandboxes.sShell;
         mUsers = "Users:\n\tUserInfo{0:Owner:c13} running\n\tUserInfo{10:Work profile:1030} running\n";
+        mMaxUsers = 4;
         mCreateOutput = "Success: created user id 11\n";
         mRemoveOutput = "Success: removed user\n";
         mInstallExistingOutput = "Package com.example.untrusted installed for user: 0\n";
@@ -53,7 +55,7 @@ public class InstallSandboxesTest {
             String joined = String.join(" ", command);
             mCommands.add(joined);
             if (joined.equals("pm get-max-users")) {
-                return new InstallSandboxes.ShellResult(0, "Maximum supported users: 4\n");
+                return new InstallSandboxes.ShellResult(0, "Maximum supported users: " + mMaxUsers + "\n");
             }
             if (joined.equals("pm list users")) {
                 return new InstallSandboxes.ShellResult(0, mUsers);
@@ -121,10 +123,26 @@ public class InstallSandboxesTest {
                 InstallSandboxes.createSandboxUser(mContext, "com.example.untrusted");
                 fail("The limit must stop the create");
             } catch (InstallSandboxes.SandboxException e) {
-                assertEquals(mContext.getString(R.string.install_sandbox_user_limit, 4), e.getMessage());
+                assertEquals("This device allows 4 users and has no room for another. Purge a sandbox or remove a "
+                        + "user first.", e.getMessage());
             }
             for (String command : mCommands) {
                 assertTrue(command, !command.startsWith("pm create-user"));
+            }
+            return null;
+        });
+    }
+
+    @Test
+    public void aOneUserDeviceSaysUserNotUsers() throws Exception {
+        mMaxUsers = 1;
+        withPrivileges(() -> {
+            try {
+                InstallSandboxes.createSandboxUser(mContext, "com.example.untrusted");
+                fail("The limit must stop the create");
+            } catch (InstallSandboxes.SandboxException e) {
+                assertEquals("This device allows 1 user and has no room for another. Purge a sandbox or remove a "
+                        + "user first.", e.getMessage());
             }
             return null;
         });

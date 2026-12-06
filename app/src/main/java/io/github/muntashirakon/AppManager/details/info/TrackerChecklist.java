@@ -2,6 +2,8 @@
 
 package io.github.muntashirakon.AppManager.details.info;
 
+import android.content.Context;
+
 import androidx.annotation.NonNull;
 
 import java.util.ArrayList;
@@ -9,6 +11,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
+import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.rules.struct.ComponentRule;
 
 /**
@@ -49,6 +52,16 @@ public final class TrackerChecklist {
             }
         }
         return active;
+    }
+
+    /**
+     * The checklist's title: how many of the tracker components are still active.
+     */
+    @NonNull
+    public static String title(@NonNull Context context, @NonNull List<ComponentRule> trackers) {
+        int active = countActive(trackers);
+        return context.getResources().getQuantityString(R.plurals.tracker_checklist_title, active, active,
+                trackers.size());
     }
 
     /**

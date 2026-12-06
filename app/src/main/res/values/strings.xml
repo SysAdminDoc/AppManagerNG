@@ -3187,7 +3187,11 @@
         <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> tracker component blocked</item>
         <item quantity="other">All <xliff:g id="count" example="24">%1$d</xliff:g> tracker components blocked</item>
     </plurals>
-    <string name="tracker_checklist_title">Tracker components: <xliff:g id="active" example="5">%1$d</xliff:g> of <xliff:g id="total" example="24">%2$d</xliff:g> active</string>
+    <!-- The quantity is the number of active components (the first number) -->
+    <plurals name="tracker_checklist_title">
+        <item quantity="one">Tracker components: <xliff:g id="active" example="1">%1$d</xliff:g> of <xliff:g id="total" example="24">%2$d</xliff:g> active</item>
+        <item quantity="other">Tracker components: <xliff:g id="active" example="5">%1$d</xliff:g> of <xliff:g id="total" example="24">%2$d</xliff:g> active</item>
+    </plurals>
     <string name="dangerous_permissions_only">Dangerous only</string>
     <string name="component_run_filter_can_run">Can run in current mode</string>
     <string name="component_run_filter_needs_privilege">Needs root, Shizuku or ADB</string>
@@ -4485,7 +4489,10 @@
     <string name="install_sandbox_new">New isolated sandbox</string>
     <string name="install_sandbox_selected">Installs into a new Android user of its own, started in the background. Manage it in Settings, Installer, Sandboxes.</string>
     <string name="install_sandbox_needs_privileges">Sandboxes need root or ADB mode. Only the shell or root can create and remove Android users.</string>
-    <string name="install_sandbox_user_limit">This device allows %1$d users and has no room for another. Purge a sandbox or remove a user first.</string>
+    <plurals name="install_sandbox_user_limit">
+        <item quantity="one">This device allows %1$d user and has no room for another. Purge a sandbox or remove a user first.</item>
+        <item quantity="other">This device allows %1$d users and has no room for another. Purge a sandbox or remove a user first.</item>
+    </plurals>
     <string name="install_sandbox_create_failed">Android didn\'t create the sandbox user: %1$s</string>
     <string name="install_sandbox_promote_failed">Couldn\'t install the app in your profile: %1$s</string>
     <string name="install_sandbox_remove_failed">Couldn\'t remove the sandbox user: %1$s</string>
@@ -4697,7 +4704,10 @@
     <string name="op_history_empty_filtered_message">Clear filters or search text to show saved operations.</string>
     <string name="op_history_status_loading">Loading operation history…</string>
     <string name="op_history_filter_hint">Filter package, operation, mode, or target</string>
-    <string name="op_history_filters_active">Filters · %1$d active</string>
+    <plurals name="op_history_filters_active">
+        <item quantity="one">Filters · %1$d active</item>
+        <item quantity="other">Filters · %1$d active</item>
+    </plurals>
     <string name="op_history_filter_last_24h">24 hours</string>
     <string name="op_history_filter_last_7d">7 days</string>
     <string name="op_history_settings_summary">Review, filter, export, rerun, and clean up saved operation history.</string>

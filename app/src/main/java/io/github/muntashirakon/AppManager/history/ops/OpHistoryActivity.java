@@ -319,6 +319,17 @@ public class OpHistoryActivity extends BaseActivity {
         return count;
     }
 
+    /**
+     * The Filters button's text: plain "Filters", or how many filter chips are on.
+     */
+    @NonNull
+    static String getFiltersButtonLabel(@NonNull Context context, int activeChipFilterCount) {
+        return activeChipFilterCount == 0
+                ? context.getString(R.string.filters)
+                : context.getResources().getQuantityString(R.plurals.op_history_filters_active, activeChipFilterCount,
+                activeChipFilterCount);
+    }
+
     private void applyIntentFilters(@Nullable Intent intent) {
         if (intent == null || (!intent.hasExtra(OpHistoryManager.EXTRA_FILTER_TYPE)
                 && !intent.hasExtra(OpHistoryManager.EXTRA_FILTER_STATUS))) {
@@ -387,9 +398,7 @@ public class OpHistoryActivity extends BaseActivity {
                 && filteredList.isEmpty();
         updateHistorySummary(filteredList);
         int activeChipFilterCount = getActiveChipFilterCount();
-        mFiltersButton.setText(activeChipFilterCount == 0
-                ? getString(R.string.filters)
-                : getString(R.string.op_history_filters_active, activeChipFilterCount));
+        mFiltersButton.setText(getFiltersButtonLabel(this, activeChipFilterCount));
         mChipClearFilters.setVisibility(hasActiveFilters ? View.VISIBLE : View.GONE);
         invalidateOptionsMenu();
         if (hasFilteredOutAllHistory) {

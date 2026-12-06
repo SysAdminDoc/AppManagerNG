@@ -4069,7 +4069,12 @@
     <string name="op_history_empty_filtered_message">Очистите фильтры или текст поиска, чтобы показать сохранённые операции.</string>
     <string name="op_history_status_loading">Загрузка истории операций…</string>
     <string name="op_history_filter_hint">Фильтр по пакету, операции, режиму или цели</string>
-    <string name="op_history_filters_active">Фильтры · активных: %1$d</string>
+    <plurals name="op_history_filters_active">
+        <item quantity="one">Фильтры · активных: %1$d</item>
+        <item quantity="few">Фильтры · активных: %1$d</item>
+        <item quantity="many">Фильтры · активных: %1$d</item>
+        <item quantity="other">Фильтры · активных: %1$d</item>
+    </plurals>
     <string name="op_history_filter_last_24h">24 часа</string>
     <string name="op_history_filter_last_7d">7 дней</string>
     <string name="op_history_settings_summary">Просмотр, фильтрация, экспорт, повтор и очистка сохранённой истории операций.</string>
