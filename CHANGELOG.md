@@ -5,7 +5,24 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+- Uses Permissions has a "Dangerous only" filter, and the dangerous permissions row and chip in App Info open that list instead of revoking right away. Only the Revoke button revokes (issue #99).
+- App Info shows trackers in one row with how many are active, and it opens a checklist where you pick which ones to block (issue #104).
+- Hide moved to the overflow menu, and the action rail has a button for Android's own App info page. Unhide stays where it was (issue #104).
+- Tracker components show in bold in the component tabs (issue #104).
+- Tapping a tracker badge opens that tracker's details, and a long press copies its name (issue #107).
+- Uses Permissions and App Ops rows have a Copy action. Uses Permissions can be searched by description, and App Ops by label and description (issue #107).
+- The component tabs have a run filter that shows what can run now and what needs root, Shizuku or ADB (issue #92).
+- The "Rules not applied" banner has an Apply link (issue #101).
+
 ### Fixed
+- Revoking permissions or blocking trackers while an App Details tab reloads no longer crashes the app (issue #98).
+- "Revoke dangerous permissions" in App Info works before you've opened the Uses Permissions tab. It used to do nothing until then (issue #98).
+- A component switch unblocks on the second tap instead of blocking again (issue #102).
+- When Android refuses part of a blocking rule you get a clear message, and the rules stay saved (issue #102).
+- Valid IFW rule files no longer log a parse warning each time they're read (issue #102).
+- "Apply saved rules" applies them. It used to turn the rules off and flip the switches back. The menu item shows a check icon once they're applied (issue #106).
+- Start, Send and Query buttons in the component tabs update when root, Shizuku or ADB comes or goes (issue #92).
 - Component rules and tracker blocking work in root mode again (issues #98 and #102). Saving the rule file synced the pipe to the server instead of the file itself, so the write failed before the rule was published. Each save now goes through its own staging file that's synced and then swapped in. From [citrine](https://github.com/ci-r) in PR #117.
 - Block trackers, Unblock and batch rule operations say Failed when the rules couldn't be applied, instead of Done, and Operation history records the real result (issue #102). From [citrine](https://github.com/ci-r) in PR #117.
 - App Info no longer crashes with an index error when a refresh lands while the list is still being built (issue #98). From [citrine](https://github.com/ci-r) in PR #117.
@@ -18,7 +35,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The file manager shows its create button in root-only folders again, and Permission Inspector reads Usage access in Root mode instead of showing Unknown (issue #110).
 - Permission Inspector keeps its scroll position when it reloads, the terminal no longer prints a tty warning when it starts, and Huawei EMUI phones get their own background activity and Do Not Disturb settings pages (issue #62).
 - Uninstall in App Info works the same way as on the main list, keep data option included, and offers Android's own uninstaller if it fails (issue #81).
-- Operation history's sort menu picks one order at a time, the new profile name hint is up to date, language templates show how much is translated, and the Debloater marks frozen apps and names its freeze action to match (issue #95).
+- Operation history's sort menu picks one order at a time, profile name fields no longer claim spaces aren't allowed, language templates show how much is translated, and the Debloater marks frozen apps and names its freeze action to match (issue #95).
 
 ## v0.9.0, 2026-11-22
 
