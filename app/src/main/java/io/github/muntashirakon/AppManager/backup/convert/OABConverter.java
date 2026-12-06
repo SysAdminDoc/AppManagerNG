@@ -257,6 +257,10 @@ public class OABConverter extends Converter {
             if (mSourceCrypto != null) {
                 mSourceCrypto.close();
             }
+            // An open checksums.txt keeps the staging folder from being deleted (on Windows) and leaks its handle
+            if (mChecksum != null) {
+                mChecksum.close();
+            }
             mBackupItem.cleanup();
             if (backupSuccess) {
                 BackupUtils.putBackupToDbAndBroadcast(ContextUtils.getContext(), mDestMetadata);

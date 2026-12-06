@@ -183,13 +183,17 @@ class BackupOp implements Closeable {
                 mChecksum.add(CERT_PREFIX + i, certChecksums[i]);
             }
         } catch (Exception e) {
-            mBackupItem.cleanup();
+            close();
             throw new BackupException("Failed to create checksum file.", e);
         }
     }
 
     @Override
     public void close() {
+        // An open checksums.txt keeps the staging folder from being deleted (on Windows) and leaks its handle
+        if (mChecksum != null) {
+            mChecksum.close();
+        }
         mBackupItem.cleanup();
     }
 

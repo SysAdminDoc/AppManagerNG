@@ -168,6 +168,10 @@ public class SBConverter extends Converter {
         } catch (Exception th) {
             throw new BackupException("Unknown error occurred.", th);
         } finally {
+            // An open checksums.txt keeps the staging folder from being deleted (on Windows) and leaks its handle
+            if (mChecksum != null) {
+                mChecksum.close();
+            }
             mBackupItem.cleanup();
             cleanupCachedApk();
             if (backupSuccess) {
