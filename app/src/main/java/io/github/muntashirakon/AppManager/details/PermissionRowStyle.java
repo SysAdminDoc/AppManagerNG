@@ -10,35 +10,44 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.widget.TextView;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
 
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
 
 /**
- * How a permission or app op row tells a dangerous permission apart: a bold title and protection line on the
- * theme's error container, with the protection line in the matching on-container color. Both colors come from the
- * theme, so the row reads in the light, dark and pure black themes.
+ * How a permission or app op row tells a dangerous permission apart: a bold title and protection line on a faint
+ * red tint, with the protection line in the theme's error color.
+ * <p>
+ * The tint is a plain red at about 14% over the page's surface rather than the theme's error container, which is an
+ * opaque pastel peach in Material themes and washed the text out, worst in the dark theme and for color blind users
+ * (#43). The text keeps the page's own colors, so it reads in the light, dark and pure black themes.
  * <p>
  * The emphasis is spans on the text the adapter just set, so a recycled row loses it with its next text. Only the
  * card's background needs putting back, which a normal row does.
  */
 public final class PermissionRowStyle {
+    /** #D32F2F at 0x24 alpha, laid over the surface so the card stays opaque. */
+    @ColorInt
+    static final int DANGER_TINT = 0x24D32F2F;
+
     private PermissionRowStyle() {
     }
 
     public static void apply(@NonNull MaterialCardView card, @NonNull TextView title, @NonNull TextView protection,
                              boolean dangerous) {
+        int surface = MaterialColors.getColor(card, com.google.android.material.R.attr.colorSurface);
         if (!dangerous) {
-            card.setCardBackgroundColor(MaterialColors.getColor(card, com.google.android.material.R.attr.colorSurface));
+            card.setCardBackgroundColor(surface);
             return;
         }
-        card.setCardBackgroundColor(MaterialColors.getColor(card,
-                com.google.android.material.R.attr.colorErrorContainer));
+        card.setCardBackgroundColor(ColorUtils.compositeColors(DANGER_TINT, surface));
         title.setText(bold(title.getText(), null));
         protection.setText(bold(protection.getText(), MaterialColors.getColor(protection,
-                com.google.android.material.R.attr.colorOnErrorContainer)));
+                androidx.appcompat.R.attr.colorError)));
     }
 
     @NonNull

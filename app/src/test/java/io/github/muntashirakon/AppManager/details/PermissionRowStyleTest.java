@@ -10,12 +10,13 @@ import static org.junit.Assert.assertTrue;
 import android.app.Activity;
 import android.graphics.Typeface;
 import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.StyleRes;
+import androidx.core.graphics.ColorUtils;
 
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
@@ -24,39 +25,72 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 
 import io.github.muntashirakon.AppManager.R;
 
 /**
  * Issue 43: a dangerous permission only differed by a border the row style draws zero wide, so it looked like any
- * other row. It now reads bold on the theme's error container, in the light, dark and pure black themes.
+ * other row. It then read bold on the theme's error container, an opaque peach that washed the text out. The row is
+ * now a faint red, a plain red at 10 to 15% over the page, with readable text in the light, dark and pure black
+ * themes.
  */
 @RunWith(RobolectricTestRunner.class)
 public class PermissionRowStyleTest {
-    private static final int[] THEMES = {R.style.AppTheme_V2, R.style.AppTheme_V2_Dark, R.style.AppTheme_V2_Amoled};
+    /** The app's theme by day and at night, and pure black, which is only used at night. */
+    private static final String[] MODES = {"day", "night", "pure black"};
+    private static final int RED = 0xFFD32F2F;
+    /** 10% and 15% of 255 */
+    private static final int LOWEST_ALPHA = 0x1A;
+    private static final int HIGHEST_ALPHA = 0x26;
 
     @Test
-    public void aDangerousRowIsBoldOnTheErrorContainer() {
-        for (int theme : THEMES) {
-            MaterialCardView card = row(theme);
+    public void aDangerousRowIsBoldOnAFaintRedTint() {
+        for (String mode : MODES) {
+            MaterialCardView card = row(mode);
             TextView title = card.findViewById(R.id.perm_name);
             TextView protection = card.findViewById(R.id.perm_protection_level);
 
             PermissionRowStyle.apply(card, title, protection, true);
 
-            int errorContainer = MaterialColors.getColor(card, com.google.android.material.R.attr.colorErrorContainer);
+            int background = card.getCardBackgroundColor().getDefaultColor();
             int surface = MaterialColors.getColor(card, com.google.android.material.R.attr.colorSurface);
             assertTrue(isBold(title));
             assertTrue(isBold(protection));
-            assertEquals(errorContainer, card.getCardBackgroundColor().getDefaultColor());
-            assertNotEquals("the tint has to show against the page", surface, errorContainer);
+            assertNotEquals("the tint has to show against the page", surface, background);
+            assertTrue("not a faint red over the page: " + Integer.toHexString(background),
+                    isFaintRedOver(background, surface));
+            assertTrue("title contrast by " + mode,
+                    ColorUtils.calculateContrast(title.getCurrentTextColor(), background) >= 4.5);
+            assertTrue("protection line contrast by " + mode,
+                    ColorUtils.calculateContrast(spanColor(protection), background) >= 4.5);
         }
+    }
+
+    private static boolean isFaintRedOver(int background, int surface) {
+        for (int alpha = LOWEST_ALPHA; alpha <= HIGHEST_ALPHA; ++alpha) {
+            if (ColorUtils.compositeColors(ColorUtils.setAlphaComponent(RED, alpha), surface) == background) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int spanColor(@NonNull TextView view) {
+        CharSequence text = view.getText();
+        if (text instanceof Spanned) {
+            ForegroundColorSpan[] spans = ((Spanned) text).getSpans(0, text.length(), ForegroundColorSpan.class);
+            if (spans.length > 0) {
+                return spans[spans.length - 1].getForegroundColor();
+            }
+        }
+        return view.getCurrentTextColor();
     }
 
     @Test
     public void aNormalRowKeepsThePlainLook() {
-        for (int theme : THEMES) {
-            MaterialCardView card = row(theme);
+        for (String mode : MODES) {
+            MaterialCardView card = row(mode);
             TextView title = card.findViewById(R.id.perm_name);
             TextView protection = card.findViewById(R.id.perm_protection_level);
 
@@ -71,7 +105,7 @@ public class PermissionRowStyleTest {
 
     @Test
     public void aRecycledRowLosesTheDangerLook() {
-        MaterialCardView card = row(R.style.AppTheme_V2);
+        MaterialCardView card = row("day");
         TextView title = card.findViewById(R.id.perm_name);
         TextView protection = card.findViewById(R.id.perm_protection_level);
         PermissionRowStyle.apply(card, title, protection, true);
@@ -100,9 +134,11 @@ public class PermissionRowStyleTest {
     }
 
     @NonNull
-    private static MaterialCardView row(@StyleRes int theme) {
+    private static MaterialCardView row(@NonNull String mode) {
+        // The app's theme takes its night colors from values-night, as Prefs.Appearance.getAppTheme() picks it
+        RuntimeEnvironment.setQualifiers(mode.equals("day") ? "+notnight" : "+night");
         Activity activity = Robolectric.buildActivity(Activity.class).create().get();
-        activity.setTheme(theme);
+        activity.setTheme(mode.equals("pure black") ? R.style.AppTheme_V2_Amoled : R.style.AppTheme_V2);
         FrameLayout parent = new FrameLayout(activity);
         activity.setContentView(parent);
         MaterialCardView card = (MaterialCardView) activity.getLayoutInflater()
