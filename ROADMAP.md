@@ -1284,3 +1284,23 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
   Touches: the Save APK flow's notification permission request.
   Acceptance: the prompt shows at most once per denial as Android allows, with a test if code changes.
   Complexity: S
+
+## Found During Device Pass 5 (2026-12-06)
+
+- [ ] P3: "Select all" stays checked when only some items are selected
+  Why: on the S22, after unticking one item the main list's and the Features dialog's "Select all" box stayed checked.
+  Touches: the main list's selection header and the Features dialog's select-all row.
+  Acceptance: the box shows checked only when every item is, and partial when some are, with a test for each list.
+  Complexity: S
+
+- [ ] P3: Russian strings still in English
+  Why: with the app in Russian, the tracker checklist title (`tracker_checklist_title` has no `values-ru` entry), "Related words", "This user (0)" and the App Ops descriptions stayed English, and the Credential provider chip read only "Нет".
+  Touches: `values-ru/strings.xml` and the chip's format string.
+  Acceptance: those screens read in Russian, and the chip shows its label with the value.
+  Complexity: S
+
+- [ ] P3: The file manager detects archive formats on the main thread
+  Why: the selection menu (`FmFragment.onSelectionChange`) and the row menu (`FmAdapter`) call `ArchiveFormat.detect`, which reads the file's first bytes, on the main thread. Slow or SAF storage can stall the list.
+  Touches: those two callers; the extract prompt already checks on a worker.
+  Acceptance: no file read on the main thread for either menu, checked with StrictMode in a test, and Extract still shows only for archives.
+  Complexity: S
