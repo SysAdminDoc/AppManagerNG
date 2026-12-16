@@ -42,10 +42,6 @@
   <a href="https://github.com/SysAdminDoc/AppManagerNG/issues">Report a problem</a>
 </p>
 
-<p align="center">
-  <img src="docs/marketing/appmanagerng-hero.png" alt="AppManagerNG package list, app details, and permission inspector" width="100%">
-</p>
-
 ## Android package control without the guesswork
 
 Android exposes only a small part of each installed app. AppManagerNG gives you the fuller picture: components, permissions, AppOps, trackers, signatures, storage, usage, native libraries, and the package manifest. Actions show what will change before they run, and the app records enough detail to make failures understandable.
