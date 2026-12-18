@@ -98,6 +98,22 @@ public class ActivityManagerCompatTest {
     }
 
     @Test
+    public void startRecordsAreTrimmedToTheNewestOnTheAppSide() {
+        // system_server hands back every record newest first (it throws when asked for fewer than it holds)
+        List<Integer> sixteen = new ArrayList<>();
+        for (int i = 16; i > 0; --i) {
+            sixteen.add(i);
+        }
+
+        assertEquals(Arrays.asList(16, 15, 14, 13, 12, 11, 10, 9, 8, 7),
+                ActivityManagerCompat.firstRecords(sixteen, 10));
+        assertEquals(sixteen, ActivityManagerCompat.firstRecords(sixteen, 0));
+        assertEquals(sixteen, ActivityManagerCompat.firstRecords(sixteen, 16));
+        assertEquals(sixteen, ActivityManagerCompat.firstRecords(sixteen, 100));
+        assertEquals(Collections.emptyList(), ActivityManagerCompat.firstRecords(Collections.emptyList(), 10));
+    }
+
+    @Test
     public void parseRunningAppProcesses() throws IOException {
         assert classLoader != null;
         File dumpSysFile = new File(classLoader.getResource("dumpsys_app_processes.txt").getFile());

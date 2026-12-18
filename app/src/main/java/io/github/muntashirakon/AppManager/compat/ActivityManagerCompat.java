@@ -281,7 +281,9 @@ public final class ActivityManagerCompat {
 
     /**
      * Fetches Android 15+ historical process start reasons ("why did this app start?") for any
-     * package via privileged {@code IActivityManager#getHistoricalProcessStartReasons}.
+     * package via privileged {@code IActivityManager#getHistoricalProcessStartReasons}, newest first.
+     *
+     * @param maxNum The most records to return, or 0 for all of them.
      */
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     @SuppressWarnings("unchecked")
@@ -292,9 +294,13 @@ public final class ActivityManagerCompat {
             IActivityManager am = getActivityManager();
             java.lang.reflect.Method method = am.getClass().getMethod(
                     "getHistoricalProcessStartReasons", String.class, int.class, int.class);
-            ParceledListSlice<ApplicationStartInfo> result =
-                    (ParceledListSlice<ApplicationStartInfo>) method.invoke(am, packageName, maxNum, userId);
-            return result != null ? result.getList() : Collections.emptyList();
+            // AppStartInfoTracker (Android 15, 16 and AOSP main) copies a package's records with
+            // results.addAll(size - maxNum, records) into an empty list, so any limit below the number of records
+            // it holds throws IndexOutOfBoundsException in system_server, and 0 means 16 while monitoring mode keeps
+            // up to 100. Asking for everything always copies from index 0; the limit is applied here instead.
+            ParceledListSlice<ApplicationStartInfo> result = (ParceledListSlice<ApplicationStartInfo>)
+                    method.invoke(am, packageName, Integer.MAX_VALUE, userId);
+            return result != null ? firstRecords(result.getList(), maxNum) : Collections.emptyList();
         } catch (NoSuchMethodException | LinkageError th) {
             HiddenApiFallbacks.log("ActivityManagerCompat", "getHistoricalProcessStartReasons", th);
             return Collections.emptyList();
@@ -302,6 +308,18 @@ public final class ActivityManagerCompat {
             Log.w("ActivityManagerCompat", th);
             return Collections.emptyList();
         }
+    }
+
+    /**
+     * The first {@code maxNum} records of a newest-first list, or all of them when {@code maxNum} is 0 or less.
+     */
+    @VisibleForTesting
+    @NonNull
+    static <T> List<T> firstRecords(@NonNull List<T> records, int maxNum) {
+        if (maxNum <= 0 || records.size() <= maxNum) {
+            return records;
+        }
+        return new ArrayList<>(records.subList(0, maxNum));
     }
 
     @SuppressWarnings("deprecation")
