@@ -79,11 +79,6 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Unblocked 2026-11-07: root, ADB and Shizuku all run on the emulators and phones, and any SAF file manager can be sideloaded for the check.
   Complexity: M
 
-- [ ] P2: Check App Info's Recent starts on an Android 15+ phone
-  Why: App Info lists `getHistoricalProcessStartReasons` records since 2026-12-18 (`AppInfoViewModel.recentStarts`, `ProcessStartReasonFormatter`), tested only on Robolectric.
-  Acceptance: on the S22 or S25, App Info for an app started from the launcher, by a push message and by a scheduled job shows a matching row each, newest first, with cold or warm start and process name, and an app that was force-stopped says so.
-  Complexity: S
-
 - [ ] P2: Form-factor-aware permission prompt gate (TV)
   Why: TV sideload users hit permission prompts they can't reach or that keep coming back (upstream #1823, PermissionManagerX #61). Wear OS isn't a target, so this covers TV only.
   Evidence: `utils/Utils.java:619` `isTv()` checks FEATURE_LEANBACK, but no permission prompt consults it.
