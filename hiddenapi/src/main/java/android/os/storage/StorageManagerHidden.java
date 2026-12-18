@@ -15,7 +15,6 @@ import misc.utils.HiddenUtil;
 
 @RefineAs(StorageManager.class)
 public class StorageManagerHidden {
-    @RequiresApi(Build.VERSION_CODES.M)
     public static /*final*/ int FLAG_FOR_WRITE = 1;  // 1 << 8 in later versions
 
     /**
@@ -26,7 +25,6 @@ public class StorageManagerHidden {
         return HiddenUtil.throwUOE();
     }
 
-    @RequiresApi(Build.VERSION_CODES.M)
     @NonNull
     public static StorageVolume[] getVolumeList(int userId, int flags) {
         return HiddenUtil.throwUOE(userId, flags);

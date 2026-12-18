@@ -3,7 +3,6 @@
 package io.github.muntashirakon.AppManager.self;
 
 import android.content.Context;
-import android.os.Build;
 import android.os.PowerManager;
 
 import androidx.annotation.IntDef;
@@ -44,7 +43,7 @@ public final class SelfBatteryOptimization {
     }
 
     public static boolean isSupported() {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.M;
+        return true;
     }
 
     public static boolean isExempt(@NonNull Context context) {

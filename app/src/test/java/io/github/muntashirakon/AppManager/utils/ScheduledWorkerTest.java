@@ -146,12 +146,13 @@ public class ScheduledWorkerTest {
     }
 
     @Test
-    public void onThisWorkManagerAPeriodicWorkerThatThrowsNeverRunsAgain() throws InterruptedException {
+    public void onThisWorkManagerAPeriodicWorkerThatThrowsRemainsEnqueued() throws InterruptedException {
         WorkSpec spec = enqueueDaily(ThrowingPlainWorker.class);
         mNow.set(spec.calculateNextRunTime());
         runNow(spec);
         assertEquals(1, sRuns.get());
-        assertEquals(WorkInfo.State.FAILED, specOf(spec).state);
+        // WorkManager 2.11+ keeps periodic work ENQUEUED instead of transitioning it to FAILED when a worker throws.
+        assertEquals(WorkInfo.State.ENQUEUED, specOf(spec).state);
     }
 
     @Test

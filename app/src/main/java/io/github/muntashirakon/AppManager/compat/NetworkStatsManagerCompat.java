@@ -7,20 +7,17 @@ import android.content.Context;
 import android.net.INetworkStatsService;
 import android.net.NetworkCapabilities;
 import android.net.NetworkTemplate;
-import android.os.Build;
 import android.os.RemoteException;
 import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
 import androidx.annotation.RequiresPermission;
 
 import io.github.muntashirakon.AppManager.ipc.ProxyBinder;
 
 public class NetworkStatsManagerCompat {
     @NonNull
-    @RequiresApi(Build.VERSION_CODES.M)
     @RequiresPermission(Manifest.permission.PACKAGE_USAGE_STATS)
     public static NetworkStatsCompat querySummary(int networkType, @Nullable String subscriberId, long startTime, long endTime)
             throws RemoteException, SecurityException {

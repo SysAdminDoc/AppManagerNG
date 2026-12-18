@@ -7,7 +7,6 @@ import android.os.Bundle;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.VisibleForTesting;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -79,7 +78,6 @@ public final class AutomationIntents {
         return action != null && ACTIONS.contains(action);
     }
 
-    @VisibleForTesting
     @Nullable
     static Integer getBatchOpForAction(@NonNull String action) {
         switch (action) {
@@ -206,7 +204,6 @@ public final class AutomationIntents {
         return new JSONObject(json);
     }
 
-    @VisibleForTesting
     @NonNull
     static String normalizeComponentName(@NonNull String packageName, @NonNull String componentName) {
         String trimmedComponent = componentName.trim();

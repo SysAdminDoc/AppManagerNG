@@ -87,7 +87,6 @@ public final class OpHistoryPruneScheduler {
                 .build();
     }
 
-    @VisibleForTesting
     static boolean shouldSchedule(int retentionDays) {
         return retentionDays > 0;
     }

@@ -5,7 +5,6 @@ package io.github.muntashirakon.AppManager.compat;
 import static io.github.muntashirakon.io.IoUtils.DEFAULT_BUFFER_SIZE;
 
 import android.content.Context;
-import android.os.Build;
 import android.os.Handler;
 import android.os.ParcelFileDescriptor;
 import android.os.Process;
@@ -24,7 +23,6 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.Locale;
 
-import dev.rikka.tools.refine.Refine;
 import io.github.muntashirakon.AppManager.self.SelfPermissions;
 
 // Copyright 2018 Fung Gwo <fythonx@gmail.com>
@@ -67,15 +65,7 @@ public final class StorageManagerCompat {
         if (!SelfPermissions.checkCrossUserPermission(userId, false, Process.myUid())) {
             return new StorageVolume[0];
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return StorageManagerHidden.getVolumeList(userId, flags);
-        } else {
-            StorageVolume[] volumes = Refine.<StorageManagerHidden>unsafeCast(from(context)).getVolumeList();
-            if (volumes != null) {
-                return volumes;
-            }
-        }
-        return new StorageVolume[0];
+        return StorageManagerHidden.getVolumeList(userId, flags);
     }
 
     @NonNull

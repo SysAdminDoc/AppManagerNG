@@ -25,16 +25,16 @@ public class SigningDetails implements Parcelable {
         int INSTALLED_DATA = 1;
 
         /** accept sharedUserId with pkg with this cert */
-        int SHARED_USER_ID = 2;
+        int SHARED_USER_ID = 1 << 1;
 
         /** grant SIGNATURE permissions to pkgs with this cert */
-        int PERMISSION = 4;
+        int PERMISSION = 1 << 2;
 
         /** allow pkg to update to one signed by this certificate */
-        int ROLLBACK = 8;
+        int ROLLBACK = 1 << 3;
 
         /** allow pkg to continue to have auth access gated by this cert */
-        int AUTH = 16;
+        int AUTH = 1 << 4;
     }
 
     /**

@@ -29,7 +29,6 @@ import android.view.Display;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
 import androidx.annotation.StringRes;
 import androidx.annotation.WorkerThread;
 import androidx.collection.ArrayMap;
@@ -162,9 +161,7 @@ public class DeviceInfo2 implements LocalizedString {
         mActivityManager = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
         mPm = activity.getPackageManager();
         mDisplay = getDisplay();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            patchLevel = getSecurityPatch();
-        } else patchLevel = null;
+        patchLevel = getSecurityPatch();
         // Documented to be null when the system lists no features.
         FeatureInfo[] systemFeatures = mPm.getSystemAvailableFeatures();
         features = systemFeatures != null ? systemFeatures : new FeatureInfo[0];
@@ -204,9 +201,7 @@ public class DeviceInfo2 implements LocalizedString {
         windowWidthPx = displayMetrics.widthPixels;
         windowHeightPx = displayMetrics.heightPixels;
         refreshRate = mDisplay.getRefreshRate();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            supportedRefreshRates = getSupportedRefreshRates(mDisplay);
-        }
+        supportedRefreshRates = getSupportedRefreshRates(mDisplay);
         users = Users.getAllUsers();
         for (UserInfo info : users) {
             userPackages.put(info.id, getPackageStats(info.id));
@@ -559,7 +554,6 @@ public class DeviceInfo2 implements LocalizedString {
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.M)
     @NonNull
     private static float[] getSupportedRefreshRates(@NonNull Display display) {
         Display.Mode[] modes = display.getSupportedModes();
@@ -613,7 +607,6 @@ public class DeviceInfo2 implements LocalizedString {
     }
 
     @Nullable
-    @RequiresApi(Build.VERSION_CODES.M)
     public static String getSecurityPatch() {
         String patch = Build.VERSION.SECURITY_PATCH;
         if (!"".equals(patch)) {

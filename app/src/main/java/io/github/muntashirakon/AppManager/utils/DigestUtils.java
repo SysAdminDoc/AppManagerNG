@@ -2,7 +2,6 @@
 
 package io.github.muntashirakon.AppManager.utils;
 
-import android.annotation.TargetApi;
 import android.text.TextUtils;
 import android.util.Pair;
 
@@ -43,7 +42,6 @@ public class DigestUtils {
     public static final String MD2 = "MD2";
     public static final String MD5 = "MD5";
     public static final String SHA_1 = "SHA-1";
-    @TargetApi(22)
     public static final String SHA_224 = "SHA-224";
     public static final String SHA_256 = "SHA-256";
     public static final String SHA_384 = "SHA-384";

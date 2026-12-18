@@ -182,7 +182,7 @@ public final class TarUtils {
                     bombGuard.onNewEntry();
                     String filename = Paths.normalize(entry.getName());
                     // Early zip slip vulnerability check to avoid creating any files at all
-                    if (filename == null || filename.startsWith("../")) {
+                    if (filename == null || filename.equals("..") || filename.startsWith("../")) {
                         throw new IOException("Zip slip vulnerability detected!" +
                                 "\nExpected dest: " + new File(realDestPath, entry.getName()) +
                                 "\nActual path: " + (filename != null ? new File(realDestPath, filename) : realDestPath));
@@ -195,8 +195,10 @@ public final class TarUtils {
                         if (dataAppCandidate) {
                             candidateLink = getAbsolutePathToDataApp(candidateLink, realDataAppPath);
                         }
-                        if (!dataAppCandidate
-                                && !isSymlinkTargetContained(candidateLink, filename, realDestPath)) {
+                        boolean allowed = dataAppCandidate
+                                ? isDataAppSymlinkContained(candidateLink, realDataAppPath)
+                                : isSymlinkTargetContained(candidateLink, filename, realDestPath);
+                        if (!allowed) {
                             throw new IOException("Symlink traversal vulnerability detected!"
                                     + "\nLink: " + new File(realDestPath, filename)
                                     + "\nTarget: " + candidateLink);
@@ -235,7 +237,10 @@ public final class TarUtils {
                         // /data/data/com.bank/...), a sandbox-escape / redirection
                         // primitive. Reject any target resolving outside the extraction
                         // root, except the whitelisted real /data/app path.
-                        if (!dataAppLink && !isSymlinkTargetContained(linkName, filename, realDestPath)) {
+                        boolean allowed = dataAppLink
+                                ? isDataAppSymlinkContained(linkName, realDataAppPath)
+                                : isSymlinkTargetContained(linkName, filename, realDestPath);
+                        if (!allowed) {
                             throw new IOException("Symlink traversal vulnerability detected!" +
                                     "\nLink: " + file + "\nTarget: " + linkName);
                         }
@@ -247,7 +252,7 @@ public final class TarUtils {
                     } else {
                         // Zip slip vulnerability might still be present
                         String realFilePath = file.getRealFilePath();
-                        if (realDestPath != null && realFilePath != null && !realFilePath.startsWith(realDestPath)) {
+                        if (realDestPath != null && realFilePath != null && !isPathWithinRoot(realFilePath, realDestPath)) {
                             throw new IOException("Zip slip vulnerability detected!" +
                                     "\nExpected dest: " + new File(realDestPath, entry.getName()) +
                                     "\nActual path: " + realFilePath);
@@ -343,10 +348,9 @@ public final class TarUtils {
      * escape via {@code ..}. The {@code /data/app} shared-library case is handled
      * (and whitelisted) by the caller before this check.
      */
-    @VisibleForTesting
-    static boolean isSymlinkTargetContained(@NonNull String linkName,
-                                            @NonNull String entryName,
-                                            @Nullable String realDestPath) {
+    public static boolean isSymlinkTargetContained(@NonNull String linkName,
+                                                   @NonNull String entryName,
+                                                   @Nullable String realDestPath) {
         if (linkName.isEmpty()) {
             return false;
         }
@@ -368,6 +372,37 @@ public final class TarUtils {
         String combined = (parent != null ? parent + Paths.PATH_SEPARATOR : "") + linkName;
         String normalized = Paths.normalize(combined);
         return normalized != null && !normalized.equals("..") && !normalized.startsWith("../");
+    }
+
+    /**
+     * Checks whether {@code candidatePath} equals {@code rootPath} or resides strictly beneath it
+     * (with a path separator boundary so sibling prefixes like {@code /dest_evil} are rejected).
+     */
+    public static boolean isPathWithinRoot(@NonNull String candidatePath, @NonNull String rootPath) {
+        String normalizedCandidate = candidatePath.replace('\\', '/');
+        String normalizedRoot = rootPath.replace('\\', '/');
+        if (normalizedRoot.endsWith("/") && normalizedRoot.length() > 1) {
+            normalizedRoot = normalizedRoot.substring(0, normalizedRoot.length() - 1);
+        }
+        return normalizedCandidate.equals(normalizedRoot)
+                || normalizedCandidate.startsWith(normalizedRoot + "/");
+    }
+
+    /**
+     * Verifies that a rewritten {@code /data/app/} symlink target resolves strictly inside
+     * {@code realDataAppPath} with no {@code ..} escape segments.
+     */
+    @VisibleForTesting
+    static boolean isDataAppSymlinkContained(@NonNull String resolvedLink, @Nullable String realDataAppPath) {
+        if (realDataAppPath == null || resolvedLink.isEmpty() || !resolvedLink.startsWith(Paths.PATH_SEPARATOR)) {
+            return false;
+        }
+        String normalizedLink = Paths.normalize(resolvedLink);
+        String normalizedRoot = Paths.normalize(realDataAppPath);
+        if (normalizedLink == null || normalizedRoot == null) {
+            return false;
+        }
+        return isPathWithinRoot(normalizedLink, normalizedRoot);
     }
 
     @VisibleForTesting

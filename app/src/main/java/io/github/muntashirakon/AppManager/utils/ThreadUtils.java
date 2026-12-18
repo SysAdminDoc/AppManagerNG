@@ -13,6 +13,7 @@ import io.github.muntashirakon.AppManager.logs.Log;
 
 // Copyright 2016 The Android Open Source Project
 public class ThreadUtils {
+    private static final String TAG = "ThreadUtils";
     private static volatile Thread sMainThread;
     private static volatile Handler sMainThreadHandler;
     private static volatile ExecutorService sThreadExecutor;
@@ -79,7 +80,14 @@ public class ThreadUtils {
      * @return A future of the task that can be monitored for updates or cancelled.
      */
     public static Future<?> postOnBackgroundThread(Runnable runnable) {
-        return getBackgroundThreadExecutor().submit(runnable);
+        return getBackgroundThreadExecutor().submit(() -> {
+            try {
+                runnable.run();
+            } catch (RuntimeException e) {
+                Log.e(TAG, "Uncaught exception in background task", e);
+                throw e;
+            }
+        });
     }
 
     /**
@@ -103,6 +111,13 @@ public class ThreadUtils {
      */
     public static void postOnMainThreadDelayed(Runnable runnable, long delayMillis) {
         getUiThreadHandler().postDelayed(runnable, delayMillis);
+    }
+
+    /**
+     * Removes a previously scheduled runnable from the main thread handler.
+     */
+    public static void removeCallbacksOnMainThread(Runnable runnable) {
+        getUiThreadHandler().removeCallbacks(runnable);
     }
 
     public static synchronized ExecutorService getBackgroundThreadExecutor() {

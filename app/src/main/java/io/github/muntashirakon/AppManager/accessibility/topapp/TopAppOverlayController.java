@@ -5,7 +5,6 @@ package io.github.muntashirakon.AppManager.accessibility.topapp;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.provider.Settings;
 
 import androidx.annotation.MainThread;
@@ -85,7 +84,7 @@ public final class TopAppOverlayController {
     }
 
     static boolean canDrawOverlays(@NonNull Context context) {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context);
+        return Settings.canDrawOverlays(context);
     }
 
     /** Respects the user's own switch for usage access, not only the system grant. */
@@ -110,10 +109,7 @@ public final class TopAppOverlayController {
         Intent intent;
         switch (step) {
             case OVERLAY_PERMISSION:
-                // Below Android 6 the permission is granted at install, so this step never comes up there.
-                intent = new Intent(Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                        ? Settings.ACTION_MANAGE_OVERLAY_PERMISSION
-                        : Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:" + context.getPackageName()));
                 break;
             case USAGE_ACCESS:

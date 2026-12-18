@@ -127,15 +127,9 @@ public final class NotificationPins {
     static void decorate(@NonNull Context context, @NonNull Notification.Builder builder, @NonNull String tag,
                          long untilMillis, long nowMillis) {
         PendingIntent unpin = broadcast(context, ACTION_UNPIN, tag);
-        Notification.Action.Builder action;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            action = new Notification.Action.Builder(Icon.createWithResource(context,
-                    R.drawable.ic_default_notification), context.getString(R.string.notification_filter_unpin),
-                    unpin);
-        } else {
-            action = new Notification.Action.Builder(R.drawable.ic_default_notification,
-                    context.getString(R.string.notification_filter_unpin), unpin);
-        }
+        Notification.Action.Builder action = new Notification.Action.Builder(Icon.createWithResource(context,
+                R.drawable.ic_default_notification), context.getString(R.string.notification_filter_unpin),
+                unpin);
         // A swipe puts it back, so the app that posted the original isn't told it was dismissed.
         builder.setOngoing(true)
                 .setAutoCancel(false)
@@ -257,9 +251,6 @@ public final class NotificationPins {
     }
 
     private static boolean isShowing(@NonNull Context context, @NonNull String tag) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            return false;
-        }
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) {
             return false;

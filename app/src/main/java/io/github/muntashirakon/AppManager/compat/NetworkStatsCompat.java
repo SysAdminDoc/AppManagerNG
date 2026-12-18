@@ -43,9 +43,9 @@ public class NetworkStatsCompat implements AutoCloseable {
             mSession = statsService.openSession();
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             mSession = statsService.openSessionForUsageStats(flags, callingPackage);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        } else {
             mSession = statsService.openSessionForUsageStats(callingPackage);
-        } else mSession = statsService.openSession();
+        }
     }
 
     public boolean hasNextEntry() {

@@ -2,6 +2,7 @@
 
 package io.github.muntashirakon.AppManager.i18n;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
@@ -184,6 +185,7 @@ public final class LanguagePackCompat {
     }
 
     /** Puts the file's text in a menu built from {@code menuRes} somewhere other than an activity. */
+    @SuppressLint("ResourceType") // Android compiles menu XML into resources readable via Resources#getLayout
     public static void translateMenu(@NonNull Context context, @MenuRes int menuRes, @NonNull Menu menu) {
         CompatPack pack = sActive;
         if (pack == null || !pack.appliesTo(context.getResources().getConfiguration())) {

@@ -58,6 +58,9 @@ public class AutomationUriActivity extends BaseActivity {
     protected void onNewIntent(@NonNull Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (isAuthenticationPending()) {
+            return;
+        }
         handleIntent(intent);
     }
 

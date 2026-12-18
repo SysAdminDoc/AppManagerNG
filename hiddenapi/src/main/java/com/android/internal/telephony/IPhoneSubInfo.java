@@ -21,14 +21,12 @@ public interface IPhoneSubInfo extends IInterface {
     /**
      * @deprecated Replaced by {@link #getSubscriberIdForSubscriber(int, String)} in SDK 23 (Android M)
      */
-    @RequiresApi(Build.VERSION_CODES.LOLLIPOP_MR1)
     @Deprecated
     String getSubscriberIdForSubscriber(int subId) throws RemoteException;
 
     /**
      * @deprecated Replaced by {@link #getSubscriberIdForSubscriber(int, String, String)} in SDK 30 (Android R)
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     @Deprecated
     String getSubscriberIdForSubscriber(int subId, String callingPackage) throws RemoteException;
 

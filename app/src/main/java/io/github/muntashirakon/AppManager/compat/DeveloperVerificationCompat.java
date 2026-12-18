@@ -2,6 +2,7 @@
 
 package io.github.muntashirakon.AppManager.compat;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -59,6 +60,7 @@ public final class DeveloperVerificationCompat {
     private DeveloperVerificationCompat() {
     }
 
+    @SuppressLint("WrongConstant") // Android 36.1 hidden system service name ("developer_verification")
     public static boolean isVerifierServiceAvailable(@NonNull Context context) {
         try {
             Object service = context.getSystemService(SERVICE_NAME);

@@ -31,7 +31,6 @@ public final class IntentUtils {
     }
 
     @SuppressLint("BatteryLife")
-    @RequiresApi(Build.VERSION_CODES.M)
     @NonNull
     public static Intent getBatteryOptSettings(@NonNull String packageName) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

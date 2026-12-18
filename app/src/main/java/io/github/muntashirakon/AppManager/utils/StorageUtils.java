@@ -4,7 +4,6 @@ package io.github.muntashirakon.AppManager.utils;
 
 import android.content.Context;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Environment;
 import android.os.storage.StorageManagerHidden;
 import android.os.storage.StorageVolume;
@@ -14,7 +13,6 @@ import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 import androidx.collection.ArrayMap;
 import androidx.core.content.ContextCompat;
@@ -47,9 +45,6 @@ public class StorageUtils {
     @NonNull
     public static List<String> getWritableStorageVolumeUuids(@NonNull Context context, int userId) {
         List<String> volumeUuids = new ArrayList<>();
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            return volumeUuids;
-        }
         try {
             StorageVolume[] volumes = StorageManagerCompat.getVolumeList(context,
                     userId, StorageManagerHidden.FLAG_FOR_WRITE);
@@ -69,7 +64,6 @@ public class StorageUtils {
         return volumeUuids;
     }
 
-    @VisibleForTesting
     @NonNull
     public static List<String> getTrimCacheVolumeUuids(@NonNull List<String> storageVolumeUuids) {
         LinkedHashSet<String> orderedVolumeUuids = new LinkedHashSet<>();

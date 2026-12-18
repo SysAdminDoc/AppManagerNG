@@ -86,7 +86,6 @@ public final class PermissionChangeDiff {
     private PermissionChangeDiff() {
     }
 
-    @VisibleForTesting
     @NonNull
     public static Result compute(@NonNull String packageName,
                                  @NonNull PermissionSnapshot before,
@@ -100,7 +99,6 @@ public final class PermissionChangeDiff {
      * @param knownPermissions  every permission name the platform can currently resolve; a
      *                          requested name outside this set is orphaned.
      */
-    @VisibleForTesting
     @NonNull
     public static Result compute(@NonNull String packageName,
                                  @NonNull PermissionSnapshot before,

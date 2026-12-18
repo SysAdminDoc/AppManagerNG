@@ -8,7 +8,6 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
-import android.os.Build;
 import android.provider.Settings;
 
 import androidx.annotation.NonNull;
@@ -44,8 +43,7 @@ public class ResolverSettingsBackend implements SettingsBackend {
     @Override
     public boolean canWrite(@NonNull SettingsTable table) {
         if (table == SettingsTable.SYSTEM) {
-            // Below Android 6 the permission is granted with the install.
-            return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.System.canWrite(mContext);
+            return Settings.System.canWrite(mContext);
         }
         return ContextCompat.checkSelfPermission(mContext, Manifest.permission.WRITE_SECURE_SETTINGS)
                 == PackageManager.PERMISSION_GRANTED;

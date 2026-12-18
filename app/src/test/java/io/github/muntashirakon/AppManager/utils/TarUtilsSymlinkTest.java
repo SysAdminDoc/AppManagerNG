@@ -47,4 +47,21 @@ public class TarUtilsSymlinkTest {
     public void rejectsAbsoluteTargetWhenDestinationUnknown() {
         assertFalse(TarUtils.isSymlinkTargetContained("/data/data/com.me/x", "files/db", null));
     }
+
+    @Test
+    public void rejectsDataAppSymlinkTraversalEscape() {
+        String realDataApp = "/data/app/~~abc==/com.me-xyz==";
+        String rewritten = TarUtils.getAbsolutePathToDataApp(
+                "/data/app/old/com.me/lib/../../../../../../data/data/com.victim", realDataApp);
+        assertFalse(TarUtils.isDataAppSymlinkContained(rewritten, realDataApp));
+        assertFalse(TarUtils.isDataAppSymlinkContained("/data/app/../../../etc/passwd", null));
+        assertTrue(TarUtils.isDataAppSymlinkContained(realDataApp + "/lib/arm64", realDataApp));
+    }
+
+    @Test
+    public void rejectsSiblingPrefixInPathWithinRoot() {
+        assertFalse(TarUtils.isPathWithinRoot("/data/data/com.me_evil/file", DEST));
+        assertTrue(TarUtils.isPathWithinRoot("/data/data/com.me/file", DEST));
+        assertTrue(TarUtils.isPathWithinRoot(DEST, DEST));
+    }
 }

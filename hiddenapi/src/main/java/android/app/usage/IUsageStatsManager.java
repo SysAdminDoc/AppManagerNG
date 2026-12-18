@@ -64,7 +64,6 @@ public interface IUsageStatsManager extends IInterface {
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE) // Android 14 r50
     UsageEvents queryEventsWithFilter(UsageEventsQuery query, String callingPackage) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     void setAppInactive(String packageName, boolean inactive, int userId) throws RemoteException;
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -73,7 +72,6 @@ public interface IUsageStatsManager extends IInterface {
     /**
      * @deprecated Replaced in API 30 (Android R) by {@link #isAppInactive(String, int, String)}
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     @Deprecated
     boolean isAppInactive(String packageName, int userId) throws RemoteException;
 
@@ -84,7 +82,6 @@ public interface IUsageStatsManager extends IInterface {
      * @deprecated Removed in API 30 (Android R)
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     void whitelistAppTemporarily(String packageName, long duration, int userId) throws RemoteException;
 
     @RequiresApi(Build.VERSION_CODES.N)

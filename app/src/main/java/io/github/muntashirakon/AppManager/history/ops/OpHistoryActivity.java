@@ -719,6 +719,7 @@ public class OpHistoryActivity extends BaseActivity {
 
     @Override
     public boolean onCreateOptionsMenu(@NonNull Menu menu) {
+        super.onCreateOptionsMenu(menu);
         getMenuInflater().inflate(R.menu.activity_op_history_actions, menu);
         menu.findItem(R.id.action_seed_history).setVisible(BuildConfig.DEBUG);
         return true;

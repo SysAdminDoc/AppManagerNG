@@ -100,7 +100,6 @@ public interface IActivityManager extends IInterface {
      * @deprecated Deprecated in Android 11. Use {@link #broadcastIntentWithFeature} instead
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     int broadcastIntent(IApplicationThread caller, Intent intent,
                         String resolvedType, IIntentReceiver resultTo, int resultCode,
                         String resultData, Bundle map, String[] requiredPermissions,
@@ -189,7 +188,6 @@ public interface IActivityManager extends IInterface {
      * @deprecated Replaced in Android O by {@link #startService(IApplicationThread, Intent, String, boolean, String, int)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     ComponentName startService(IApplicationThread caller, Intent service,
                                String resolvedType, String callingPackage, int userId) throws RemoteException;
 
@@ -245,7 +243,6 @@ public interface IActivityManager extends IInterface {
     @Deprecated
     int checkUriPermission(Uri uri, int pid, int uid, int mode, int userId) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.LOLLIPOP_MR1)
     int checkUriPermission(Uri uri, int pid, int uid, int mode, int userId, IBinder callerToken) throws RemoteException;
 
     void grantUriPermission(IApplicationThread caller, String targetPkg, Uri uri,

@@ -16,7 +16,6 @@ public interface IIntentSender extends IInterface {
     int send(int code, Intent intent, String resolvedType,
              IIntentReceiver finishedReceiver, String requiredPermission) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     int send(int code, Intent intent, String resolvedType,
              IIntentReceiver finishedReceiver, String requiredPermission, Bundle options) throws RemoteException;
 

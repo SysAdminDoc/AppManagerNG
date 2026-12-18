@@ -31,6 +31,11 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
+import org.bouncycastle.asn1.ASN1Encodable;
+import org.bouncycastle.asn1.ASN1InputStream;
+import org.bouncycastle.asn1.ASN1Integer;
+import org.bouncycastle.asn1.ASN1Primitive;
+import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.asn1.x9.X9ECParameters;
 import org.bouncycastle.cert.X509v3CertificateBuilder;
@@ -182,7 +187,7 @@ public class KeyStoreUtils {
     public static KeyPair generateRSAKeyPair(@NonNull String formattedSubject, int keySize, long expiryDate)
             throws GeneralSecurityException, IOException {
         KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
-        keyPairGenerator.initialize(keySize, SecureRandom.getInstance("SHA1PRNG"));
+        keyPairGenerator.initialize(keySize, new SecureRandom());
         java.security.KeyPair generateKeyPair = keyPairGenerator.generateKeyPair();
         PublicKey publicKey = generateKeyPair.getPublic();
         PrivateKey privateKey = generateKeyPair.getPrivate();
@@ -207,7 +212,7 @@ public class KeyStoreUtils {
         X9ECParameters curve25519 = CustomNamedCurves.getByName("curve25519");
         ECParameterSpec parameterSpec = new ECParameterSpec(curve25519.getCurve(), curve25519.getG(), curve25519.getN(), curve25519.getH());
         KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("ECDH", new BouncyCastleProvider());
-        keyPairGenerator.initialize(parameterSpec, SecureRandom.getInstance("SHA1PRNG"));
+        keyPairGenerator.initialize(parameterSpec, new SecureRandom());
         java.security.KeyPair generateKeyPair = keyPairGenerator.generateKeyPair();
         PublicKey publicKey = generateKeyPair.getPublic();
         PrivateKey privateKey = generateKeyPair.getPrivate();
@@ -281,7 +286,7 @@ public class KeyStoreUtils {
                 kf = KeyFactory.getInstance("RSA");
                 List<BigInteger> rsaIntegers = new ArrayList<>();
                 ASN1Parse(bytes, rsaIntegers);
-                if (rsaIntegers.size() < 8) {
+                if (rsaIntegers.size() < 9) {
                     throw new InvalidKeyException("Stream does not appear to be a properly formatted RSA key.");
                 }
                 BigInteger publicExponent = rsaIntegers.get(2);
@@ -299,15 +304,15 @@ public class KeyStoreUtils {
                 kf = KeyFactory.getInstance("DSA");
                 List<BigInteger> dsaIntegers = new ArrayList<>();
                 ASN1Parse(bytes, dsaIntegers);
-                if (dsaIntegers.size() < 5) {
+                if (dsaIntegers.size() < 6) {
                     throw new InvalidKeyException("Stream does not appear to be a properly formatted DSA key");
                 }
-                BigInteger privateExponent = dsaIntegers.get(1);
-                BigInteger publicExponent = dsaIntegers.get(2);
-                BigInteger P = dsaIntegers.get(3);
-                BigInteger Q = dsaIntegers.get(4);
-                BigInteger G = dsaIntegers.get(5);
-                spec = new DSAPrivateKeySpec(privateExponent, P, Q, G);
+                // OpenSSL's DSAPrivateKey: SEQUENCE { version, p, q, g, y (public), x (private) }
+                BigInteger P = dsaIntegers.get(1);
+                BigInteger Q = dsaIntegers.get(2);
+                BigInteger G = dsaIntegers.get(3);
+                BigInteger privateKeyX = dsaIntegers.get(5);
+                spec = new DSAPrivateKeySpec(privateKeyX, P, Q, G);
             } else {
                 throw new NoSuchAlgorithmException("Couldn't find any suitable algorithm");
             }
@@ -347,30 +352,34 @@ public class KeyStoreUtils {
      *                 will be appended in the order they're encountered.  It's up to the caller to determine
      *                 which is which.
      */
-    private static void ASN1Parse(@NonNull byte[] b, List<BigInteger> integers) throws KeyException {
-        int pos = 0;
-        while (pos < b.length) {
-            byte tag = b[pos++];
-            int length = b[pos++];
-            if ((length & 0x80) != 0) {
-                int extLen = 0;
-                for (int i = 0; i < (length & 0x7F); i++) {
-                    extLen = (extLen << 8) | (b[pos++] & 0xFF);
-                }
-                length = extLen;
-            }
-            byte[] contents = new byte[length];
-            System.arraycopy(b, pos, contents, 0, length);
-            pos += length;
+    private static final int MAX_ASN1_DEPTH = 4;
 
-            if (tag == 0x30) {  // sequence
-                ASN1Parse(contents, integers);
-            } else if (tag == 0x02) {  // Integer
-                BigInteger i = new BigInteger(contents);
-                integers.add(i);
-            } else {
-                throw new KeyException("Unsupported ASN.1 tag " + tag + " encountered.  Is this a " + "valid RSA key?");
+    private static void ASN1Parse(@NonNull byte[] b, List<BigInteger> integers) throws KeyException {
+        try (ASN1InputStream asn1In = new ASN1InputStream(b)) {
+            ASN1Primitive obj;
+            while ((obj = asn1In.readObject()) != null) {
+                collectAsn1Integers(obj, integers, 0);
             }
+        } catch (IOException | IllegalArgumentException e) {
+            throw new InvalidKeyException("Malformed ASN.1 private key structure", e);
+        }
+    }
+
+    private static void collectAsn1Integers(@NonNull ASN1Primitive obj, @NonNull List<BigInteger> integers, int depth)
+            throws KeyException {
+        if (depth > MAX_ASN1_DEPTH) {
+            throw new InvalidKeyException("ASN.1 nesting depth exceeded");
+        }
+        if (obj instanceof ASN1Sequence) {
+            ASN1Sequence seq = (ASN1Sequence) obj;
+            for (ASN1Encodable element : seq) {
+                collectAsn1Integers(element.toASN1Primitive(), integers, depth + 1);
+            }
+        } else if (obj instanceof ASN1Integer) {
+            integers.add(((ASN1Integer) obj).getValue());
+        } else {
+            throw new KeyException("Unsupported ASN.1 type " + obj.getClass().getSimpleName()
+                    + " encountered. Is this a valid key?");
         }
     }
 

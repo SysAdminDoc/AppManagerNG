@@ -1380,7 +1380,7 @@ public final class ApkFile implements AutoCloseable {
         }
     }
 
-    public static class ApkFileException extends Throwable {
+    public static class ApkFileException extends Exception {
         public ApkFileException(@Nullable String message) {
             super(message);
         }

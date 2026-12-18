@@ -238,7 +238,6 @@ public class AppOpsManagerHidden {
     /**
      * Retrieve the app op code for a permission, or {@link #OP_NONE} if there is not one.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     public static int permissionToOpCode(String permission) {
         return HiddenUtil.throwUOE(permission);
     }
@@ -313,7 +312,6 @@ public class AppOpsManagerHidden {
      * @param permission The permission.
      * @return The app op associated with the permission or null.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     public static String permissionToOp(String permission) {
         return HiddenUtil.throwUOE(permission);
     }
@@ -534,7 +532,6 @@ public class AppOpsManagerHidden {
         /**
          * @deprecated since Android 11 (R)
          */
-        @RequiresApi(Build.VERSION_CODES.M)
         public int getProxyUid() {
             return HiddenUtil.throwUOE();
         }
@@ -550,7 +547,6 @@ public class AppOpsManagerHidden {
         /**
          * @deprecated since Android 11 (R)
          */
-        @RequiresApi(Build.VERSION_CODES.M)
         @Nullable
         public String getProxyPackageName() {
             return HiddenUtil.throwUOE();

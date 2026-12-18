@@ -12,7 +12,6 @@ import android.permission.IPermissionManager;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
 
 import com.android.internal.app.IAppOpsCallback;
 import com.android.internal.app.IAppOpsService;
@@ -40,7 +39,7 @@ final class PermissionWatchListeners implements PermissionWatchRelay.Listeners {
     public synchronized void watch(@NonNull PermissionWatchRelay relay, @NonNull Set<String> packages)
             throws Exception {
         Exception failure = null;
-        if (mPermissionListener == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (mPermissionListener == null) {
             try {
                 mPermissionListener = addPermissionListener(relay);
             } catch (Exception e) {
@@ -105,7 +104,6 @@ final class PermissionWatchListeners implements PermissionWatchRelay.Listeners {
     }
 
     @SuppressWarnings("deprecation")
-    @RequiresApi(Build.VERSION_CODES.M)
     @NonNull
     private static IInterface addPermissionListener(@NonNull PermissionWatchRelay relay) throws RemoteException {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -142,7 +140,7 @@ final class PermissionWatchListeners implements PermissionWatchRelay.Listeners {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             IPermissionManager.Stub.asInterface(ServiceManager.getService("permissionmgr"))
                     .removeOnPermissionsChangeListener((android.permission.IOnPermissionsChangeListener) listener);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        } else {
             IPackageManager.Stub.asInterface(ServiceManager.getService("package"))
                     .removeOnPermissionsChangeListener((android.content.pm.IOnPermissionsChangeListener) listener);
         }

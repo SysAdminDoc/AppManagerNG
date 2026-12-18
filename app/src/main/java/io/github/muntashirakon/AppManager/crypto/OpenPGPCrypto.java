@@ -49,8 +49,8 @@ public class OpenPGPCrypto implements Crypto {
     public static final String GPG_EXT = ".gpg";
 
     private OpenPgpServiceConnection mService;
-    private boolean mSuccessFlag;
-    private boolean mErrorFlag;
+    private volatile boolean mSuccessFlag;
+    private volatile boolean mErrorFlag;
     private Path[] mInputFiles;
     private Path[] mOutputFiles;
     private InputStream mIs;
@@ -269,8 +269,11 @@ public class OpenPGPCrypto implements Crypto {
         while (!mSuccessFlag && !mErrorFlag) {
             if (i % 200 == 0) Log.i(TAG, "Waiting for user interaction");
             SystemClock.sleep(100);
-            if (i > 1000)
+            if (i > 1000) {
+                Log.w(TAG, "Timed out waiting for OpenPGP result");
+                mErrorFlag = true;
                 break;
+            }
             i++;
         }
     }

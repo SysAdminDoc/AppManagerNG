@@ -43,7 +43,6 @@ public final class PermissionCompat {
      * Permission flag: The permission is set in its current state
      * by the user and apps can still request it at runtime.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     public static final int FLAG_PERMISSION_USER_SET = 1;
 
     /**
@@ -51,7 +50,6 @@ public final class PermissionCompat {
      * by the user and it is fixed, i.e. apps can no longer request
      * this permission.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     public static final int FLAG_PERMISSION_USER_FIXED = 1 << 1;
 
     /**
@@ -59,7 +57,6 @@ public final class PermissionCompat {
      * by device policy and neither apps nor the user can change
      * its state.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     public static final int FLAG_PERMISSION_POLICY_FIXED = 1 << 2;
 
     /**
@@ -73,14 +70,12 @@ public final class PermissionCompat {
      * @deprecated Renamed to {@link #FLAG_PERMISSION_REVOKED_COMPAT}.
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     public static final int FLAG_PERMISSION_REVOKE_ON_UPGRADE = 1 << 3;
 
     /**
      * Permission flag: The permission is set in its current state
      * because the app is a component that is a part of the system.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     public static final int FLAG_PERMISSION_SYSTEM_FIXED = 1 << 4;
 
     /**
@@ -89,7 +84,6 @@ public final class PermissionCompat {
      * for providing a smooth user experience. For example, the phone app
      * is expected to have the phone permission.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     public static final int FLAG_PERMISSION_GRANTED_BY_DEFAULT = 1 << 5;
 
     /**
@@ -211,15 +205,12 @@ public final class PermissionCompat {
     public static final int MASK_PERMISSION_FLAGS_ALL;
 
     static {
-        int allPerms = FLAG_PERMISSION_NONE;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            allPerms |= FLAG_PERMISSION_USER_SET
-                    | FLAG_PERMISSION_USER_FIXED
-                    | FLAG_PERMISSION_POLICY_FIXED
-                    | FLAG_PERMISSION_REVOKE_ON_UPGRADE
-                    | FLAG_PERMISSION_SYSTEM_FIXED
-                    | FLAG_PERMISSION_GRANTED_BY_DEFAULT;
-        }
+        int allPerms = FLAG_PERMISSION_USER_SET
+                | FLAG_PERMISSION_USER_FIXED
+                | FLAG_PERMISSION_POLICY_FIXED
+                | FLAG_PERMISSION_REVOKE_ON_UPGRADE
+                | FLAG_PERMISSION_SYSTEM_FIXED
+                | FLAG_PERMISSION_GRANTED_BY_DEFAULT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             allPerms |= FLAG_PERMISSION_REVIEW_REQUIRED;
         }
@@ -245,7 +236,6 @@ public final class PermissionCompat {
      * Permission flags set when granting or revoking a permission.
      */
     @SuppressLint("NewApi")
-    @RequiresApi(Build.VERSION_CODES.M)
     @IntDef(flag = true, value = {
             FLAG_PERMISSION_NONE,
             FLAG_PERMISSION_USER_SET,
@@ -301,13 +291,12 @@ public final class PermissionCompat {
                 return getPermissionManager().getPermissionFlags(packageName, permissionName, userId);
             } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.R) {
                 return getPermissionManager().getPermissionFlags(permissionName, packageName, userId);
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            } else {
                 return PackageManagerCompat.getPackageManager().getPermissionFlags(permissionName, packageName, userId);
             }
         } catch (RemoteException e) {
             return ExUtils.rethrowFromSystemServer(e);
         }
-        return FLAG_PERMISSION_NONE;
     }
 
     /**
@@ -356,7 +345,7 @@ public final class PermissionCompat {
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             pm.updatePermissionFlags(permissionName, packageName, flagMask, flagValues,
                     checkAdjustPolicyFlagPermission, userId);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        } else {
             pm.updatePermissionFlags(permissionName, packageName, flagMask, flagValues, userId);
         }
     }
@@ -392,10 +381,8 @@ public final class PermissionCompat {
             }
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             getPermissionManager().grantRuntimePermission(packageName, permissionName, userId);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            pm.grantRuntimePermission(packageName, permissionName, userId);
         } else {
-            pm.grantPermission(packageName, permissionName);
+            pm.grantRuntimePermission(packageName, permissionName, userId);
         }
     }
 
@@ -449,10 +436,8 @@ public final class PermissionCompat {
             }
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             getPermissionManager().revokeRuntimePermission(packageName, permissionName, userId, reason);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            pm.revokeRuntimePermission(packageName, permissionName, userId);
         } else {
-            pm.revokePermission(packageName, permissionName);
+            pm.revokeRuntimePermission(packageName, permissionName, userId);
         }
     }
 
@@ -462,11 +447,7 @@ public final class PermissionCompat {
                                       @UserIdInt int userId) {
         IPackageManager pm = PackageManagerCompat.getPackageManager();
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                return pm.checkPermission(permissionName, packageName, userId);
-            } else {
-                return pm.checkPermission(permissionName, packageName);
-            }
+            return pm.checkPermission(permissionName, packageName, userId);
         } catch (RemoteException e) {
             return ExUtils.rethrowFromSystemServer(e);
         }

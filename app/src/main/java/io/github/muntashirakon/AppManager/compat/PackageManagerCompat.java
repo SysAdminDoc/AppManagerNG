@@ -743,14 +743,12 @@ public final class PackageManagerCompat {
     }
 
     public static boolean isPackageHidden(String packageName, @UserIdInt int userId) throws RemoteException {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            try {
-                // Find using private flags
-                ApplicationInfo info = getApplicationInfo(packageName,
-                        PackageManagerCompat.MATCH_STATIC_SHARED_AND_SDK_LIBRARIES, userId);
-                return ApplicationInfoCompat.isHidden(info);
-            } catch (PackageManager.NameNotFoundException ignore) {
-            }
+        try {
+            // Find using private flags
+            ApplicationInfo info = getApplicationInfo(packageName,
+                    PackageManagerCompat.MATCH_STATIC_SHARED_AND_SDK_LIBRARIES, userId);
+            return ApplicationInfoCompat.isHidden(info);
+        } catch (PackageManager.NameNotFoundException ignore) {
         }
         if (SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.MANAGE_USERS)) {
             return getPackageManager().getApplicationHiddenSettingAsUser(packageName, userId);
@@ -1040,10 +1038,8 @@ public final class PackageManagerCompat {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             pm.freeStorageAndNotify(volumeUuid, freeStorageSize, storageFlags, obs);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            pm.freeStorageAndNotify(volumeUuid, freeStorageSize, obs);
         } else {
-            pm.freeStorageAndNotify(freeStorageSize, obs);
+            pm.freeStorageAndNotify(volumeUuid, freeStorageSize, obs);
         }
         //noinspection SynchronizationOnLocalVariableOrMethodParameter
         synchronized (obs) {

@@ -42,6 +42,7 @@ import io.github.muntashirakon.AppManager.self.DeferredLogAccess;
 import io.github.muntashirakon.AppManager.self.FailedScheduleRevival;
 import io.github.muntashirakon.AppManager.self.ModeAnnouncer;
 import io.github.muntashirakon.AppManager.self.PackageEventSync;
+import io.github.muntashirakon.AppManager.self.imagecache.ImageLoader;
 import io.github.muntashirakon.AppManager.usage.DataUsageAppWidget;
 import io.github.muntashirakon.AppManager.usage.ScreenTimeAppWidget;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
@@ -96,9 +97,17 @@ public class AppManager extends Application {
         Security.addProvider(new JavaKeyStoreProvider());
         Security.addProvider(new BouncyCastleProvider());
         ProfilingTriggerHelper.registerTriggersIfSupported(this);
-        DebloatDefinitionsUpdater.scheduleUpdateIfAllowed(this);
-        TrackerDatabaseFreshnessChecker.scheduleCheckIfAllowed(this);
-        OpHistoryPruneScheduler.scheduleOrCancel(this);
+        if (Utils.isRoboUnitTest()) {
+            DebloatDefinitionsUpdater.scheduleUpdateIfAllowed(this);
+            TrackerDatabaseFreshnessChecker.scheduleCheckIfAllowed(this);
+            OpHistoryPruneScheduler.scheduleOrCancel(this);
+        } else {
+            ThreadUtils.postOnBackgroundThread(() -> {
+                DebloatDefinitionsUpdater.scheduleUpdateIfAllowed(this);
+                TrackerDatabaseFreshnessChecker.scheduleCheckIfAllowed(this);
+                OpHistoryPruneScheduler.scheduleOrCancel(this);
+            });
+        }
         ThreadUtils.postOnBackgroundThread(() -> PackageInstallerService.cleanupStaleInstallSessions(this));
         if (!Utils.isRoboUnitTest()) {
             PackageEventSync.start(this);
@@ -172,6 +181,9 @@ public class AppManager extends Application {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_MODERATE) {
+            ImageLoader.getInstance().trimMemory();
+        }
         if (level >= TRIM_MEMORY_RUNNING_CRITICAL) {
             StaticDataset.cleanup();
         }
@@ -180,6 +192,7 @@ public class AppManager extends Application {
     @Override
     public void onLowMemory() {
         super.onLowMemory();
+        ImageLoader.getInstance().trimMemory();
         StaticDataset.cleanup();
     }
 

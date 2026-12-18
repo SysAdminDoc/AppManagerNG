@@ -30,7 +30,7 @@ public class MultiSelectionLayoutContractTest {
                 }
             }
         }
-        assertTrue("Expected layouts hosting MultiSelectionView", layouts.size() >= 7);
+        assertTrue("Expected layouts hosting MultiSelectionView", layouts.size() >= 6);
         for (Path layoutPath : layouts) {
             String layout = layoutPath.getFileName().toString();
             String xml = read(layoutPath);

@@ -45,8 +45,6 @@ import androidx.core.app.PendingIntentCompat;
 import androidx.core.content.ContextCompat;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -57,7 +55,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
@@ -70,9 +67,7 @@ import io.github.muntashirakon.AppManager.BuildConfig;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.apk.ApkFile;
 import io.github.muntashirakon.AppManager.apk.ApkUtils;
-import io.github.muntashirakon.AppManager.apk.signing.Signer;
 import io.github.muntashirakon.AppManager.apk.signing.SignerPinCheck;
-import io.github.muntashirakon.AppManager.apk.signing.SignerPinStore;
 import io.github.muntashirakon.AppManager.compat.DeveloperVerificationCompat;
 import io.github.muntashirakon.AppManager.compat.ManifestCompat;
 import io.github.muntashirakon.AppManager.compat.PackageManagerCompat;
@@ -83,9 +78,7 @@ import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.progress.ProgressHandler;
 import io.github.muntashirakon.AppManager.runner.Runner;
 import io.github.muntashirakon.AppManager.self.SelfPermissions;
-import io.github.muntashirakon.AppManager.self.filecache.FileCache;
 import io.github.muntashirakon.AppManager.settings.Ops;
-import io.github.muntashirakon.AppManager.sync.lan.ApkSigners;
 import io.github.muntashirakon.AppManager.types.UserPackagePair;
 import io.github.muntashirakon.AppManager.users.Users;
 import io.github.muntashirakon.AppManager.utils.BroadcastUtils;
@@ -295,7 +288,6 @@ public final class PackageInstallerCompat {
      * <p>
      * Previously called {@code #INSTALL_GRANT_RUNTIME_PERMISSIONS}
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     public static final int INSTALL_GRANT_ALL_REQUESTED_PERMISSIONS = 0x00000100;
 
     /**
@@ -307,7 +299,6 @@ public final class PackageInstallerCompat {
     @RequiresApi(Build.VERSION_CODES.Q)
     public static final int INSTALL_ALL_WHITELIST_RESTRICTED_PERMISSIONS = 0x00400000;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     public static final int INSTALL_FORCE_VOLUME_UUID = 0x00000200;
 
     /**
@@ -974,162 +965,13 @@ public final class PackageInstallerCompat {
      */
     @Nullable
     static File baseApkOf(@NonNull Path[] apkFiles) {
-        Path base = apkFiles.length == 1 ? apkFiles[0] : null;
-        for (Path apkFile : apkFiles) {
-            if ("base.apk".equals(apkFile.getName())) {
-                base = apkFile;
-                break;
-            }
-        }
-        return base != null ? base.getFile() : null;
-    }
-
-    /**
-     * The package already-resolved session files declare, read from the first one the parser can
-     * open. A file the app can't open itself, such as one staged where only the privileged service
-     * can read, is parsed from a private copy.
-     *
-     * @return the package, or {@code null} when no file could be read for it
-     */
-    @WorkerThread
-    @Nullable
-    private static String declaredPackageOf(@NonNull Context context, @NonNull Path[] apkFiles) {
-        PackageManager pm = context.getPackageManager();
-        for (Path apkFile : apkFiles) {
-            File file = apkFile.getFile();
-            PackageInfo info = file != null ? pm.getPackageArchiveInfo(file.getAbsolutePath(), 0) : null;
-            if (info == null) {
-                info = parseCopyOf(pm, apkFile);
-            }
-            if (info != null) {
-                return info.packageName;
-            }
-        }
-        return null;
-    }
-
-    @WorkerThread
-    @Nullable
-    private static PackageInfo parseCopyOf(@NonNull PackageManager pm, @NonNull Path apkFile) {
-        // The package it declares decides which pins apply, so it's parsed from a copy no other app
-        // can swap, the same way the pin check reads its copies
-        File copy = null;
-        try {
-            try (InputStream in = apkFile.openInputStream()) {
-                copy = SignerPinCheck.privateCopyOf(in);
-            } catch (IOException | SecurityException e) {
-                // A content URI whose read grant is gone throws SecurityException. Closing the
-                // source can also fail after the whole copy is written.
-                Log.w(TAG, "Install: could not read %s for its package.", e, apkFile.getName());
-                return null;
-            }
-            return pm.getPackageArchiveInfo(copy.getAbsolutePath(), 0);
-        } finally {
-            if (copy != null) {
-                SignerPinCheck.deleteCopy(copy);
-            }
-        }
+        return PackageInstallerPinSupport.baseApkOf(apkFiles);
     }
 
     @NonNull
     private static List<ApkFile.Entry> selectedEntriesOf(@NonNull ApkFile apkFile,
                                                          @NonNull List<String> selectedSplitIds) {
-        List<ApkFile.Entry> selectedEntries = new ArrayList<>();
-        for (ApkFile.Entry entry : apkFile.getEntries()) {
-            if (selectedSplitIds.contains(entry.id)) {
-                selectedEntries.add(entry);
-            }
-        }
-        return selectedEntries;
-    }
-
-    @NonNull
-    private static List<SignerPinCheck.Source> pinSourcesOf(@NonNull List<ApkFile.Entry> entries,
-                                                            boolean signApkFiles) {
-        List<SignerPinCheck.Source> sources = new ArrayList<>(entries.size());
-        for (ApkFile.Entry entry : entries) {
-            sources.add(new SignerPinCheck.Source() {
-                @NonNull
-                @Override
-                public String getName() {
-                    return entry.getFileName();
-                }
-
-                @NonNull
-                @Override
-                public InputStream openInputStream() throws IOException {
-                    return entry.getInputStream(signApkFiles);
-                }
-            });
-        }
-        return sources;
-    }
-
-    @NonNull
-    private static List<SignerPinCheck.Source> pinSourcesOf(@NonNull Path[] apkFiles, boolean signApkFiles) {
-        List<SignerPinCheck.Source> sources = new ArrayList<>(apkFiles.length);
-        for (Path apkFile : apkFiles) {
-            sources.add(new SignerPinCheck.Source() {
-                @NonNull
-                @Override
-                public String getName() {
-                    return apkFile.getName();
-                }
-
-                @NonNull
-                @Override
-                public InputStream openInputStream() throws IOException {
-                    return signApkFiles ? openSignedCopy(apkFile) : apkFile.openInputStream();
-                }
-            });
-        }
-        return sources;
-    }
-
-    /**
-     * A session-only cache that fails like a read when its folder can't be made (a full disk, say),
-     * so the check refuses the install instead of crashing the thread it runs on.
-     */
-    @NonNull
-    private static FileCache newFileCache() throws IOException {
-        try {
-            return new FileCache();
-        } catch (IllegalStateException e) {
-            throw new IOException("Could not create the file cache", e);
-        }
-    }
-
-    /**
-     * A signed copy of {@code apkFile}, signed the way the installer signs an APK it was told to
-     * sign. The copies are deleted when the stream is closed.
-     */
-    @WorkerThread
-    @NonNull
-    private static InputStream openSignedCopy(@NonNull Path apkFile) throws IOException {
-        FileCache cache = newFileCache();
-        boolean handedOver = false;
-        try {
-            File copy;
-            try (InputStream in = apkFile.openInputStream()) {
-                copy = cache.getCachedFile(in, "apk");
-            }
-            InputStream signed = new FilterInputStream(new FileInputStream(Signer.signCopy(copy, cache).apk)) {
-                @Override
-                public void close() throws IOException {
-                    try {
-                        super.close();
-                    } finally {
-                        cache.close();
-                    }
-                }
-            };
-            handedOver = true;
-            return signed;
-        } finally {
-            if (!handedOver) {
-                cache.close();
-            }
-        }
+        return PackageInstallerPinSupport.selectedEntriesOf(apkFile, selectedSplitIds);
     }
 
     /**
@@ -1144,9 +986,7 @@ public final class PackageInstallerCompat {
     @Nullable
     public static String signerPinRefusal(@NonNull Context context, @NonNull ApkFile apkFile,
                                           @NonNull List<String> selectedSplitIds, boolean signApkFiles) {
-        String packageName = Objects.requireNonNull(apkFile.getPackageName());
-        List<ApkFile.Entry> entries = selectedEntriesOf(apkFile, selectedSplitIds);
-        return signerPinRefusal(() -> checkPins(context, packageName, entries, signApkFiles));
+        return PackageInstallerPinSupport.signerPinRefusal(context, apkFile, selectedSplitIds, signApkFiles);
     }
 
     /**
@@ -1173,14 +1013,10 @@ public final class PackageInstallerCompat {
     @Nullable
     public static String signerPinRefusal(@NonNull Context context, @NonNull Path[] apkFiles,
                                           @NonNull String packageName, boolean signApkFiles) {
-        return signerPinRefusal(() -> checkPins(context, packageName, apkFiles, signApkFiles));
+        return PackageInstallerPinSupport.signerPinRefusal(context, apkFiles, packageName, signApkFiles);
     }
 
-    /** One signer pin check: the SHA-256 of the checked APKs, or {@code null} when nothing is pinned. */
-    private interface PinCheck {
-        @WorkerThread
-        @Nullable
-        String run() throws SignerPinCheck.Blocked;
+    private interface PinCheck extends PackageInstallerPinSupport.PinCheck {
     }
 
     @WorkerThread
@@ -1188,8 +1024,7 @@ public final class PackageInstallerCompat {
     private static String checkPins(@NonNull Context context, @NonNull String packageName,
                                     @NonNull List<ApkFile.Entry> entries, boolean signApkFiles)
             throws SignerPinCheck.Blocked {
-        return SignerPinCheck.check(Collections.singletonList(packageName), pinSourcesOf(entries, signApkFiles),
-                new SignerPinStore(context), ApkSigners.VERIFIED_FILE_READER);
+        return PackageInstallerPinSupport.checkPins(context, packageName, entries, signApkFiles);
     }
 
     @WorkerThread
@@ -1197,20 +1032,7 @@ public final class PackageInstallerCompat {
     private static String checkPins(@NonNull Context context, @NonNull String packageName,
                                     @NonNull Path[] apkFiles, boolean signApkFiles)
             throws SignerPinCheck.Blocked {
-        return SignerPinCheck.check(packageName, () -> declaredPackageOf(context, apkFiles),
-                pinSourcesOf(apkFiles, signApkFiles), new SignerPinStore(context), ApkSigners.VERIFIED_FILE_READER);
-    }
-
-    @WorkerThread
-    @Nullable
-    private static String signerPinRefusal(@NonNull PinCheck check) {
-        try {
-            check.run();
-            return null;
-        } catch (SignerPinCheck.Blocked e) {
-            Log.w(TAG, "Install: %s", e.getMessage());
-            return e.getMessage();
-        }
+        return PackageInstallerPinSupport.checkPins(context, packageName, apkFiles, signApkFiles);
     }
 
     /**
@@ -1397,8 +1219,7 @@ public final class PackageInstallerCompat {
                     // commit(), not apply(): the saved original must hit disk BEFORE the
                     // global setting is flipped, or a hard kill mid-install leaves the
                     // verifier disabled system-wide with nothing to restore from.
-                    mContext.getSharedPreferences(PREFS_INSTALLER, Context.MODE_PRIVATE)
-                            .edit().putInt(KEY_SAVED_VERIFY_ADB, mLastVerifyAdbInstallsResult).commit();
+                    persistSavedVerifyAdbInstalls(mContext, mLastVerifyAdbInstallsResult);
                     Settings.Global.putInt(mContext.getContentResolver(), SETTINGS_VERIFIER_VERIFY_ADB_INSTALLS, 0);
                 }
             }
@@ -1919,9 +1740,9 @@ public final class PackageInstallerCompat {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     mPackageInstaller.uninstall(new VersionedPackage(packageName, PackageManager.VERSION_CODE_HIGHEST),
                             callerPackageName, flags, sender, userId);
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                } else {
                     mPackageInstaller.uninstall(packageName, callerPackageName, flags, sender, userId);
-                } else mPackageInstaller.uninstall(packageName, flags, sender, userId);
+                }
             } catch (Throwable th) { // primarily RemoteException
                 callFinish(STATUS_FAILURE_SESSION_COMMIT, withCause(
                         "STATUS_FAILURE_SESSION_COMMIT: Android refused the uninstall.", th));
@@ -2172,5 +1993,13 @@ public final class PackageInstallerCompat {
             broadcastIntent.putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, statusMessage);
         }
         context.sendBroadcast(broadcastIntent);
+    }
+
+    @android.annotation.SuppressLint("ApplySharedPref")
+    private static void persistSavedVerifyAdbInstalls(@NonNull Context context, int value) {
+        context.getSharedPreferences(PREFS_INSTALLER, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_SAVED_VERIFY_ADB, value)
+                .commit();
     }
 }

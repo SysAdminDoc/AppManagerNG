@@ -142,7 +142,7 @@ public class PackageInstallerViewModel extends AndroidViewModel {
                 if (loaded != null) {
                     publish(generation, loaded, apkQueueItem);
                 }
-            } catch (Throwable th) { // ApkFileException extends Throwable, not Exception
+            } catch (Throwable th) { // Throwable: a broken APK can throw Errors too (out of memory, stack overflow)
                 Log.e("PIVM", "Couldn't fetch package info", th);
                 // An ApkFileException's own message says what's wrong with the file (#119, #120); one
                 // that only wraps another exception carries that exception's class name instead
@@ -494,6 +494,12 @@ public class PackageInstallerViewModel extends AndroidViewModel {
                     if (!types.contains(entry.type)) {
                         selectSplit(entry, seenTypes);
                     }
+                    break;
+                case ApkFile.APK_BASE:
+                case ApkFile.APK_SPLIT:
+                case ApkFile.APK_SPLIT_FEATURE:
+                case ApkFile.APK_SPLIT_UNKNOWN:
+                default:
                     break;
             }
         }

@@ -40,7 +40,6 @@ import java.util.Set;
 
 import aosp.libcore.util.EmptyArray;
 import io.github.muntashirakon.AppManager.StaticDataset;
-import io.github.muntashirakon.AppManager.apk.ApkFile;
 import io.github.muntashirakon.AppManager.apk.ApkUtils;
 import io.github.muntashirakon.AppManager.apk.installer.AppArchiveManager;
 import io.github.muntashirakon.AppManager.apk.parser.ManifestComponent;
@@ -341,9 +340,6 @@ public class FilterableAppInfo implements IFilterableAppInfo {
             } catch (Exception e) {
                 Log.w("FilterableAppInfo", "Could not parse intent filters for %s",
                         e, mPackageInfo.packageName);
-            } catch (ApkFile.ApkFileException e) {
-                Log.w("FilterableAppInfo", "Could not parse intent filters for %s",
-                        e, mPackageInfo.packageName);
             }
         }
         mComponentIntentCategories = categories;
@@ -513,7 +509,6 @@ public class FilterableAppInfo implements IFilterableAppInfo {
     }
 
     @Override
-    @RequiresApi(Build.VERSION_CODES.M)
     public boolean usesHttp() {
         return (mApplicationInfo.flags & ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC) != 0;
     }

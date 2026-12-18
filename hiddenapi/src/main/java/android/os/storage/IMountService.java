@@ -2,11 +2,9 @@
 
 package android.os.storage;
 
-import android.os.Build;
 import android.os.IInterface;
 import android.os.RemoteException;
 
-import androidx.annotation.RequiresApi;
 
 import misc.utils.HiddenUtil;
 
@@ -26,7 +24,6 @@ public interface IMountService extends IInterface {
     /**
      * Returns list of all mountable volumes.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     StorageVolume[] getVolumeList(int uid, String packageName, int flags) throws RemoteException;
 
     abstract class Stub {

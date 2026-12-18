@@ -309,7 +309,7 @@ public class AudioPlayerDialogFragment extends CapsuleBottomSheetDialogFragment 
     }
 
     private void updatePlaybackSpeed() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && mediaPlayerInitialized()) {
+        if (mediaPlayerInitialized()) {
             boolean isPlaying = mMediaPlayer.isPlaying();
             mMediaPlayer.setPlaybackParams(mMediaPlayer.getPlaybackParams().setSpeed((float) mPlaybackSpeedView.getTag()));
             if (!isPlaying) {

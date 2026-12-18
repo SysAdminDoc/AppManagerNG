@@ -289,10 +289,7 @@ public final class ApplicationInfoCompat {
 
     @ApplicationInfoPrivateFlags
     public static int getPrivateFlags(@NonNull ApplicationInfo info) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return Refine.<ApplicationInfoHidden>unsafeCast(info).privateFlags;
-        }
-        return 0;
+        return Refine.<ApplicationInfoHidden>unsafeCast(info).privateFlags;
     }
 
     @SuppressWarnings("deprecation")

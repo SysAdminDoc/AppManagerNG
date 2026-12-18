@@ -123,9 +123,15 @@ static void throwException(JNIEnv *env, jclass exceptionClass, jmethodID constru
     } else {
         exception = env->NewObject(exceptionClass, constructor2, detailMessage, error);
     }
-    env->Throw((jthrowable) exception);
+    if (exception) {
+        env->Throw((jthrowable) exception);
+        env->DeleteLocalRef(exception);
+    }
     if (detailMessage) {
         env->DeleteLocalRef(detailMessage);
+    }
+    if (cause) {
+        env->DeleteLocalRef(cause);
     }
 }
 
@@ -200,6 +206,8 @@ static jobject newStructGroup(JNIEnv *env, const struct group *group) {
         }
         gr_mem = env->NewObjectArray(gr_memLength, getStringClass(env), NULL);
         if (!gr_mem) {
+            if (gr_name) env->DeleteLocalRef(gr_name);
+            if (gr_passwd) env->DeleteLocalRef(gr_passwd);
             return NULL;
         }
         jsize gr_memIndex = 0;
@@ -207,6 +215,9 @@ static jobject newStructGroup(JNIEnv *env, const struct group *group) {
                 ++gr_memIndex) {
             jstring gr_memElement = env->NewStringUTF(*gr_memIterator);
             if (!gr_memElement) {
+                env->DeleteLocalRef(gr_mem);
+                if (gr_name) env->DeleteLocalRef(gr_name);
+                if (gr_passwd) env->DeleteLocalRef(gr_passwd);
                 return NULL;
             }
             env->SetObjectArrayElement(gr_mem, gr_memIndex, gr_memElement);
@@ -217,6 +228,9 @@ static jobject newStructGroup(JNIEnv *env, const struct group *group) {
     }
     jobject struct_passwd = env->NewObject(getStructGroupClass(env), constructor, gr_name, gr_passwd, group->gr_gid,
             gr_mem);
+    if (gr_mem) {
+        env->DeleteLocalRef(gr_mem);
+    }
     if (gr_name) {
         env->DeleteLocalRef(gr_name);
     }
@@ -293,7 +307,7 @@ JNIEXPORT jobject JNICALL Java_io_github_muntashirakon_compat_system_OsCompat_ge
             throwErrnoException(env, "getgrent");
             return NULL;
         }
-        if (!group) {
+        if (!group || !group->gr_name) {
             return NULL;
         }
         if (group->gr_name[0] == 'o' && group->gr_name[1] == 'e' && group->gr_name[2] == 'm'
@@ -321,7 +335,7 @@ JNIEXPORT jobject JNICALL Java_io_github_muntashirakon_compat_system_OsCompat_ge
             throwErrnoException(env, "getpwent");
             return NULL;
         }
-        if (!passwd) {
+        if (!passwd || !passwd->pw_name) {
             return NULL;
         }
         if (passwd->pw_name[0] == 'o' && passwd->pw_name[1] == 'e' && passwd->pw_name[2] == 'm'
@@ -355,6 +369,11 @@ JNIEXPORT void JNICALL Java_io_github_muntashirakon_compat_system_OsCompat_endpw
 
 JNIEXPORT void JNICALL Java_io_github_muntashirakon_compat_system_OsCompat_utimensat
   (JNIEnv *env, jclass clazz, jint dirfd, jstring pathname, jobject atime, jobject mtime, jint flags) {
+    if (pathname == nullptr || atime == nullptr || mtime == nullptr) {
+        errno = EINVAL;
+        throwErrnoException(env, "utimensat");
+        return;
+    }
     const char *path = env->GetStringUTFChars(pathname, 0);
     if (path == nullptr) {
         // Allocation failure: bail rather than passing null to utimensat.

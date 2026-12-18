@@ -25,7 +25,6 @@ import java.lang.reflect.Field;
  * manager sends its context's package name along with the admin component, and Android checks
  * that name against the calling uid, which is Dhizuku's.
  */
-@RequiresApi(Build.VERSION_CODES.M)
 final class DhizukuDevicePolicyImpl implements DhizukuDevicePolicy {
     @NonNull
     private final DevicePolicyManager mManager;

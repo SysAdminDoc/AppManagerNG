@@ -4,7 +4,6 @@ package io.github.muntashirakon.AppManager.dhizuku;
 
 import android.content.Context;
 import android.content.pm.PackageManager;
-import android.os.Build;
 
 import androidx.annotation.AnyThread;
 import androidx.annotation.NonNull;
@@ -75,7 +74,7 @@ public final class DhizukuSession {
         @Nullable
         @Override
         public synchronized DhizukuClient client() {
-            if (mClient == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (mClient == null) {
                 mClient = new DhizukuApiClient();
             }
             return mClient;
@@ -84,9 +83,6 @@ public final class DhizukuSession {
         @NonNull
         @Override
         public DhizukuDevicePolicy newPolicy(@NonNull Context context, @NonNull DhizukuClient client) throws Exception {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-                throw new UnsupportedOperationException("Dhizuku needs Android 6.0 or later.");
-            }
             return DhizukuDevicePolicyImpl.create(context, client);
         }
 

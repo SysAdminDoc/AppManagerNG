@@ -3,7 +3,10 @@
 package io.github.muntashirakon.AppManager.utils;
 
 import android.Manifest;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.Settings;
@@ -14,10 +17,14 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
+import androidx.annotation.VisibleForTesting;
 
+import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.self.SelfPermissions;
 
 public class StoragePermission {
+    private static final String TAG = StoragePermission.class.getSimpleName();
+
     @NonNull
     public static StoragePermission init(@NonNull ActivityResultCaller caller) {
         return new StoragePermission(caller);
@@ -54,11 +61,34 @@ public class StoragePermission {
             return;
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            mStoragePermApi30.launch(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
-                    result -> answer(callback));
+            Intent intent = allFilesAccessIntent(ContextUtils.getContext());
+            try {
+                mStoragePermApi30.launch(intent, result -> answer(callback));
+            } catch (ActivityNotFoundException e) {
+                Log.w(TAG, "All-files-access settings activity not found", e);
+                if (callback != null) callback.onResult(false);
+            }
         } else {
             mStoragePerm.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE, result -> answer(callback));
         }
+    }
+
+    /**
+     * Returns the intent for the Android 11+ all-files-access screen: this app's own page when the
+     * device has one, else the full list. Some devices (many TVs among them) have neither; launching
+     * then throws {@link ActivityNotFoundException}, which {@link #request} turns into a refusal.
+     * Form factor alone decides nothing, since plenty of TVs do ship the screen.
+     */
+    @RequiresApi(Build.VERSION_CODES.R)
+    @VisibleForTesting
+    @NonNull
+    static Intent allFilesAccessIntent(@NonNull Context context) {
+        Intent appSpecific = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.fromParts("package", context.getPackageName(), null));
+        if (appSpecific.resolveActivity(context.getPackageManager()) != null) {
+            return appSpecific;
+        }
+        return new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
     }
 
     /**

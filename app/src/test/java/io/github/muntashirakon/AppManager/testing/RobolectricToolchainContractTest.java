@@ -21,7 +21,7 @@ public class RobolectricToolchainContractTest {
         String building = read(root.resolve("BUILDING.rst"));
 
         assertTrue(properties.contains("sdk=36"));
-        assertTrue(build.contains("maxHeapSize = \"1024m\""));
+        assertTrue(build.contains("maxHeapSize = \"1536m\""));
         assertTrue(build.contains("JavaVersion.VERSION_21"));
         assertTrue(build.contains("requires JDK 21 or newer"));
         assertTrue(building.contains("JDK 21+"));

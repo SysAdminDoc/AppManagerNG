@@ -1715,7 +1715,7 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
         String timestamp = fmt.format(new Date());
         String version = String.format(Locale.ROOT, "%s (%d)", BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE);
         String device = String.format(Locale.ROOT, "%s %s (%s)", Build.MANUFACTURER, Build.MODEL, Build.DEVICE);
-        String patch = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? Build.VERSION.SECURITY_PATCH : "";
+        String patch = Build.VERSION.SECURITY_PATCH != null ? Build.VERSION.SECURITY_PATCH : "";
         String abi = Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "";
         String mode = Ops.getMode();
         Context english = ReportLocale.english(context);

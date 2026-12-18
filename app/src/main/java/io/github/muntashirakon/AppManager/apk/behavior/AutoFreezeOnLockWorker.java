@@ -71,7 +71,6 @@ public class AutoFreezeOnLockWorker extends Worker {
         return enabled && !interactive;
     }
 
-    @VisibleForTesting
     static int sanitizeDelaySeconds(int delaySeconds) {
         return Math.max(0, Math.min(Prefs.Blocking.MAX_AUTO_FREEZE_DELAY_SECONDS, delaySeconds));
     }

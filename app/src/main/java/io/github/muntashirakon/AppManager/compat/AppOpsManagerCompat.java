@@ -30,13 +30,11 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Callable;
 
-import aosp.libcore.util.EmptyArray;
 import dev.rikka.tools.refine.Refine;
 import io.github.muntashirakon.AppManager.ipc.ProxyBinder;
 import io.github.muntashirakon.AppManager.logs.Log;
@@ -134,7 +132,6 @@ public class AppOpsManagerCompat {
     }
 
     private static final SparseArrayCompat<String> sModes = new SparseArrayCompat<>();
-    private static final String[] sOpToString;
 
     public static final int OP_NONE = AppOpsManagerHidden.OP_NONE;
     /**
@@ -207,29 +204,12 @@ public class AppOpsManagerCompat {
     }
 
     /**
-     * Mapping from a permission to the corresponding app op.
-     */
-    private static final HashMap<String, Integer> sPermToOp = new HashMap<>();
-    /**
      * Some ops don't have any permissions associated with them and are enabled by default.
      * We are interested in the parents of these ops.
      */
     public static List<Integer> sOpWithoutPerms;
 
     static {
-        String[] opToString = EmptyArray.STRING;
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            // Only needed for API 22 and earlier
-            try {
-                Field sOpToStringField = AppOpsManagerHidden.class.getDeclaredField("sOpToString");
-                sOpToStringField.setAccessible(true);
-                opToString = (String[]) sOpToStringField.get(null);
-            } catch (NoSuchFieldException | IllegalAccessException e) {
-                HiddenApiFallbacks.log(TAG, "sOpToString", e);
-            }
-        }
-        sOpToString = opToString;
-
         for (Field field : AppOpsManager.class.getDeclaredFields()) {
             field.setAccessible(true);
             if (field.getType() == int.class && field.getName().startsWith("MODE_")) {
@@ -244,12 +224,7 @@ public class AppOpsManagerCompat {
         HashSet<Integer> opWithoutPerms = new HashSet<>();
         for (int i = 0; i < _NUM_OP; i++) {
             String permission = AppOpsManagerHidden.opToPermission(i);
-            if (permission != null) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-                    // Only needed for API 22 and earlier
-                    sPermToOp.put(permission, i);
-                }
-            } else {
+            if (permission == null) {
                 // No permission
                 opWithoutPerms.add(AppOpsManagerHidden.opToSwitch(i));
             }
@@ -406,15 +381,7 @@ public class AppOpsManagerCompat {
      * to the corresponding app op.
      */
     public static int permissionToOpCode(String permission) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return AppOpsManagerHidden.permissionToOpCode(permission);
-        }
-        // Fallback for Lollipop
-        Integer boxedOpCode = sPermToOp.get(permission);
-        if (boxedOpCode == null || boxedOpCode >= _NUM_OP) {
-            return OP_NONE;
-        }
-        return boxedOpCode;
+        return AppOpsManagerHidden.permissionToOpCode(permission);
     }
 
     /**
@@ -429,15 +396,7 @@ public class AppOpsManagerCompat {
      */
     @Nullable
     public static String permissionToOp(String permission) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return AppOpsManagerHidden.permissionToOp(permission);
-        }
-        // Fallback for Lollipop
-        final int opCode = permissionToOpCode(permission);
-        if (opCode == OP_NONE) {
-            return null;
-        }
-        return sOpToString[opCode];
+        return AppOpsManagerHidden.permissionToOp(permission);
     }
 
     public static class PackageOps implements Parcelable {
@@ -670,7 +629,6 @@ public class AppOpsManagerCompat {
 
         // Deprecated in R
         @Deprecated
-        @RequiresApi(Build.VERSION_CODES.M)
         public int getProxyUid() {
             return mOpEntry.getProxyUid();
         }
@@ -680,14 +638,11 @@ public class AppOpsManagerCompat {
         public int getProxyUid(@UidState int uidState, @OpFlags int flags) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 return mOpEntry.getProxyUid(uidState, flags);
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                return mOpEntry.getProxyUid();
             }
-            return 0;
+            return mOpEntry.getProxyUid();
         }
 
         @Deprecated
-        @RequiresApi(Build.VERSION_CODES.M)
         @Nullable
         public String getProxyPackageName() {
             return mOpEntry.getProxyPackageName();
@@ -699,10 +654,8 @@ public class AppOpsManagerCompat {
         public String getProxyPackageName(@UidState int uidState, @OpFlags int flags) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 return mOpEntry.getProxyPackageName(uidState, flags);
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                return mOpEntry.getProxyPackageName();
             }
-            return null;
+            return mOpEntry.getProxyPackageName();
         }
 
         // TODO(24/12/20): Get proxy info (From API 30)
@@ -914,8 +867,8 @@ public class AppOpsManagerCompat {
                         @AppOpsManagerCompat.Mode int mode,
                         @NonNull AppOpsUidGuard.MutationSource source,
                         @Nullable AppOpsUidGuard.ReviewedPlan reviewedPlan) throws RemoteException {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !usesUidModeForSetMode(op)) {
-            // Only package mode works in MIUI-only app ops and before Android M
+        if (!usesUidModeForSetMode(op)) {
+            // Only package mode works in MIUI-only app ops
             mAppOpsService.setMode(op, uid, packageName, mode);
         } else {
             // AOSP app-op providers, including audio-volume ops, are UID-scoped.
@@ -970,19 +923,16 @@ public class AppOpsManagerCompat {
     public void resetAllModes(@UserIdInt int reqUserId, @NonNull String reqPackageName,
                               @NonNull AppOpsUidGuard.MutationSource source,
                               @Nullable AppOpsUidGuard.ReviewedPlan reviewedPlan) throws RemoteException {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
-            ApplicationInfo applicationInfo;
-            try {
-                applicationInfo = PackageManagerCompat.getApplicationInfo(reqPackageName,
-                        PackageManagerCompat.MATCH_STATIC_SHARED_AND_SDK_LIBRARIES, reqUserId);
-            } catch (PackageManager.NameNotFoundException e) {
-                throw new SecurityException("Could not resolve the package before resetting AppOps.", e);
-            }
-            resetAllModesForUid(reqUserId, reqPackageName, applicationInfo.uid, source, reviewedPlan);
+        ApplicationInfo applicationInfo;
+        try {
+            applicationInfo = PackageManagerCompat.getApplicationInfo(reqPackageName,
+                    PackageManagerCompat.MATCH_STATIC_SHARED_AND_SDK_LIBRARIES, reqUserId);
+        } catch (PackageManager.NameNotFoundException e) {
+            throw new SecurityException("Could not resolve the package before resetting AppOps.", e);
         }
+        resetAllModesForUid(reqUserId, reqPackageName, applicationInfo.uid, source, reviewedPlan);
     }
 
-    @RequiresApi(Build.VERSION_CODES.LOLLIPOP_MR1)
     @VisibleForTesting
     void resetAllModesForUid(@UserIdInt int reqUserId, @NonNull String reqPackageName, int uid,
                              @NonNull AppOpsUidGuard.MutationSource source,

@@ -7,6 +7,7 @@ import android.annotation.UserIdInt;
 import android.app.ActivityManager;
 import android.app.ActivityManagerNative;
 import android.app.ApplicationExitInfo;
+import android.app.ApplicationStartInfo;
 import android.app.IActivityManager;
 import android.content.ComponentName;
 import android.content.ContentResolver;
@@ -179,9 +180,9 @@ public final class ActivityManagerCompat {
             cn = am.startService(null, intent, intent.getType(), asForeground, callingPackage, null, userHandle);
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             cn = am.startService(null, intent, intent.getType(), asForeground, callingPackage, userHandle);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        } else {
             cn = am.startService(null, intent, intent.getType(), callingPackage, userHandle);
-        } else cn = am.startService(null, intent, intent.getType(), userHandle);
+        }
         return cn;
     }
 
@@ -194,13 +195,8 @@ public final class ActivityManagerCompat {
     public static int sendBroadcast(Intent intent, @UserIdInt int userHandle)
             throws RemoteException {
         IActivityManager am = getActivityManager();
-        int res;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            res = am.broadcastIntent(null, intent, null, null, 0, null, null, null, AppOpsManagerCompat.OP_NONE, null, true, false, userHandle);
-        } else {
-            res = am.broadcastIntent(null, intent, null, null, 0, null, null, null, AppOpsManagerCompat.OP_NONE, true, false, userHandle);
-        }
-        return res;
+        return am.broadcastIntent(null, intent, null, null, 0, null, null, null,
+                AppOpsManagerCompat.OP_NONE, null, true, false, userHandle);
     }
 
     @Nullable
@@ -247,8 +243,7 @@ public final class ActivityManagerCompat {
 
     @NonNull
     public static List<ActivityManager.RunningAppProcessInfo> getRunningAppProcesses() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                && !SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.REAL_GET_TASKS)
+        if (!SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.REAL_GET_TASKS)
                 && canDumpRunningServices()) {
             // Fetch running app processes by parsing dumpsys output if root/ADB is disabled
             // and android.permission.DUMP is granted
@@ -280,6 +275,31 @@ public final class ActivityManagerCompat {
             } else {
                 Log.w("ActivityManagerCompat", th);
             }
+            return Collections.emptyList();
+        }
+    }
+
+    /**
+     * Fetches Android 15+ historical process start reasons ("why did this app start?") for any
+     * package via privileged {@code IActivityManager#getHistoricalProcessStartReasons}.
+     */
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    @SuppressWarnings("unchecked")
+    @NonNull
+    public static List<ApplicationStartInfo> getHistoricalProcessStartReasons(
+            @NonNull String packageName, int maxNum, @UserIdInt int userId) {
+        try {
+            IActivityManager am = getActivityManager();
+            java.lang.reflect.Method method = am.getClass().getMethod(
+                    "getHistoricalProcessStartReasons", String.class, int.class, int.class);
+            ParceledListSlice<ApplicationStartInfo> result =
+                    (ParceledListSlice<ApplicationStartInfo>) method.invoke(am, packageName, maxNum, userId);
+            return result != null ? result.getList() : Collections.emptyList();
+        } catch (NoSuchMethodException | LinkageError th) {
+            HiddenApiFallbacks.log("ActivityManagerCompat", "getHistoricalProcessStartReasons", th);
+            return Collections.emptyList();
+        } catch (Throwable th) {
+            Log.w("ActivityManagerCompat", th);
             return Collections.emptyList();
         }
     }
@@ -478,7 +498,6 @@ public final class ActivityManagerCompat {
         return runningServices;
     }
 
-    @RequiresApi(Build.VERSION_CODES.M)
     private static boolean canDumpRunningServices() {
         return SelfPermissions.checkSelfPermission(Manifest.permission.DUMP)
                 && SelfPermissions.checkSelfPermission(Manifest.permission.PACKAGE_USAGE_STATS);

@@ -13,12 +13,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import java.io.IOException;
-import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.security.InvalidAlgorithmParameterException;
 import java.security.InvalidKeyException;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
@@ -28,8 +25,6 @@ import java.security.SecureRandom;
 import java.security.UnrecoverableKeyException;
 import java.security.cert.CertificateException;
 import java.security.spec.AlgorithmParameterSpec;
-import java.security.spec.RSAKeyGenParameterSpec;
-import java.util.Calendar;
 
 import javax.crypto.BadPaddingException;
 import javax.crypto.Cipher;
@@ -40,9 +35,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.ShortBufferException;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 import javax.security.auth.DestroyFailedException;
-import javax.security.auth.x500.X500Principal;
 
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.utils.Utils;
@@ -118,57 +111,20 @@ public class CompatUtil {
         }
 
         // Otherwise generate key
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Log.i(TAG, "Generating AES key with keystore");
-            KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,
-                    ANDROID_KEY_STORE_PROVIDER);
-            generator.init(new KeyGenParameterSpec.Builder(AES_LOCAL_PROTECTION_KEY_ALIAS,
-                    KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setKeySize(AES_GCM_KEY_SIZE_IN_BITS)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .build());
-            secretKey = generator.generateKey();
-
-            sharedPreferences.edit()
-                    .putInt(SHARED_KEY_ANDROID_VERSION_WHEN_KEY_HAS_BEEN_GENERATED, Build.VERSION.SDK_INT)
-                    .apply();
-            return new SecretKeyAndVersion(secretKey, androidVersionWhenTheKeyHasBeenGenerated);
-        }
-
-        Log.i(TAG, "Generating RSA key pair with keystore");
-        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA", ANDROID_KEY_STORE_PROVIDER);
-        Calendar start = Calendar.getInstance();
-        Calendar end = Calendar.getInstance();
-        end.add(Calendar.YEAR, 10);
-
-        generator.initialize(new android.security.KeyPairGeneratorSpec.Builder(context)
-                .setAlgorithmParameterSpec(new RSAKeyGenParameterSpec(2048,
-                        RSAKeyGenParameterSpec.F4))
-                .setAlias(RSA_WRAP_LOCAL_PROTECTION_KEY_ALIAS)
-                .setSubject(new X500Principal("CN=App Manager"))
-                .setStartDate(start.getTime())
-                .setEndDate(end.getTime())
-                .setSerialNumber(BigInteger.ONE)
+        Log.i(TAG, "Generating AES key with keystore");
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,
+                ANDROID_KEY_STORE_PROVIDER);
+        generator.init(new KeyGenParameterSpec.Builder(AES_LOCAL_PROTECTION_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setKeySize(AES_GCM_KEY_SIZE_IN_BITS)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .build());
-        KeyPair keyPair = generator.generateKeyPair();
-
-        Log.i(TAG, "Generating wrapped AES key");
-
-        byte[] aesKeyRaw = new byte[AES_GCM_KEY_SIZE_IN_BITS / Byte.SIZE];
-        getPrng().nextBytes(aesKeyRaw);
-        secretKey = new SecretKeySpec(aesKeyRaw, "AES");
-
-        Cipher cipher = Cipher.getInstance(RSA_WRAP_CIPHER_TYPE);
-        cipher.init(Cipher.WRAP_MODE, keyPair.getPublic());
-        byte[] wrappedAesKey = cipher.wrap(secretKey);
+        secretKey = generator.generateKey();
 
         sharedPreferences.edit()
-                .putString(AES_WRAPPED_PROTECTION_KEY_SHARED_PREFERENCE,
-                        Base64.encodeToString(wrappedAesKey, 0))
                 .putInt(SHARED_KEY_ANDROID_VERSION_WHEN_KEY_HAS_BEEN_GENERATED, Build.VERSION.SDK_INT)
                 .apply();
-
         return new SecretKeyAndVersion(secretKey, androidVersionWhenTheKeyHasBeenGenerated);
     }
 

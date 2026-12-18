@@ -629,7 +629,8 @@ public class AppPref {
     public Object getDefaultValue(@NonNull PrefKey key) {
         switch (key) {
             case PREF_ADB_LOCAL_SERVER_PORT_INT:
-                return (UserHandleHidden.myUserId() + ServerConfig.DEFAULT_LOCAL_SERVER_PORT_BASE);
+                return ServerConfig.defaultLocalServerPortForPackage(
+                        ContextUtils.getContext().getPackageName(), UserHandleHidden.myUserId());
             case PREF_BACKUP_FLAGS_INT:
                 return BackupFlags.BACKUP_INT_DATA | BackupFlags.BACKUP_RULES
                         | BackupFlags.BACKUP_APK_FILES | BackupFlags.BACKUP_EXTRAS;

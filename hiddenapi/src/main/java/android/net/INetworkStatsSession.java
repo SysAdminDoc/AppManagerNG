@@ -12,7 +12,6 @@ public interface INetworkStatsSession extends IInterface {
     /**
      * Return device aggregated network layer usage summary for traffic that matches template.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     NetworkStats getDeviceSummaryForNetwork(NetworkTemplate template, long start, long end) throws RemoteException;
 
     /**
@@ -55,7 +54,6 @@ public interface INetworkStatsSession extends IInterface {
     /**
      * Return array of uids that have stats and are accessible to the calling user
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     int[] getRelevantUids() throws RemoteException;
 
     void close() throws RemoteException;

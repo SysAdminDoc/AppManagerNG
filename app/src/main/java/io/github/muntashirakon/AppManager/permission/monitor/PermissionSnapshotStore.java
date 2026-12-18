@@ -110,7 +110,6 @@ public final class PermissionSnapshotStore {
         mFile.delete();
     }
 
-    @VisibleForTesting
     @NonNull
     synchronized Map<String, PermissionSnapshot> readAll() {
         // Tolerant: a corrupted store reverts to "no snapshots known" so the

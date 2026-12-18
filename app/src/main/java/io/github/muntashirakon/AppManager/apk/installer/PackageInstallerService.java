@@ -266,7 +266,7 @@ public class PackageInstallerService extends ForegroundService {
                 try {
                     try {
                         apkFile = apkSource.resolve();
-                    } catch (Throwable th) { // ApkFileException extends Throwable, not Exception
+                    } catch (Throwable th) { // Throwable: a broken APK can throw Errors too (out of memory, stack overflow)
                         Log.w(TAG, "Could not get ApkFile", th);
                         OpHistoryManager.addHistoryItem(HISTORY_TYPE_INSTALLER, apkQueueItem, false,
                                 OperationJournalMetadata.forInstaller(this, apkQueueItem,
@@ -616,9 +616,6 @@ public class PackageInstallerService extends ForegroundService {
             // Unknown, so stay quiet
             return true;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return keyguardManager.isDeviceSecure();
-        }
-        return keyguardManager.isKeyguardSecure();
+        return keyguardManager.isDeviceSecure();
     }
 }

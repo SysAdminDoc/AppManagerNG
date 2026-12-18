@@ -233,6 +233,7 @@ public final class LanguagePackManager {
         }
     }
 
+    @android.annotation.SuppressLint("StaticFieldLeak") // Always constructed with application context
     @Nullable
     private static volatile LanguagePackManager sInstance;
 

@@ -523,7 +523,7 @@ public class AssistActionActivity extends BaseActivity {
                 }
                 receiverIntentDetails.put(component.cn.getClassName(), details);
             }
-        } catch (Throwable th) { // ApkFileException extends Throwable, not Exception
+        } catch (Throwable th) { // Throwable: a broken APK can throw Errors too (out of memory, stack overflow)
             Log.w(TAG, "Could not parse receiver intent filters for assistant target.", th);
         }
         return receiverIntentDetails;

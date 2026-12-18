@@ -158,7 +158,7 @@ public final class BugReportTemplate {
         in.apiLevel = Build.VERSION.SDK_INT;
         in.buildDisplay = Build.DISPLAY;
         in.roms = detectRoms(key -> SystemProperties.get(key, ""));
-        in.securityPatch = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? Build.VERSION.SECURITY_PATCH : null;
+        in.securityPatch = Build.VERSION.SECURITY_PATCH;
         in.abis = Build.SUPPORTED_ABIS;
         return in;
     }

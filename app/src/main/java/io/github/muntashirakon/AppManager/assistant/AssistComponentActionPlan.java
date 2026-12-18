@@ -8,7 +8,6 @@ import android.content.pm.ServiceInfo;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.VisibleForTesting;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -159,7 +158,6 @@ final class AssistComponentActionPlan {
         }
 
         @NonNull
-        @VisibleForTesting
         Intent buildIntent() {
             if (type == ActionType.RECEIVER_BROADCAST) {
                 return ReceiverBroadcastUtils.buildBroadcastIntent(packageName, componentName, broadcastAction,

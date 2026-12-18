@@ -14,7 +14,6 @@ public class ApplicationInfoHidden {
     /**
      * Private/hidden flags. See {@code PRIVATE_FLAG_...} constants.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     public int privateFlags;
 
     /**

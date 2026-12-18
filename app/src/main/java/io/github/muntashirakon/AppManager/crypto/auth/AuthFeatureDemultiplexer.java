@@ -40,7 +40,7 @@ public class AuthFeatureDemultiplexer extends BaseActivity {
         intent.removeExtra(EXTRA_AUTH);
         intent.removeExtra(EXTRA_FEATURE);
 
-        if (!AuthManager.getKey().equals(auth)) {
+        if (!AuthManager.isKeyValid(auth)) {
             UIUtils.displayLongToast(R.string.auth_feature_request_rejected);
             finishAndRemoveTask();
             return;

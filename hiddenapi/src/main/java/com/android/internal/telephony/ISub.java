@@ -18,14 +18,12 @@ public interface ISub extends IInterface {
     /**
      * @deprecated Replaced with {@link #getActiveSubscriptionInfoList(String)} in API 23 (Android M)
      */
-    @RequiresApi(Build.VERSION_CODES.LOLLIPOP_MR1)
     @Deprecated
     List<SubscriptionInfo> getActiveSubscriptionInfoList() throws RemoteException;
 
     /**
      * @deprecated Replaced with {@link #getActiveSubscriptionInfoList(String, String)} in API 30 (Android R)
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     @Deprecated
     List<SubscriptionInfo> getActiveSubscriptionInfoList(String callingPackage) throws RemoteException;
 

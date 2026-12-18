@@ -309,7 +309,6 @@ public final class SupportInfoBundle {
         }
     }
 
-    @VisibleForTesting
     @NonNull
     public static String scrubForPublicIssue(@Nullable String input) {
         if (input == null || input.isEmpty()) {
@@ -424,10 +423,7 @@ public final class SupportInfoBundle {
 
     @NonNull
     private static String getSecurityPatch() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return emptyToUnknown(Build.VERSION.SECURITY_PATCH);
-        }
-        return UNKNOWN;
+        return emptyToUnknown(Build.VERSION.SECURITY_PATCH);
     }
 
     @NonNull

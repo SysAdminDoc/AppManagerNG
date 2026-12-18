@@ -68,10 +68,8 @@ public class AppTypeOption extends FilterOption {
         put(APP_TYPE_PERSISTENT, "Persistent app");
         put(APP_TYPE_ALLOW_BACKUP, "Backup allowed");
         put(APP_TYPE_INSTALLED_IN_EXTERNAL, "Installed in external storage");
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            put(APP_TYPE_HTTP_ONLY, "Uses cleartext (HTTP) traffic");
-            put(APP_TYPE_BATTERY_OPT_ENABLED, "Battery optimized");
-        }
+        put(APP_TYPE_HTTP_ONLY, "Uses cleartext (HTTP) traffic");
+        put(APP_TYPE_BATTERY_OPT_ENABLED, "Battery optimized");
         put(APP_TYPE_PLAY_APP_SIGNING, "Uses Play App Signing");
         put(APP_TYPE_SSAID, "Has SSAID");
         put(APP_TYPE_KEYSTORE, "Uses Android KeyStore");
@@ -179,16 +177,10 @@ public class AppTypeOption extends FilterOption {
             if (!info.installedInExternalStorage()) return false;
         }
         if ((flag & AppTypeOption.APP_TYPE_HTTP_ONLY) != 0) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                if (!info.usesHttp()) return false;
-            }
-            // On older versions, this is always true
+            if (!info.usesHttp()) return false;
         }
         if ((flag & AppTypeOption.APP_TYPE_BATTERY_OPT_ENABLED) != 0) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                if (!info.isBatteryOptEnabled()) return false;
-            }
-            // On older versions, this is always true
+            if (!info.isBatteryOptEnabled()) return false;
         }
         if ((flag & AppTypeOption.APP_TYPE_SENSORS) != 0) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -262,16 +254,10 @@ public class AppTypeOption extends FilterOption {
             if (!info.installedInExternalStorage()) return true;
         }
         if ((flag & AppTypeOption.APP_TYPE_HTTP_ONLY) != 0) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                if (!info.usesHttp()) return true;
-            }
-            // On older versions, this is always false
+            if (!info.usesHttp()) return true;
         }
         if ((flag & AppTypeOption.APP_TYPE_BATTERY_OPT_ENABLED) != 0) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                if (!info.isBatteryOptEnabled()) return true;
-            }
-            // On older versions, this is always false
+            if (!info.isBatteryOptEnabled()) return true;
         }
         if ((flag & AppTypeOption.APP_TYPE_SENSORS) != 0) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

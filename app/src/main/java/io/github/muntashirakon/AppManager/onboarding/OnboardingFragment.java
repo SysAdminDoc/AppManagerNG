@@ -249,9 +249,6 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
 
     @Nullable
     private static String getSecurityPatchLevel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            return null;
-        }
         return Build.VERSION.SECURITY_PATCH;
     }
 

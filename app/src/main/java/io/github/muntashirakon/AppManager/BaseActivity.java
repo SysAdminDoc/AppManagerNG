@@ -262,7 +262,7 @@ public abstract class BaseActivity extends PerProcessActivity {
             Log.i(TAG, "Screen lock-bypass enabled.");
             // Check for auth
             String auth = getIntent().getStringExtra(EXTRA_AUTH);
-            if (AuthManager.getKey().equals(auth)) {
+            if (AuthManager.isKeyValid(auth)) {
                 // Auth successful
                 handleMigrationAndModeOfOp();
                 return;

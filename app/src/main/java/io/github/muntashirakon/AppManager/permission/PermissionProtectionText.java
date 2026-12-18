@@ -49,29 +49,25 @@ public final class PermissionProtectionText {
                 sb.append("????");
                 break;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_PRIVILEGED,
-                    R.string.receiver_broadcast_route_privileged, true);
-            appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_PRE23, R.string.perm_protection_pre23, false);
-            appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_INSTALLER, R.string.installer, true);
-            appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_VERIFIER, R.string.perm_protection_verifier,
+        appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_PRIVILEGED,
+                R.string.receiver_broadcast_route_privileged, true);
+        appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_PRE23, R.string.perm_protection_pre23, false);
+        appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_INSTALLER, R.string.installer, true);
+        appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_VERIFIER, R.string.perm_protection_verifier,
+                false);
+        appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_PREINSTALLED,
+                R.string.perm_protection_preinstalled, false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_SETUP, R.string.perm_protection_setup,
                     false);
-            appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_PREINSTALLED,
-                    R.string.perm_protection_preinstalled, false);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_SETUP, R.string.perm_protection_setup,
-                        false);
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_RUNTIME_ONLY,
-                        R.string.perm_protection_runtime, false);
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_INSTANT, R.string.perm_protection_instant,
-                        false);
-            }
-        } else {
-            appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_SYSTEM, R.string.system, true);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_RUNTIME_ONLY,
+                    R.string.perm_protection_runtime, false);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_INSTANT, R.string.perm_protection_instant,
+                    false);
         }
         appendIf(context, sb, flags, PermissionInfo.PROTECTION_FLAG_DEVELOPMENT, R.string.perm_protection_development,
                 false);

@@ -9,6 +9,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 
+import com.topjohnwu.superuser.NoShellException;
 import com.topjohnwu.superuser.Shell;
 
 import java.io.ByteArrayOutputStream;
@@ -78,24 +79,40 @@ public final class RunnerUtils {
     }
 
     /**
-     * <p>Escapes the characters in a {@code String} using XSI rules.</p>
+     * <p>Safely escapes a shell argument using POSIX single-quoting.</p>
+     * <p>Plain non-empty tokens consisting solely of safe filename/package characters
+     * ({@code [A-Za-z0-9._/:@+-]}) are returned unchanged; empty strings and any token containing
+     * whitespace, newlines, or shell metacharacters are wrapped in POSIX single quotes with
+     * embedded single quotes escaped as {@code '\''}. NUL bytes are rejected.</p>
      *
-     * <p><b>Beware!</b> In most cases you don't want to escape shell commands but use multi-argument
-     * methods provided by {@link java.lang.ProcessBuilder} or {@link java.lang.Runtime#exec(String[])}
-     * instead.</p>
-     *
-     * <p>Example:</p>
-     * <pre>
-     * input string: He didn't say, "Stop!"
-     * output string: He\ didn\'t\ say,\ \"Stop!\"
-     * </pre>
-     *
-     * @param input String to escape values in, may be null
-     * @return String with escaped values, {@code null} if null string input
-     * @see <a href="http://pubs.opengroup.org/onlinepubs/7908799/xcu/chap2.html">Shell Command Language</a>
+     * @param input String to escape, may be null
+     * @return Escaped shell token, or {@code null} if input is null
      */
-    public static String escape(final String input) {
-        return ESCAPE_XSI.translate(input);
+    @Nullable
+    public static String escape(@Nullable final String input) {
+        if (input == null) {
+            return null;
+        }
+        if (input.isEmpty()) {
+            return "''";
+        }
+        boolean safe = true;
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c == '\0') {
+                throw new IllegalArgumentException("Shell argument must not contain NUL byte");
+            }
+            if (!((c >= 'a' && c <= 'z')
+                    || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9')
+                    || c == '.' || c == '_' || c == '/' || c == ':' || c == '@' || c == '+' || c == '-')) {
+                safe = false;
+            }
+        }
+        if (safe) {
+            return input;
+        }
+        return "'" + input.replace("'", "'\\''") + "'";
     }
 
     /**
@@ -130,9 +147,13 @@ public final class RunnerUtils {
     @Nullable
     @NoOps
     public static Boolean isAppGrantedRoot() {
-        if (Runner.getRootInstance().isRoot()) {
-            // Root granted
-            return true;
+        try {
+            if (Runner.getRootInstance().isRoot()) {
+                // Root granted
+                return true;
+            }
+        } catch (NoShellException e) {
+            Log.w(TAG, "Unable to initialize shell while checking root status", e);
         }
         // Check if root is available
         if (isSuOnPath()) {

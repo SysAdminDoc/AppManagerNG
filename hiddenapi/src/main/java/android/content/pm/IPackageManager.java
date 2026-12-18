@@ -34,7 +34,6 @@ public interface IPackageManager extends IInterface {
      * @deprecated Removed in API 24 (Android N)
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     boolean isPackageFrozen(String packageName) throws RemoteException;
 
     boolean isPackageAvailable(String packageName, int userId) throws RemoteException;
@@ -84,7 +83,6 @@ public interface IPackageManager extends IInterface {
      * @deprecated Replaced in API 24 (Android N) by {@link #getPackageGids(String, int, int)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     int[] getPackageGids(String packageName, int userId) throws RemoteException;
 
     /**
@@ -193,7 +191,6 @@ public interface IPackageManager extends IInterface {
     @Deprecated
     int checkPermission(String permName, String pkgName) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     int checkPermission(String permName, String pkgName, int userId) throws RemoteException;
 
     int checkUidPermission(String permName, int uid) throws RemoteException;
@@ -214,35 +211,30 @@ public interface IPackageManager extends IInterface {
     @Deprecated
     void revokePermission(String packageName, String permissionName) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     void grantRuntimePermission(String packageName, String permissionName, int userId) throws RemoteException;
 
     /**
      * @deprecated Replaced in API 30 (Android R) by {@link IPermissionManager#revokeRuntimePermission(String, String, int, String)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     void revokeRuntimePermission(String packageName, String permissionName, int userId) throws RemoteException;
 
     /**
      * @deprecated Replaced in API 30 (Android R) by {@link IPermissionManager#resetRuntimePermissions()}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     void resetRuntimePermissions() throws RemoteException;
 
     /**
      * @deprecated Replaced in API 30 (Android R) by {@link IPermissionManager#getPermissionFlags(String, String, int)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     int getPermissionFlags(String permissionName, String packageName, int userId) throws RemoteException;
 
     /**
      * @deprecated Replaced in API 29 (Android Q) by {@link #updatePermissionFlags(String, String, int, int, boolean, int)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     void updatePermissionFlags(String permissionName, String packageName, int flagMask,
                                int flagValues, int userId) throws RemoteException;
 
@@ -258,7 +250,6 @@ public interface IPackageManager extends IInterface {
      * @deprecated Replaced in API 30 (Android R) by {@link IPermissionManager#updatePermissionFlagsForAllApps(int, int, int)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     void updatePermissionFlagsForAllApps(int flagMask, int flagValues, int userId) throws RemoteException;
 
     /**
@@ -286,7 +277,6 @@ public interface IPackageManager extends IInterface {
      * @deprecated Replaced in API 30 (Android R) by {@link IPermissionManager#shouldShowRequestPermissionRationale(String, String, int)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     boolean shouldShowRequestPermissionRationale(String permissionName, String packageName, int userId) throws RemoteException;
 
     boolean isProtectedBroadcast(String actionName) throws RemoteException;
@@ -316,7 +306,6 @@ public interface IPackageManager extends IInterface {
 
     int getFlagsForUid(int uid) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     int getPrivateFlagsForUid(int uid) throws RemoteException;
 
     boolean isUidPrivileged(int uid) throws RemoteException;
@@ -500,7 +489,6 @@ public interface IPackageManager extends IInterface {
     @Deprecated
     void resetPreferredActivities(int userId) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     void resetApplicationPreferences(int userId) throws RemoteException;
 
     ResolveInfo getLastChosenActivity(Intent intent,
@@ -542,7 +530,6 @@ public interface IPackageManager extends IInterface {
     void addCrossProfileIntentFilter(IntentFilter intentFilter, String ownerPackage,
                                      int ownerUserId, int sourceUserId, int targetUserId, int flags) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     void addCrossProfileIntentFilter(IntentFilter intentFilter, String ownerPackage,
                                      int sourceUserId, int targetUserId, int flags) throws RemoteException;
 
@@ -556,7 +543,6 @@ public interface IPackageManager extends IInterface {
     @Deprecated
     void clearCrossProfileIntentFilters(int sourceUserId, String ownerPackage, int ownerUserId) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     void clearCrossProfileIntentFilters(int sourceUserId, String ownerPackage) throws RemoteException;
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -733,7 +719,6 @@ public interface IPackageManager extends IInterface {
      * @deprecated Replaced in API 26 (Android O) by {@link #freeStorageAndNotify(String, long, int, IPackageDataObserver)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     void freeStorageAndNotify(String volumeUuid, long freeStorageSize, IPackageDataObserver observer) throws RemoteException;
 
     @RequiresApi(Build.VERSION_CODES.O)
@@ -770,7 +755,6 @@ public interface IPackageManager extends IInterface {
      * @deprecated Replaced in API 26 (Android O) by {@link #freeStorage(String, long, int, IntentSender)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     void freeStorage(String volumeUuid, long freeStorageSize, IntentSender pi) throws RemoteException;
 
     @RequiresApi(Build.VERSION_CODES.O)
@@ -1022,13 +1006,10 @@ public interface IPackageManager extends IInterface {
     @RequiresApi(Build.VERSION_CODES.P)
     boolean runBackgroundDexoptJob(@Nullable List<String> packageNames) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     int getMoveStatus(int moveId) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     void registerMoveCallback(IPackageMoveObserver callback) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     void unregisterMoveCallback(IPackageMoveObserver callback) throws RemoteException;
 
     /**
@@ -1037,10 +1018,8 @@ public interface IPackageManager extends IInterface {
     @Deprecated
     void movePackage(String packageName, IPackageMoveObserver observer, int flags) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     int movePackage(String packageName, String volumeUuid) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     int movePrimaryStorage(String volumeUuid) throws RemoteException;
 
     /**
@@ -1074,26 +1053,21 @@ public interface IPackageManager extends IInterface {
 
     void extendVerificationTimeout(int id, int verificationCodeAtTimeout, long millisecondsToDelay) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     void verifyIntentFilter(int id, int verificationCode, List<String> failedDomains) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     int getIntentVerificationStatus(String packageName, int userId) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     boolean updateIntentVerificationStatus(String packageName, int status, int userId) throws RemoteException;
 
     /**
      * @return In Android M (API 23), it returned {@link List<IntentFilterVerificationInfo>} but
      * from Android N, it returns {@link ParceledListSlice<IntentFilterVerificationInfo>}.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     Object getIntentFilterVerifications(String packageName) throws RemoteException;
 
     /**
      * @deprecated Replaced in API 24 (Android N) {@link IPackageManagerN#getAllIntentFilters(String)} instead.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     @Deprecated
     List<IntentFilter> getAllIntentFilters(String packageName) throws RemoteException;
 
@@ -1117,7 +1091,6 @@ public interface IPackageManager extends IInterface {
      * @deprecated Replaced in API 29 (Android Q) by {@link #isDeviceUpgrading()}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.LOLLIPOP_MR1)
     boolean isUpgrade() throws RemoteException;
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -1168,21 +1141,18 @@ public interface IPackageManager extends IInterface {
      * @deprecated Replaced in API 30 (Android R) by {@link IPermissionManager#addOnPermissionsChangeListener(android.permission.IOnPermissionsChangeListener)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     void addOnPermissionsChangeListener(IOnPermissionsChangeListener listener) throws RemoteException;
 
     /**
      * @deprecated Replaced in API 30 (Android R) by {@link IPermissionManager#removeOnPermissionsChangeListener(android.permission.IOnPermissionsChangeListener)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     void removeOnPermissionsChangeListener(IOnPermissionsChangeListener listener) throws RemoteException;
 
     /**
      * @deprecated Replaced in API 30 (Android R) by {@link IPermissionManager#grantDefaultPermissionsToEnabledCarrierApps(String[], int)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     void grantDefaultPermissionsToEnabledCarrierApps(String[] packageNames, int userId) throws RemoteException;
 
     /**
@@ -1224,10 +1194,8 @@ public interface IPackageManager extends IInterface {
      * @deprecated Replaced in API 30 (Android R) by {@link IPermissionManager#isPermissionRevokedByPolicy(String, String, int)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     boolean isPermissionRevokedByPolicy(String permission, String packageName, int userId) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     String getPermissionControllerPackageName() throws RemoteException;
 
     /**

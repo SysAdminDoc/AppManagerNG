@@ -246,7 +246,6 @@ public interface IBackupManager extends IInterface {
      * @param makeActive {@code true} when backup services are to be made active;
      *                   {@code false} otherwise.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     void setBackupServiceActive(int whichUser, boolean makeActive) throws RemoteException;
 
     /**
@@ -255,7 +254,6 @@ public interface IBackupManager extends IInterface {
      * @param whichUser User handle of the defined user whose backup active state
      *                  is being queried.
      */
-    @RequiresApi(Build.VERSION_CODES.M)
     boolean isBackupServiceActive(int whichUser) throws RemoteException;
 
     /**

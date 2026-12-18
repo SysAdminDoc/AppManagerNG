@@ -6,7 +6,6 @@ import android.annotation.SuppressLint;
 import android.app.Service;
 
 import androidx.annotation.AnyThread;
-import androidx.annotation.CallSuper;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -125,9 +124,8 @@ public abstract class ProgressHandler {
      * @param current Current progress value. Irrelevant in non-determinate mode.
      * @param message Additional arguments to pass on. Depends on implementation.
      */
-    @SuppressLint("WrongThread")
+    @SuppressLint({"WrongThread", "ThreadConstraint"})
     @AnyThread
-    @CallSuper
     public void postUpdate(int max, float current, @Nullable Object message) {
         if (ThreadUtils.isMainThread()) {
             onProgressUpdate(max, current, message);

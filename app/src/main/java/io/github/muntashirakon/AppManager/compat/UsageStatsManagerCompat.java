@@ -31,17 +31,7 @@ import io.github.muntashirakon.AppManager.utils.ContextUtils;
 import io.github.muntashirakon.AppManager.utils.ExUtils;
 
 public final class UsageStatsManagerCompat {
-    private static final String SYS_USAGE_STATS_SERVICE = "usagestats";
-
-    private static final String USAGE_STATS_SERVICE_NAME;
-
-    static {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
-            USAGE_STATS_SERVICE_NAME = Context.USAGE_STATS_SERVICE;
-        } else {
-            USAGE_STATS_SERVICE_NAME = SYS_USAGE_STATS_SERVICE;
-        }
-    }
+    private static final String USAGE_STATS_SERVICE_NAME = Context.USAGE_STATS_SERVICE;
 
     @RequiresPermission("android.permission.PACKAGE_USAGE_STATS")
     @Nullable
@@ -92,15 +82,13 @@ public final class UsageStatsManagerCompat {
     }
 
     public static void setAppInactive(String packageName, @UserIdInt int userId, boolean inactive) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            try {
-                getUsageStatsManager().setAppInactive(packageName, inactive, userId);
-                if (userId != UserHandleHidden.myUserId()) {
-                    BroadcastUtils.sendPackageAltered(ContextUtils.getContext(), new String[]{packageName});
-                }
-            } catch (RemoteException e) {
-                ExUtils.rethrowFromSystemServer(e);
+        try {
+            getUsageStatsManager().setAppInactive(packageName, inactive, userId);
+            if (userId != UserHandleHidden.myUserId()) {
+                BroadcastUtils.sendPackageAltered(ContextUtils.getContext(), new String[]{packageName});
             }
+        } catch (RemoteException e) {
+            ExUtils.rethrowFromSystemServer(e);
         }
     }
 
@@ -111,14 +99,11 @@ public final class UsageStatsManagerCompat {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 String callingPackage = SelfPermissions.getCallingPackage(Users.getSelfOrRemoteUid());
                 return usm.isAppInactive(packageName, userId, callingPackage);
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                return usm.isAppInactive(packageName, userId);
             }
+            return usm.isAppInactive(packageName, userId);
         } catch (RemoteException e) {
             return ExUtils.rethrowFromSystemServer(e);
         }
-        // Unsupported Android version: return false
-        return false;
     }
 
     public static final int STANDBY_BUCKET_UNKNOWN = -1;

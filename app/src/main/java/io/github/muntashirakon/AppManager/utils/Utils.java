@@ -17,7 +17,6 @@ import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
-import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.UserHandleHidden;
@@ -604,26 +603,19 @@ public class Utils {
         if (callingPackage != null && !BuildConfig.APPLICATION_ID.equals(callingPackage)) {
             return callingPackage;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
-            Intent intent = activity.getIntent();
-            intent.removeExtra(Intent.EXTRA_REFERRER_NAME);
-            intent.removeExtra(Intent.EXTRA_REFERRER);
-            // Now that the custom referrers are removed, it should return the real referrer.
-            // android-app:authority
-            Uri referrer = activity.getReferrer();
-            return referrer != null ? referrer.getAuthority() : null;
-        }
-        return null;
+        Intent intent = activity.getIntent();
+        intent.removeExtra(Intent.EXTRA_REFERRER_NAME);
+        intent.removeExtra(Intent.EXTRA_REFERRER);
+        // Now that the custom referrers are removed, it should return the real referrer.
+        // android-app:authority
+        Uri referrer = activity.getReferrer();
+        return referrer != null ? referrer.getAuthority() : null;
     }
 
     public static boolean isWifiActive(@NonNull Context context) {
         ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            NetworkCapabilities capabilities = cm.getNetworkCapabilities(cm.getActiveNetwork());
-            return capabilities != null && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
-        }
-        NetworkInfo info = cm.getActiveNetworkInfo();
-        return info != null && info.getType() == ConnectivityManager.TYPE_WIFI;
+        NetworkCapabilities capabilities = cm.getNetworkCapabilities(cm.getActiveNetwork());
+        return capabilities != null && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
     }
 
     @NonNull

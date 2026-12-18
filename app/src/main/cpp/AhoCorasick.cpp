@@ -14,6 +14,9 @@
 void AhoCorasick::buildTrie(const std::vector<std::string> &patterns) {
     for (int i = 0; i < (int) patterns.size(); ++i) {
         const std::string &pat = patterns[i];
+        if (pat.empty()) {
+            continue;
+        }
         TrieNode *node = root;
         for (char c: pat) {
             if (!node->children.count(c)) node->children[c] = new TrieNode();

@@ -141,9 +141,13 @@ public class DestructiveConfirmationContractTest {
 
     @Test
     public void fileManagerDuplicateDeleteGatedByAuthGate() throws Exception {
-        String source = readSource("app/src/main/java/io/github/muntashirakon/AppManager/fm/FmFragment.java");
-        assertTrue("Duplicate APK deletion in FmFragment must call ActionAuthGate.authenticate",
-                source.contains("ActionAuthGate.authenticate"));
+        String fragmentSource = readSource("app/src/main/java/io/github/muntashirakon/AppManager/fm/FmFragment.java");
+        String controllerSource = readSource(
+                "app/src/main/java/io/github/muntashirakon/AppManager/fm/FmApkDuplicateController.java");
+        assertTrue("FmFragment must delegate duplicate APK flow to FmApkDuplicateController",
+                fragmentSource.contains("FmApkDuplicateController."));
+        assertTrue("Duplicate APK deletion in FmApkDuplicateController must call ActionAuthGate.authenticate",
+                controllerSource.contains("ActionAuthGate.authenticate"));
     }
 
     @Test

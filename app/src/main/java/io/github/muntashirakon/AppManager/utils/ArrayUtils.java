@@ -587,13 +587,11 @@ public class ArrayUtils {
         return (array != null) ? new HashSet<>(array) : null;
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.M)
     @Nullable
     public static <T> ArraySet<T> cloneOrNull(@Nullable ArraySet<T> array) {
         return (array != null) ? new ArraySet<>(array) : null;
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.M)
     @NonNull
     public static <T> ArraySet<T> add(@Nullable ArraySet<T> cur, T val) {
         if (cur == null) {
@@ -603,7 +601,6 @@ public class ArrayUtils {
         return cur;
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.M)
     @Nullable
     public static <T> ArraySet<T> remove(@Nullable ArraySet<T> cur, T val) {
         if (cur == null) {

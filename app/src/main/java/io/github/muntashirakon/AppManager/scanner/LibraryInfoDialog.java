@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.databinding.DialogLibraryFiltersBinding;
 import io.github.muntashirakon.dialog.BottomSheetAlertDialogFragment;
 import io.github.muntashirakon.util.UiUtils;
 
@@ -81,10 +82,10 @@ public class LibraryInfoDialog extends BottomSheetAlertDialogFragment {
         mCategories = categories != null && categories.length == mRows.length ? categories : new String[mRows.length];
         if (mRows.length > 1) {
             Context context = bodyView.getContext();
-            View filters = LayoutInflater.from(context).inflate(R.layout.dialog_library_filters, null, false);
-            setupSearch(filters.findViewById(R.id.library_search));
-            setupCategories(context, filters.findViewById(R.id.library_categories));
-            prependView(filters, createFilterLayoutParams(context));
+            DialogLibraryFiltersBinding filterBinding = DialogLibraryFiltersBinding.inflate(LayoutInflater.from(context));
+            setupSearch(filterBinding.librarySearch);
+            setupCategories(context, filterBinding.libraryCategories);
+            prependView(filterBinding.getRoot(), createFilterLayoutParams(context));
         }
         showMatches();
     }

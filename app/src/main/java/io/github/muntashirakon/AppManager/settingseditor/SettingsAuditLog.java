@@ -46,7 +46,6 @@ public final class SettingsAuditLog {
     @NonNull
     private final File mFile;
 
-    @VisibleForTesting
     SettingsAuditLog(@NonNull File file) {
         mFile = file;
     }

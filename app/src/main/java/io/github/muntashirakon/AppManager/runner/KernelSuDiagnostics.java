@@ -257,7 +257,6 @@ public final class KernelSuDiagnostics {
         return RecoveryAction.NONE;
     }
 
-    @VisibleForTesting
     @NonNull
     public static String formatSeccompMode(@Nullable String rawMode) {
         if (rawMode == null || rawMode.trim().isEmpty() || "unknown".equalsIgnoreCase(rawMode.trim())) {
@@ -275,7 +274,6 @@ public final class KernelSuDiagnostics {
         }
     }
 
-    @VisibleForTesting
     @NonNull
     public static String sanitizeReportText(@Nullable String reportText) {
         return ExportTextUtils.toPlainTextReport(reportText);

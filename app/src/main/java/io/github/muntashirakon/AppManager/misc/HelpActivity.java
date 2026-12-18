@@ -76,6 +76,7 @@ public class HelpActivity extends BaseActivity implements SearchView.OnQueryText
         mWebView.setWebViewClient(new WebViewClientImpl());
         mWebView.setNetworkAvailable(false);
         mWebView.getSettings().setAllowContentAccess(false);
+        mWebView.getSettings().setAllowFileAccess(false);
         mWebView.loadUrl("file:///android_res/raw/index.html");
 
         mSearchContainer = findViewById(R.id.search_container);
@@ -147,11 +148,16 @@ public class HelpActivity extends BaseActivity implements SearchView.OnQueryText
         @Override
         public boolean shouldOverrideUrlLoading(@NonNull WebView view, @NonNull WebResourceRequest request) {
             Uri uri = request.getUrl();
-            if (uri.toString().startsWith("file:///android_res")) {
+            if (uri.toString().startsWith("file:///android_res/")) {
                 return false;
             }
-            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
-            startActivity(intent);
+            String scheme = uri.getScheme();
+            if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (android.content.ActivityNotFoundException ignored) {
+                }
+            }
             return true;
         }
 

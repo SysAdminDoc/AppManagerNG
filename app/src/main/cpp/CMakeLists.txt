@@ -2,8 +2,8 @@ cmake_minimum_required(VERSION 3.4.1)
 
 set(CMAKE_CXX_STANDARD 17)
 
-set(C_FLAGS "-Werror=format -fdata-sections -ffunction-sections -fno-exceptions -fno-rtti -fno-threadsafe-statics")
-set(LINKER_FLAGS "-Wl,--hash-style=both -Wl,--build-id=none -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384")
+set(C_FLAGS "-Werror=format -Werror=format-security -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fdata-sections -ffunction-sections -fno-exceptions -fno-rtti")
+set(LINKER_FLAGS "-Wl,--hash-style=both -Wl,--build-id=none -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384")
 
 if (NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     message("Builing Release...")

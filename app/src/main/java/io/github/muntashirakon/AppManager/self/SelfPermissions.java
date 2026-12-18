@@ -63,7 +63,7 @@ public class SelfPermissions {
         }
         // Grant usage stats permission (both permission and app op needs to be granted)
         if (FeatureController.isUsageAccessEnabled()) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !checkSelfPermission(Manifest.permission.PACKAGE_USAGE_STATS)) {
+            if (!checkSelfPermission(Manifest.permission.PACKAGE_USAGE_STATS)) {
                 try {
                     PermissionCompat.grantPermission(BuildConfig.APPLICATION_ID, Manifest.permission.PACKAGE_USAGE_STATS, userId);
                 } catch (Exception e) {
@@ -202,10 +202,7 @@ public class SelfPermissions {
 
     public static boolean canKillUid() {
         int callingUid = Users.getSelfOrRemoteUid();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return checkSelfOrRemotePermission(ManifestCompat.permission.KILL_UID, callingUid);
-        }
-        return callingUid == Ops.SYSTEM_UID;
+        return checkSelfOrRemotePermission(ManifestCompat.permission.KILL_UID, callingUid);
     }
 
     public static boolean checkNotificationListenerAccess() {
@@ -253,8 +250,7 @@ public class SelfPermissions {
             mode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(),
                     context.getPackageName());
         }
-        return isUsageAccessGranted(mode, Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                && mode == AppOpsManager.MODE_DEFAULT
+        return isUsageAccessGranted(mode, mode == AppOpsManager.MODE_DEFAULT
                 && checkSelfPermission(Manifest.permission.PACKAGE_USAGE_STATS));
     }
 
@@ -274,8 +270,7 @@ public class SelfPermissions {
             try {
                 int mode = new AppOpsManagerCompat().checkOpNoThrow(AppOpsManagerHidden.OP_GET_USAGE_STATS,
                         executionUid, getCallingPackage(executionUid));
-                granted = isUsageAccessGranted(mode, Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                        && mode == AppOpsManager.MODE_DEFAULT
+                granted = isUsageAccessGranted(mode, mode == AppOpsManager.MODE_DEFAULT
                         && checkSelfOrRemotePermission(Manifest.permission.PACKAGE_USAGE_STATS, executionUid));
             } catch (RuntimeException e) {
                 Log.w("SelfPermissions", "Could not read the Usage Access state of uid %d.", e, executionUid);
@@ -304,7 +299,7 @@ public class SelfPermissions {
     }
 
     private static boolean isUsageAccessGranted(int opMode, boolean permissionGranted) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && opMode == AppOpsManager.MODE_DEFAULT) {
+        if (opMode == AppOpsManager.MODE_DEFAULT) {
             return permissionGranted;
         }
         if (opMode == AppOpsManager.MODE_ALLOWED) {

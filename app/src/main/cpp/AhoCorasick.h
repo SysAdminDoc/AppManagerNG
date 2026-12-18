@@ -18,6 +18,11 @@ public:
     AhoCorasick() : root(new TrieNode()) {}
     ~AhoCorasick() { freeNodes(root); }
 
+    AhoCorasick(const AhoCorasick&) = delete;
+    AhoCorasick& operator=(const AhoCorasick&) = delete;
+    AhoCorasick(AhoCorasick&&) = delete;
+    AhoCorasick& operator=(AhoCorasick&&) = delete;
+
     void buildTrie(const std::vector<std::string>& patterns);
 
     void buildFailureLinks();

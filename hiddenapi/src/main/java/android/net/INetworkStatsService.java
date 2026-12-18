@@ -28,7 +28,6 @@ public interface INetworkStatsService extends IInterface {
      * @deprecated Replaced in SDK 27 (Android O_MR1) with {@link #openSessionForUsageStats(int, String)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     INetworkStatsSession openSessionForUsageStats(String callingPackage) throws RemoteException;
 
     /**

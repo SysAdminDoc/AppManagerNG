@@ -9,7 +9,13 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
 import android.app.Application;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.net.Uri;
+import android.provider.Settings;
 
 import androidx.annotation.NonNull;
 import androidx.fragment.app.FragmentActivity;
@@ -89,6 +95,33 @@ public class StoragePermissionTest {
                 new int[]{PackageManager.PERMISSION_DENIED});
 
         assertEquals(Collections.singletonList(false), answers);
+    }
+
+    @Test
+    @Config(sdk = 35)
+    public void allFilesAccessOpensTheAppsOwnPageWhenThereIsOne() {
+        Intent appPage = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.fromParts("package", mContext.getPackageName(), null));
+        ResolveInfo settings = new ResolveInfo();
+        settings.activityInfo = new ActivityInfo();
+        settings.activityInfo.name = "com.android.settings.AllFilesAccess";
+        settings.activityInfo.packageName = "com.android.settings";
+        settings.activityInfo.applicationInfo = new ApplicationInfo();
+        settings.activityInfo.applicationInfo.packageName = "com.android.settings";
+        shadowOf(mContext.getPackageManager()).addResolveInfoForIntent(appPage, settings);
+
+        Intent intent = StoragePermission.allFilesAccessIntent(mContext);
+        assertEquals(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, intent.getAction());
+        assertEquals(mContext.getPackageName(), intent.getData().getSchemeSpecificPart());
+    }
+
+    @Test
+    @Config(sdk = 35)
+    public void aTvStillGetsAskedForAllFilesAccess() {
+        // TVs that ship the screen must reach it; ones without it fail the launch and get a refusal.
+        shadowOf(mContext.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, true);
+        assertEquals(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION,
+                StoragePermission.allFilesAccessIntent(mContext).getAction());
     }
 
     @NonNull

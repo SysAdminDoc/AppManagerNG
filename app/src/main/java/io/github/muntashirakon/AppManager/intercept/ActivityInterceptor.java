@@ -170,9 +170,7 @@ public class ActivityInterceptor extends BaseActivity {
         {
             add(Intent.CATEGORY_DEFAULT);
             add(Intent.CATEGORY_BROWSABLE);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                add(Intent.CATEGORY_VOICE);
-            }
+            add(Intent.CATEGORY_VOICE);
             add(Intent.CATEGORY_ALTERNATIVE);
             add(Intent.CATEGORY_SELECTED_ALTERNATIVE);
             add(Intent.CATEGORY_TAB);
@@ -380,7 +378,7 @@ public class ActivityInterceptor extends BaseActivity {
         }
         // For shortcut/startup trigger: Need authorization to prevent abuse
         if (intent.getBooleanExtra(EXTRA_TRIGGER_ON_START, false)
-                && AuthManager.getKey().equals(intent.getStringExtra(EXTRA_AUTH))) {
+                && AuthManager.isKeyValid(intent.getStringExtra(EXTRA_AUTH))) {
             intent.removeExtra(EXTRA_TRIGGER_ON_START);
             intent.removeExtra(EXTRA_AUTH);
             // Trigger intent
@@ -1267,11 +1265,8 @@ public class ActivityInterceptor extends BaseActivity {
     private Intent cloneIntent(@Nullable String intentUri) {
         if (intentUri == null) return null;
         try {
-            Intent clone;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
-                clone = Intent.parseUri(intentUri, Intent.URI_INTENT_SCHEME | Intent.URI_ANDROID_APP_SCHEME
-                        | Intent.URI_ALLOW_UNSAFE);
-            } else clone = Intent.parseUri(intentUri, Intent.URI_INTENT_SCHEME);
+            Intent clone = Intent.parseUri(intentUri, Intent.URI_INTENT_SCHEME | Intent.URI_ANDROID_APP_SCHEME
+                    | Intent.URI_ALLOW_UNSAFE);
             // Restore extras that are lost in the intent to string conversion
             if (mAdditionalExtras != null) {
                 clone.putExtras(mAdditionalExtras);

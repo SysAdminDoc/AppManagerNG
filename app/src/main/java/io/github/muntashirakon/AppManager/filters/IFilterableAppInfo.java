@@ -135,7 +135,6 @@ public interface IFilterableAppInfo {
 
     boolean dataOnlyApp();
 
-    @RequiresApi(Build.VERSION_CODES.M)
     boolean usesHttp();
 
     boolean isPrivileged();
@@ -157,7 +156,6 @@ public interface IFilterableAppInfo {
     @RequiresApi(Build.VERSION_CODES.P)
     boolean usesSensors();
 
-    @RequiresApi(Build.VERSION_CODES.M)
     boolean isBatteryOptEnabled();
 
     boolean hasKeyStoreItems();

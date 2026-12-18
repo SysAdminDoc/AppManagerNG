@@ -113,12 +113,10 @@ public final class DhizukuBridge {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
-    @VisibleForTesting
     public static boolean isBelowMinimumSupportedAndroidVersion(int sdk) {
         return sdk < MIN_SUPPORTED_SDK;
     }
 
-    @VisibleForTesting
     public static boolean isAboveDeclaredSupportedAndroidVersion(int sdk) {
         return sdk > MAX_DECLARED_SUPPORTED_SDK;
     }

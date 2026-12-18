@@ -7,7 +7,6 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.Editable;
@@ -342,7 +341,7 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
         mModeNote.setVisibility(View.VISIBLE);
         if (state.writable) {
             mModeNote.setText(R.string.settings_editor_note_limited);
-        } else if (state.table == SettingsTable.SYSTEM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        } else if (state.table == SettingsTable.SYSTEM) {
             mModeNote.setText(R.string.settings_editor_note_read_only_system);
             mModeNote.setOnClickListener(v -> openModifySystemSettings());
         } else {
@@ -351,9 +350,6 @@ public class SettingsEditorActivity extends BaseActivity implements SearchView.O
     }
 
     private void openModifySystemSettings() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            return;
-        }
         Intent intent = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + getPackageName()));
         try {
             startActivity(intent);

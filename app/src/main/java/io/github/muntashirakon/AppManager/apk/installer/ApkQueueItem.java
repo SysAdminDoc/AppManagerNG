@@ -52,8 +52,13 @@ public class ApkQueueItem implements Parcelable, IJsonSerializer {
                 item = new ApkQueueItem(ApkSource.getApkSource(uri, mimeType));
                 item.mOriginatingUri = originatingUri;
                 item.mOriginatingPackage = originatingPackage;
-                if (takeFlags > 0) {
-                    ExUtils.exceptionAsIgnored(() -> cr.takePersistableUriPermission(uri, takeFlags));
+                if ((takeFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+                    ExUtils.exceptionAsIgnored(() -> cr.takePersistableUriPermission(uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                }
+                if ((takeFlags & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0) {
+                    ExUtils.exceptionAsIgnored(() -> cr.takePersistableUriPermission(uri,
+                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
                 }
             }
             apkQueueItems.add(item);

@@ -123,6 +123,7 @@ public class StaticDataset {
             sAhoCorasickTrackerCache.close();
             sAhoCorasickTrackerCache = null;
         }
+        sDebloatIcons.clear();
     }
 
     public static synchronized String[] getTrackerNames() {

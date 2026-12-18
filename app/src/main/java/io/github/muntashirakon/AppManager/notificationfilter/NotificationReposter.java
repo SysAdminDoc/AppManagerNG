@@ -238,7 +238,7 @@ public final class NotificationReposter {
      */
     private static void setSmallIcon(@NonNull Context context, @NonNull Notification.Builder builder,
                                      @NonNull NotificationFilterRule.Action action, @NonNull Notification original) {
-        if (action == NotificationFilterRule.Action.KEEP_ICON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (action == NotificationFilterRule.Action.KEEP_ICON) {
             Icon icon = original.getSmallIcon();
             if (icon != null) {
                 builder.setSmallIcon(icon);
@@ -280,14 +280,8 @@ public final class NotificationReposter {
     @NonNull
     @SuppressWarnings("deprecation")
     static Notification.Action copyAction(@NonNull Context context, @NonNull Notification.Action source) {
-        Notification.Action.Builder builder;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            builder = new Notification.Action.Builder(Icon.createWithResource(context,
-                    R.drawable.ic_default_notification), source.title, source.actionIntent);
-        } else {
-            builder = new Notification.Action.Builder(R.drawable.ic_default_notification, source.title,
-                    source.actionIntent);
-        }
+        Notification.Action.Builder builder = new Notification.Action.Builder(Icon.createWithResource(context,
+                R.drawable.ic_default_notification), source.title, source.actionIntent);
         builder.addExtras(source.getExtras());
         RemoteInput[] inputs = source.getRemoteInputs();
         if (inputs != null) {

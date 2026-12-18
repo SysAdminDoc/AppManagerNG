@@ -5,11 +5,9 @@ package io.github.muntashirakon.AppManager.dhizuku;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
-import android.os.Build;
 import android.os.IBinder;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.RequiresApi;
 
 import com.rosan.dhizuku.api.Dhizuku;
 import com.rosan.dhizuku.api.DhizukuRequestPermissionListener;
@@ -20,7 +18,6 @@ import io.github.muntashirakon.AppManager.logs.Log;
  * The only class that touches Dhizuku-API. The library declares minSdk 23, so nothing loads this
  * class below Android 6.0 (see docs/policy/minsdk-21-ceiling.md).
  */
-@RequiresApi(Build.VERSION_CODES.M)
 final class DhizukuApiClient implements DhizukuClient {
     private static final String TAG = DhizukuApiClient.class.getSimpleName();
 

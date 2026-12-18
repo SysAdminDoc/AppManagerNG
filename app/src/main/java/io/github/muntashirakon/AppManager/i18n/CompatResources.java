@@ -2,6 +2,7 @@
 
 package io.github.muntashirakon.AppManager.i18n;
 
+import android.annotation.SuppressLint;
 import android.content.res.AssetFileDescriptor;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -230,12 +231,14 @@ final class CompatResources extends Resources {
         return mBase.getFraction(id, base, pbase);
     }
 
+    @SuppressLint("UseCompatLoadingForDrawables")
     @SuppressWarnings("deprecation")
     @Override
     public Drawable getDrawable(int id) throws NotFoundException {
         return mBase.getDrawable(id);
     }
 
+    @SuppressLint("UseCompatLoadingForDrawables")
     @Override
     public Drawable getDrawable(int id, @Nullable Theme theme) throws NotFoundException {
         return mBase.getDrawable(id, theme);
@@ -258,12 +261,12 @@ final class CompatResources extends Resources {
         return mBase.getColor(id);
     }
 
-    @RequiresApi(Build.VERSION_CODES.M)
     @Override
     public int getColor(int id, @Nullable Theme theme) throws NotFoundException {
         return mBase.getColor(id, theme);
     }
 
+    @SuppressLint("UseCompatLoadingForColorStateLists")
     @SuppressWarnings("deprecation")
     @NonNull
     @Override
@@ -271,7 +274,6 @@ final class CompatResources extends Resources {
         return mBase.getColorStateList(id);
     }
 
-    @RequiresApi(Build.VERSION_CODES.M)
     @NonNull
     @Override
     public ColorStateList getColorStateList(int id, @Nullable Theme theme) throws NotFoundException {

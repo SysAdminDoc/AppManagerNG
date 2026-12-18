@@ -15,7 +15,6 @@ import java.util.List;
 public interface IAppOpsService extends IInterface {
     int checkOperation(int code, int uid, String packageName) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     int permissionToOpCode(String permission) throws RemoteException;
 
     int checkPackage(int uid, String packageName) throws RemoteException;
@@ -28,7 +27,6 @@ public interface IAppOpsService extends IInterface {
     @RequiresApi(Build.VERSION_CODES.O)
     List<Parcelable> getUidOps(int uid, int[] ops) throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.M)
     void setUidMode(int code, int uid, int mode) throws RemoteException;
 
     void setMode(int code, int uid, String packageName, int mode) throws RemoteException;
@@ -39,7 +37,6 @@ public interface IAppOpsService extends IInterface {
     @Deprecated
     void resetAllModes() throws RemoteException;
 
-    @RequiresApi(Build.VERSION_CODES.LOLLIPOP_MR1)
     void resetAllModes(int reqUserId, String reqPackageName) throws RemoteException;
 
     @RequiresApi(Build.VERSION_CODES.P)

@@ -3,7 +3,6 @@
 package io.github.muntashirakon.AppManager.permission.monitor;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.VisibleForTesting;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -68,7 +67,6 @@ public final class SigningCertChangeDiff {
     private SigningCertChangeDiff() {
     }
 
-    @VisibleForTesting
     @NonNull
     public static Result compute(@NonNull String packageName,
                                  @NonNull SigningCertSnapshot before,

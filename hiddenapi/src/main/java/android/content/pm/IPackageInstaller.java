@@ -62,7 +62,6 @@ public interface IPackageInstaller extends IInterface {
      * @deprecated Replaced in Android O (API 26) with {@link #uninstall(VersionedPackage, String, int, IntentSender, int)}
      */
     @Deprecated
-    @RequiresApi(Build.VERSION_CODES.M)
     void uninstall(String packageName, String callerPackageName, int flags,
                    IntentSender statusReceiver, int userId) throws RemoteException;
 

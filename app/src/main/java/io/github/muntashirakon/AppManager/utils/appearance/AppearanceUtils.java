@@ -426,19 +426,18 @@ public final class AppearanceUtils {
             case AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM:
                 // $FALLTHROUGH since these are all valid modes to return
                 return mode;
-            case AppCompatDelegate.MODE_NIGHT_AUTO_TIME:
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    UiModeManager uiModeManager = (UiModeManager) context.getApplicationContext()
-                            .getSystemService(Context.UI_MODE_SERVICE);
-                    if (uiModeManager.getNightMode() == UiModeManager.MODE_NIGHT_AUTO) {
-                        // If we're set to AUTO and the system's auto night mode is already enabled,
-                        // we'll just let the system handle it by returning FOLLOW_SYSTEM
-                        return AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
-                    }
+            case AppCompatDelegate.MODE_NIGHT_AUTO_TIME: {
+                UiModeManager uiModeManager = (UiModeManager) context.getApplicationContext()
+                        .getSystemService(Context.UI_MODE_SERVICE);
+                if (uiModeManager.getNightMode() == UiModeManager.MODE_NIGHT_AUTO) {
+                    // If we're set to AUTO and the system's auto night mode is already enabled,
+                    // we'll just let the system handle it by returning FOLLOW_SYSTEM
+                    return AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
                 }
                 // Unlike AppCompatDelegateImpl, we don't need to change it based on configuration
                 return PublicTwilightManager.isNight(context) ? AppCompatDelegate.MODE_NIGHT_YES
                         : AppCompatDelegate.MODE_NIGHT_NO;
+            }
             case AppCompatDelegate.MODE_NIGHT_AUTO_BATTERY: {
                 // Unlike AppCompatDelegateImpl, we don't need to change it based on configuration
                 PowerManager pm = (PowerManager) context.getApplicationContext()

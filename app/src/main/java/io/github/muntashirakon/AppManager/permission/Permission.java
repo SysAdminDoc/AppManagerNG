@@ -6,7 +6,6 @@ import static io.github.muntashirakon.AppManager.compat.PermissionCompat.FLAG_PE
 import static io.github.muntashirakon.AppManager.compat.PermissionCompat.FLAG_PERMISSION_POLICY_FIXED;
 import static io.github.muntashirakon.AppManager.compat.PermissionCompat.FLAG_PERMISSION_REVIEW_REQUIRED;
 import static io.github.muntashirakon.AppManager.compat.PermissionCompat.FLAG_PERMISSION_REVOKED_COMPAT;
-import static io.github.muntashirakon.AppManager.compat.PermissionCompat.FLAG_PERMISSION_REVOKE_ON_UPGRADE;
 import static io.github.muntashirakon.AppManager.compat.PermissionCompat.FLAG_PERMISSION_SYSTEM_FIXED;
 import static io.github.muntashirakon.AppManager.compat.PermissionCompat.FLAG_PERMISSION_USER_FIXED;
 import static io.github.muntashirakon.AppManager.compat.PermissionCompat.FLAG_PERMISSION_USER_SET;
@@ -124,10 +123,7 @@ public class Permission {
     }
 
     public boolean isSystemFixed() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return (mFlags & FLAG_PERMISSION_SYSTEM_FIXED) != 0;
-        }
-        return false;
+        return (mFlags & FLAG_PERMISSION_SYSTEM_FIXED) != 0;
     }
 
     public boolean isPolicyFixed() {
@@ -159,15 +155,11 @@ public class Permission {
     }
 
     public boolean shouldRevokeOnUpgrade() {
-        return (mFlags & FLAG_PERMISSION_REVOKE_ON_UPGRADE) != 0;
+        return isRevokedCompat();
     }
 
     public void setRevokeOnUpgrade(boolean revokeOnUpgrade) {
-        if (revokeOnUpgrade) {
-            mFlags |= FLAG_PERMISSION_REVOKE_ON_UPGRADE;
-        } else {
-            mFlags &= ~FLAG_PERMISSION_REVOKE_ON_UPGRADE;
-        }
+        setRevokedCompat(revokeOnUpgrade);
     }
 
     public boolean isRevokedCompat() {

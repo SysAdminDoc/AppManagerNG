@@ -10,7 +10,7 @@
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
-    <uses-sdk tools:overrideLibrary="rikka.shizuku.aidl,rikka.shizuku.api,rikka.shizuku.provider,rikka.shizuku.shared,com.rosan.dhizuku.api" />
+    <uses-sdk tools:overrideLibrary="rikka.shizuku.aidl,rikka.shizuku.api,rikka.shizuku.provider,rikka.shizuku.shared" />
 
     <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
@@ -344,12 +344,9 @@
 
         <activity-alias
             android:name=".editor.EditorActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|uiMode"
             android:exported="true"
             android:label="@string/title_code_editor"
-            android:targetActivity=".editor.CodeEditorActivity"
-            android:taskAffinity=".editor.CodeEditorActivity"
-            android:windowSoftInputMode="adjustResize">
+            android:targetActivity=".editor.CodeEditorActivity">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
 
@@ -1460,48 +1457,21 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
-                <data
-                    android:host="freeze"
-                    android:scheme="am" />
-                <data
-                    android:host="unfreeze"
-                    android:scheme="am" />
-                <data
-                    android:host="force-stop"
-                    android:scheme="am" />
-                <data
-                    android:host="clear-cache"
-                    android:scheme="am" />
-                <data
-                    android:host="clear-data"
-                    android:scheme="am" />
-                <data
-                    android:host="uninstall"
-                    android:scheme="am" />
-                <data
-                    android:host="backup"
-                    android:scheme="am" />
-                <data
-                    android:host="restore"
-                    android:scheme="am" />
-                <data
-                    android:host="disable-component"
-                    android:scheme="am" />
-                <data
-                    android:host="enable-component"
-                    android:scheme="am" />
-                <data
-                    android:host="scan-trackers"
-                    android:scheme="am" />
-                <data
-                    android:host="profile"
-                    android:scheme="am" />
-                <data
-                    android:host="run-profile"
-                    android:scheme="am" />
-                <data
-                    android:host="install"
-                    android:scheme="am" />
+                <data android:scheme="am" />
+                <data android:host="freeze" />
+                <data android:host="unfreeze" />
+                <data android:host="force-stop" />
+                <data android:host="clear-cache" />
+                <data android:host="clear-data" />
+                <data android:host="uninstall" />
+                <data android:host="backup" />
+                <data android:host="restore" />
+                <data android:host="disable-component" />
+                <data android:host="enable-component" />
+                <data android:host="scan-trackers" />
+                <data android:host="profile" />
+                <data android:host="run-profile" />
+                <data android:host="install" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -1700,8 +1670,7 @@
             android:icon="@mipmap/ic_launcher_fm"
             android:label="@string/files"
             android:roundIcon="@mipmap/ic_launcher_fm_round"
-            android:targetActivity=".fm.FmActivity"
-            android:taskAffinity=".fm.FmActivity">
+            android:targetActivity=".fm.FmActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 

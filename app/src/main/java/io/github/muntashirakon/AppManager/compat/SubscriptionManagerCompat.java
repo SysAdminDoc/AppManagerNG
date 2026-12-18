@@ -9,7 +9,6 @@ import android.telephony.SubscriptionInfo;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 
@@ -80,7 +79,6 @@ public class SubscriptionManagerCompat {
     private static final Map<String, Availability> sAvailability = new ConcurrentHashMap<>();
 
     @SuppressWarnings("deprecation")
-    @RequiresApi(Build.VERSION_CODES.LOLLIPOP_MR1)
     @Nullable
     public static List<SubscriptionInfo> getActiveSubscriptionInfoList() {
         return queryOrUnavailable(SERVICE_SUB, () -> {
@@ -97,10 +95,8 @@ public class SubscriptionManagerCompat {
                 }
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 return sub.getActiveSubscriptionInfoList(callingPackage, null);
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                return sub.getActiveSubscriptionInfoList(callingPackage);
             }
-            return sub.getActiveSubscriptionInfoList();
+            return sub.getActiveSubscriptionInfoList(callingPackage);
         });
     }
 
@@ -114,12 +110,8 @@ public class SubscriptionManagerCompat {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     return sub.getSubscriberIdForSubscriber((int) subId, callingPackage, null);
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    return sub.getSubscriberIdForSubscriber((int) subId, callingPackage);
-                } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.LOLLIPOP_MR1) {
-                    return sub.getSubscriberIdForSubscriber((int) subId);
                 }
-                return sub.getSubscriberIdForSubscriber(subId);
+                return sub.getSubscriberIdForSubscriber((int) subId, callingPackage);
             } catch (NullPointerException ignore) {
                 // The phone process throws this for a subscription whose phone has gone away.
                 return null;
@@ -132,7 +124,6 @@ public class SubscriptionManagerCompat {
      * services cannot answer or no subscription exposes an ID; callers then query mobile usage
      * without a subscriber filter.
      */
-    @RequiresApi(Build.VERSION_CODES.LOLLIPOP_MR1)
     @NonNull
     public static List<String> getActiveSubscriberIds() {
         List<SubscriptionInfo> subscriptions = getActiveSubscriptionInfoList();
@@ -170,7 +161,6 @@ public class SubscriptionManagerCompat {
     }
 
     @VisibleForTesting
-    @RequiresApi(Build.VERSION_CODES.LOLLIPOP_MR1)
     @NonNull
     static List<String> collectSubscriberIds(@NonNull List<SubscriptionInfo> subscriptions,
                                              @NonNull SubscriberIdLookup lookup) {

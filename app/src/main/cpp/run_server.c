@@ -226,11 +226,14 @@ int main(int argc, char *argv[]) {
         setsid();
         signal(SIGHUP, SIG_IGN);
         // The caller reads this process's output to its end, so the server can't keep it open
-        int null_fd = open("/dev/null", O_RDWR | O_CLOEXEC);
+        int null_fd = open("/dev/null", O_RDWR);
         if (null_fd >= 0) {
             dup2(null_fd, STDIN_FILENO);
             dup2(null_fd, STDOUT_FILENO);
             dup2(null_fd, STDERR_FILENO);
+            if (null_fd > STDERR_FILENO) {
+                close(null_fd);
+            }
         }
         char *exec_argv[] = {"app_process", "/system/bin", nice_name_arg, JAR_MAIN_CLASS, config, NULL};
         execv(APP_PROCESS, exec_argv);

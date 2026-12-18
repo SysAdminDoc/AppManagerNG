@@ -2,11 +2,9 @@
 
 package android.os;
 
-import androidx.annotation.RequiresApi;
 
 import misc.utils.HiddenUtil;
 
-@RequiresApi(Build.VERSION_CODES.M)
 public interface IDeviceIdleController extends IInterface {
     void addPowerSaveWhitelistApp(String name) throws RemoteException;
     void removePowerSaveWhitelistApp(String name) throws RemoteException;
