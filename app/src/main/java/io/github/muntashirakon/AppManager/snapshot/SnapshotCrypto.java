@@ -41,7 +41,6 @@ import javax.crypto.spec.SecretKeySpec;
  * derived-key material are zeroed after use.
  */
 public final class SnapshotCrypto {
-    @VisibleForTesting
     static final byte[] MAGIC = {'A', 'M', 'N', 'G', 'S', 'N', 'P', '1'};
     @VisibleForTesting
     static final int VERSION = 1;

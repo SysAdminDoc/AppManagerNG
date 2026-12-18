@@ -170,7 +170,7 @@ public class BackupTasksDialogFragment extends DialogFragment {
                         if (backup == null || !item.isInstalled) continue;
                         try {
                             backupManager.verify(backup.relativeDir);
-                        } catch (Throwable e) { // BackupException extends Throwable
+                        } catch (Throwable e) { // Throwable: an unreadable backup can throw Errors too; any failure means "not verified"
                             applicationItems.add(item);
                             applicationLabels.add(new SpannableStringBuilder(backup.label)
                                     .append(LangUtils.getSeparatorString())
@@ -305,7 +305,7 @@ public class BackupTasksDialogFragment extends DialogFragment {
         try {
             backupManager.verify(backup.relativeDir);
             return true;
-        } catch (Throwable ignore) { // BackupException extends Throwable
+        } catch (Throwable ignore) { // Throwable: an unreadable backup can throw Errors too; any failure means "not verified"
             return false;
         }
     }

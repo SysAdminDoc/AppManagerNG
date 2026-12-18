@@ -13,6 +13,7 @@ import androidx.annotation.Nullable;
 import androidx.core.content.pm.PackageInfoCompat;
 import androidx.room.ColumnInfo;
 import androidx.room.Entity;
+import androidx.room.Index;
 
 import java.io.Serializable;
 import java.util.Objects;
@@ -24,7 +25,8 @@ import io.github.muntashirakon.AppManager.utils.FreezeUtils;
 import io.github.muntashirakon.AppManager.utils.Utils;
 
 @SuppressWarnings("NotNullFieldNotInitialized")
-@Entity(tableName = "app", primaryKeys = {"package_name", "user_id"})
+@Entity(tableName = "app", primaryKeys = {"package_name", "user_id"},
+        indices = {@Index("is_installed")})
 public class App implements Serializable {
     @ColumnInfo(name = "package_name")
     @NonNull

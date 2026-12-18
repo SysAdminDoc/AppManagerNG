@@ -12,7 +12,6 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckedTextView;
-import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -24,7 +23,6 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.button.MaterialButton;
 import com.google.android.material.resources.MaterialAttributes;
 
 import java.io.IOException;
@@ -38,6 +36,7 @@ import io.github.muntashirakon.AppManager.backup.struct.BackupMetadataV5;
 import io.github.muntashirakon.AppManager.backup.struct.DeleteOpOptions;
 import io.github.muntashirakon.AppManager.batchops.BatchOpsManager;
 import io.github.muntashirakon.AppManager.crypto.auth.ActionAuthGate;
+import io.github.muntashirakon.AppManager.databinding.FragmentDialogRestoreSingleBinding;
 import io.github.muntashirakon.AppManager.fm.SharableItems;
 import io.github.muntashirakon.AppManager.history.ops.DestructiveActionConfirmation;
 import io.github.muntashirakon.AppManager.logs.Log;
@@ -55,50 +54,53 @@ public class RestoreSingleFragment extends Fragment {
 
     private BackupRestoreDialogViewModel mViewModel;
     private Context mContext;
+    @Nullable
+    private FragmentDialogRestoreSingleBinding mBinding;
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.fragment_dialog_restore_single, container, false);
+        mBinding = FragmentDialogRestoreSingleBinding.inflate(inflater, container, false);
+        return mBinding.getRoot();
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        mBinding = null;
     }
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         mViewModel = new ViewModelProvider(requireParentFragment()).get(BackupRestoreDialogViewModel.class);
         mContext = requireContext();
+        FragmentDialogRestoreSingleBinding binding = mBinding;
+        if (binding == null) {
+            return;
+        }
 
-        ImageView summaryIcon = view.findViewById(R.id.backup_restore_summary_icon);
-        TextView summaryTitle = view.findViewById(R.id.backup_restore_summary_title);
-        TextView summaryBody = view.findViewById(R.id.backup_restore_summary_body);
-        TextView summaryMeta = view.findViewById(R.id.backup_restore_summary_meta);
-        TextView actionStatus = view.findViewById(R.id.action_status);
-        RecyclerView recyclerView = view.findViewById(android.R.id.list);
-        MaterialButton restoreButton = view.findViewById(R.id.action_restore);
-        MaterialButton deleteButton = view.findViewById(R.id.action_delete);
-        MaterialButton moreButton = view.findViewById(R.id.more);
-
-        summaryIcon.setImageResource(R.drawable.ic_restore);
-        summaryTitle.setText(R.string.restore_single_summary_title);
-        summaryBody.setText(mViewModel.getBackupInfo().isInstalled()
+        binding.summaryCard.backupRestoreSummaryIcon.setImageResource(R.drawable.ic_restore);
+        binding.summaryCard.backupRestoreSummaryTitle.setText(R.string.restore_single_summary_title);
+        binding.summaryCard.backupRestoreSummaryBody.setText(mViewModel.getBackupInfo().isInstalled()
                 ? R.string.restore_single_summary_installed
                 : R.string.restore_single_summary_uninstalled);
         int backupVersionCount = mViewModel.getBackupVersionCount();
-        summaryMeta.setText(getResources().getQuantityString(R.plurals.backup_restore_version_count,
+        binding.summaryCard.backupRestoreSummaryMeta.setText(getResources().getQuantityString(R.plurals.backup_restore_version_count,
                 backupVersionCount, backupVersionCount));
 
-        recyclerView.setLayoutManager(new LinearLayoutManager(mContext, LinearLayoutManager.VERTICAL, false));
+        binding.list.setLayoutManager(new LinearLayoutManager(mContext, LinearLayoutManager.VERTICAL, false));
         BackupAdapter adapter = new BackupAdapter(mContext, mViewModel.getBackupInfo().getBackupMetadataList(),
                 (metadata, selectionCount, added) -> {
-                    restoreButton.setEnabled(selectionCount == 1);
-                    deleteButton.setEnabled(selectionCount > 0);
-                    moreButton.setEnabled(selectionCount > 0);
-                    updateActionStatus(actionStatus, selectionCount);
+                    binding.actionRestore.setEnabled(selectionCount == 1);
+                    binding.actionDelete.setEnabled(selectionCount > 0);
+                    binding.more.setEnabled(selectionCount > 0);
+                    updateActionStatus(binding.actionStatus, selectionCount);
                 });
-        recyclerView.setAdapter(adapter);
+        binding.list.setAdapter(adapter);
 
-        restoreButton.setOnClickListener(v -> handleRestore(adapter.getSelectedBackups().get(0)));
-        deleteButton.setOnClickListener(v -> handleDelete(adapter.getSelectedBackups()));
-        moreButton.setOnClickListener(v -> {
+        binding.actionRestore.setOnClickListener(v -> handleRestore(adapter.getSelectedBackups().get(0)));
+        binding.actionDelete.setOnClickListener(v -> handleDelete(adapter.getSelectedBackups()));
+        binding.more.setOnClickListener(v -> {
             int total = adapter.selectionCount();
             int frozenCount = adapter.getFrozenBackupSelectionCount();
 

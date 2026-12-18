@@ -65,7 +65,7 @@ import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.settings.Prefs;
 
 /**
- * Runs the scheduled backup through WorkManager 2.10.5 itself, over a database file that outlives
+ * Runs the scheduled backup through WorkManager itself, over a database file that outlives
  * each WorkManager the way it outlives a process. Only the backup is replaced, by a count.
  */
 @RunWith(RobolectricTestRunner.class)

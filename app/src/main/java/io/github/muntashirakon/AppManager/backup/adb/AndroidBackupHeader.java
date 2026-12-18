@@ -51,6 +51,8 @@ import aosp.libcore.util.HexEncoding;
 final class AndroidBackupHeader {
     // NOTE: (CWE-326) Vulnerable to padding oracle attacks, but there's no way to fix it as it's used by Android.
     private static final String TRANSFORMATION = "AES/CBC/PKCS5Padding";
+    /** Ceiling matching {@code KeyStoreImportPolicy.MAX_PKCS12_ITERATIONS} to prevent KDF CPU DoS. */
+    private static final int MAX_PBKDF2_ROUNDS = 5_000_000;
 
     private final SecureRandom mRng = new SecureRandom();
     private int mBackupFileVersion;
@@ -272,6 +274,9 @@ final class AndroidBackupHeader {
         byte[] ckSalt = hexToByteArray(ckSaltHex);
 
         int rounds = parseHeaderInt(readHeaderLine(rawInStream), "PBKDF2 rounds"); // 7
+        if (rounds <= 0 || rounds > MAX_PBKDF2_ROUNDS) {
+            throw new IOException("Invalid PBKDF2 round count: " + rounds);
+        }
         String userIvHex = readHeaderLine(rawInStream); // 8
 
         String encryptionKeyBlobHex = readHeaderLine(rawInStream); // 9

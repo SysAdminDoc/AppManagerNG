@@ -6,9 +6,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.room.ColumnInfo;
 import androidx.room.Entity;
+import androidx.room.Index;
 import androidx.room.PrimaryKey;
 
-@Entity(tableName = "op_history")
+@Entity(tableName = "op_history", indices = {@Index("status"), @Index("time")})
 public class OpHistory {
     @ColumnInfo(name = "id")
     @PrimaryKey(autoGenerate = true)

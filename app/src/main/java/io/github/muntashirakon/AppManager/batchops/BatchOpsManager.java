@@ -8,9 +8,7 @@ import android.annotation.UserIdInt;
 import android.app.AppOpsManager;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
-import android.content.pm.IPackageManager;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.Build;
 import android.os.RemoteException;
 import android.os.UserHandleHidden;
@@ -28,35 +26,20 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.muntashirakon.AppManager.BuildConfig;
-import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.accessibility.AccessibilityMultiplexer;
-import io.github.muntashirakon.AppManager.apk.ApkUtils;
 import io.github.muntashirakon.AppManager.apk.dexopt.DexOptOptions;
-import io.github.muntashirakon.AppManager.apk.dexopt.DexOptimizer;
 import io.github.muntashirakon.AppManager.apk.installer.AppArchiveManager;
 import io.github.muntashirakon.AppManager.apk.installer.PackageInstallerCompat;
-import io.github.muntashirakon.AppManager.backup.BackupDestinationGrants;
 import io.github.muntashirakon.AppManager.backup.BackupExtrasCoverage;
-import io.github.muntashirakon.AppManager.backup.BackupException;
 import io.github.muntashirakon.AppManager.backup.DefaultAppRoleBackupHelper;
-import io.github.muntashirakon.AppManager.backup.BackupManager;
-import io.github.muntashirakon.AppManager.backup.convert.ConvertUtils;
-import io.github.muntashirakon.AppManager.backup.convert.Converter;
 import io.github.muntashirakon.AppManager.backup.dialog.BackupRestoreDialogFragment;
 import io.github.muntashirakon.AppManager.batchops.struct.BatchAppOpsOptions;
-import io.github.muntashirakon.AppManager.batchops.struct.BatchBackupImportOptions;
-import io.github.muntashirakon.AppManager.batchops.struct.BatchBackupOptions;
 import io.github.muntashirakon.AppManager.batchops.struct.BatchComponentOptions;
-import io.github.muntashirakon.AppManager.batchops.struct.BatchDexOptOptions;
 import io.github.muntashirakon.AppManager.batchops.struct.BatchFreezeOptions;
 import io.github.muntashirakon.AppManager.batchops.struct.BatchNetPolicyOptions;
 import io.github.muntashirakon.AppManager.batchops.struct.BatchPermissionOptions;
@@ -91,12 +74,9 @@ import io.github.muntashirakon.AppManager.utils.ArrayUtils;
 import io.github.muntashirakon.AppManager.utils.ContextUtils;
 import io.github.muntashirakon.AppManager.utils.ExUtils;
 import io.github.muntashirakon.AppManager.utils.FreezeUtils;
-import io.github.muntashirakon.AppManager.utils.MultithreadedExecutor;
 import io.github.muntashirakon.AppManager.utils.PackageUtils;
 import io.github.muntashirakon.AppManager.utils.StorageUtils;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
-import io.github.muntashirakon.io.Path;
-import io.github.muntashirakon.io.Paths;
 
 @WorkerThread
 public class BatchOpsManager {
@@ -546,254 +526,17 @@ public class BatchOpsManager {
 
     @NonNull
     private Result opBackupApk(@NonNull BatchOpsInfo info) {
-        List<UserPackagePair> failedPackages = new ArrayList<>();
-        int max = info.size();
-        // Initial progress
-        float lastProgress = mProgressHandler != null ? mProgressHandler.getLastProgress() : 0;
-        Context context = ContextUtils.getContext();
-        UserPackagePair pair;
-        for (int i = 0; i < max; ++i) {
-            pair = info.getPair(i);
-            updateProgress(lastProgress, i + 1);
-            // Do operation
-            boolean failed = false;
-            try {
-                ApkUtils.backupApk(context, pair.getPackageName(), pair.getUserId());
-            } catch (Exception e) {
-                failed = true;
-                failedPackages.add(pair);
-                log("====> op=BACKUP_APK, pkg=" + pair, e);
-            }
-            recordTargetFinished(pair, failed);
-        }
-        return new Result(failedPackages);
+        return BatchBackupOpsExecutor.opBackupApk(this, info);
     }
 
     @NonNull
     private Result opBackupRestore(@NonNull BatchOpsInfo info, @BackupRestoreDialogFragment.ActionMode int mode) {
-        switch (mode) {
-            case BackupRestoreDialogFragment.MODE_BACKUP:
-                return backup(info);
-            case BackupRestoreDialogFragment.MODE_RESTORE:
-                return restoreBackups(info);
-            case BackupRestoreDialogFragment.MODE_DELETE:
-                return deleteBackups(info);
-        }
-        return new Result(info.getPairList());
-    }
-
-    @NonNull
-    private Result backup(@NonNull BatchOpsInfo info) {
-        List<UserPackagePair> failedPackages = Collections.synchronizedList(new ArrayList<>());
-        Context context = ContextUtils.getContext();
-        PackageManager pm = context.getPackageManager();
-        CharSequence operationName = context.getString(R.string.backup_restore);
-        MultithreadedExecutor executor = MultithreadedExecutor.getNewInstance();
-        AtomicInteger counter = new AtomicInteger(0);
-        float lastProgress = mProgressHandler != null ? mProgressHandler.getLastProgress() : 0;
-        int nextToSubmit = 0;
-        try {
-            BatchBackupOptions options = Objects.requireNonNull((BatchBackupOptions) info.options);
-            int max = info.size();
-            BackupManager backupManager = new BackupManager();
-            for (int i = 0; i < max; ++i) {
-                UserPackagePair pair = info.getPair(i);
-                executor.submit(() -> {
-                    synchronized (counter) {
-                        counter.set(counter.get() + 1);
-                        updateProgress(lastProgress, counter.get());
-                    }
-                    CharSequence appLabel = PackageUtils.getPackageLabel(pm, pair.getPackageName(), pair.getUserId());
-                    CharSequence title = context.getString(R.string.backing_up_app, appLabel);
-                    ProgressHandler subProgressHandler = newSubProgress(operationName, title);
-                    boolean failed = false;
-                    try {
-                        backupManager.backup(options.getBackupOpOptions(pair.getPackageName(), pair.getUserId()), subProgressHandler);
-                    } catch (Throwable e) {
-                        // Catch Throwable, not just BackupException: a RuntimeException
-                        // (Room insert failure, validator IllegalArgument, etc.) would
-                        // otherwise vanish into the unread Future, leaving the package out
-                        // of failedPackages so the op is wrongly reported successful.
-                        failed = true;
-                        log("====> op=BACKUP_RESTORE, mode=BACKUP pkg=" + pair, e);
-                        failedPackages.add(pair);
-                    } finally {
-                        recordTargetFinished(pair, failed);
-                        if (subProgressHandler != null) {
-                            ThreadUtils.postOnMainThread(() -> subProgressHandler.onResult(null));
-                        }
-                    }
-                });
-                nextToSubmit = i + 1;
-            }
-        } catch (Exception th) {
-            log("====> op=BACKUP_RESTORE, mode=BACKUP", th);
-            // A failure mid-setup (options cast, executor rejection) leaves the remaining targets
-            // unsubmitted; mark them failed so the op isn't wrongly reported successful.
-            for (int i = nextToSubmit; i < info.size(); ++i) {
-                failedPackages.add(info.getPair(i));
-            }
-        }
-        executor.awaitCompletion();
-        return new Result(failedPackages);
-    }
-
-    @NonNull
-    private Result restoreBackups(@NonNull BatchOpsInfo info) {
-        List<UserPackagePair> failedPackages = Collections.synchronizedList(new ArrayList<>());
-        Context context = ContextUtils.getContext();
-        PackageManager pm = context.getPackageManager();
-        CharSequence operationName = context.getString(R.string.backup_restore);
-        MultithreadedExecutor executor = MultithreadedExecutor.getNewInstance();
-        AtomicBoolean requiresRestart = new AtomicBoolean();
-        List<DefaultAppRoleBackupHelper.RoleRebindRequest> pendingDefaultRoleRebindRequests =
-                Collections.synchronizedList(new ArrayList<>());
-        List<String> restoreExtraWarnings = Collections.synchronizedList(new ArrayList<>());
-        AtomicInteger count = new AtomicInteger(0);
-        float lastProgress = mProgressHandler != null ? mProgressHandler.getLastProgress() : 0;
-        int nextToSubmit = 0;
-        try {
-            BatchBackupOptions options = Objects.requireNonNull((BatchBackupOptions) info.options);
-            int max = info.size();
-            for (int i = 0; i < max; ++i) {
-                UserPackagePair pair = info.getPair(i);
-                executor.submit(() -> {
-                    synchronized (count) {
-                        count.set(count.get() + 1);
-                        updateProgress(lastProgress, count.get());
-                    }
-                    CharSequence appLabel = PackageUtils.getPackageLabel(pm, pair.getPackageName(), pair.getUserId());
-                    CharSequence title = context.getString(R.string.restoring_app, appLabel);
-                    ProgressHandler subProgressHandler = newSubProgress(operationName, title);
-                    boolean failed = false;
-                    BackupManager backupManager = new BackupManager();
-                    try {
-                        backupManager.restore(options.getRestoreOpOptions(pair.getPackageName(), pair.getUserId()), subProgressHandler);
-                    } catch (Throwable e) {
-                        failed = true;
-                        log("====> op=BACKUP_RESTORE, mode=RESTORE pkg=" + pair, e);
-                        failedPackages.add(pair);
-                    }
-                    // Kept for a failed restore too: one that fails late has still changed the app.
-                    // Idempotent set-true: a get()|set() read-modify-write can lose a concurrent
-                    // worker's true, dropping a needed "restart required" prompt after restore.
-                    if (backupManager.requiresRestart()) {
-                        requiresRestart.set(true);
-                    }
-                    pendingDefaultRoleRebindRequests.addAll(backupManager.getPendingDefaultRoleRebindRequests());
-                    restoreExtraWarnings.addAll(backupManager.getRestoreExtraWarnings());
-                    recordTargetFinished(pair, failed);
-                    if (subProgressHandler != null) {
-                        ThreadUtils.postOnMainThread(() -> subProgressHandler.onResult(null));
-                    }
-                });
-                nextToSubmit = i + 1;
-            }
-        } catch (Exception th) {
-            log("====> op=BACKUP_RESTORE, mode=RESTORE", th);
-            // Mark the unsubmitted tail failed so a mid-setup failure isn't reported as success.
-            for (int i = nextToSubmit; i < info.size(); ++i) {
-                failedPackages.add(info.getPair(i));
-            }
-        }
-        executor.awaitCompletion();
-        Result result = new Result(failedPackages);
-        result.setRequiresRestart(requiresRestart.get());
-        result.addPendingDefaultRoleRebindRequests(pendingDefaultRoleRebindRequests);
-        result.addWarnings(restoreExtraWarnings);
-        return result;
-    }
-
-    @NonNull
-    private Result deleteBackups(@NonNull BatchOpsInfo info) {
-        List<UserPackagePair> failedPackages = new ArrayList<>();
-        float lastProgress = mProgressHandler != null ? mProgressHandler.getLastProgress() : 0;
-        try {
-            BatchBackupOptions options = Objects.requireNonNull((BatchBackupOptions) info.options);
-            int max = info.size();
-            BackupManager backupManager = new BackupManager();
-            UserPackagePair pair;
-            for (int i = 0; i < max; ++i) {
-                updateProgress(lastProgress, i + 1);
-                pair = info.getPair(i);
-                boolean failed = false;
-                try {
-                    backupManager.deleteBackup(options.getDeleteOpOptions(pair.getPackageName(), pair.getUserId()));
-                } catch (BackupException e) {
-                    failed = true;
-                    log("====> op=BACKUP_RESTORE, mode=DELETE pkg=" + pair, e);
-                    failedPackages.add(pair);
-                }
-                recordTargetFinished(pair, failed);
-            }
-        } catch (Exception th) {
-            log("====> op=BACKUP_RESTORE, mode=DELETE", th);
-        }
-        return new Result(failedPackages);
+        return BatchBackupOpsExecutor.opBackupRestore(this, info, mode);
     }
 
     @NonNull
     private Result opImportBackups(@NonNull BatchOpsInfo info) {
-        final List<UserPackagePair> failedPkgList = Collections.synchronizedList(new ArrayList<>());
-        MultithreadedExecutor executor = MultithreadedExecutor.getNewInstance();
-        Context context = ContextUtils.getContext();
-        Uri importDirectory = null;
-        int importType = 0;
-        // Set once every backup in the folder was handed out, so a throw before that isn't taken for a clean import
-        boolean completed = false;
-        try {
-            int userId = UserHandleHidden.myUserId();
-            BatchBackupImportOptions options = (BatchBackupImportOptions) Objects.requireNonNull(info.options);
-            importType = options.getImportType();
-            importDirectory = options.getDirectory();
-            BackupDestinationGrants.importStarted(context, importDirectory, importType);
-            Path backupPath = Paths.get(importDirectory);
-            if (!backupPath.isDirectory()) {
-                log("====> op=IMPORT_BACKUP, Not a directory.");
-                BackupDestinationGrants.importFailed(context, importDirectory, importType);
-                return new Result(Collections.emptyList(), false);
-            }
-            Path[] files = ConvertUtils.getRelevantImportFiles(backupPath, options.getImportType());
-            fixProgress(files.length);
-            float lastProgress = mProgressHandler != null ? mProgressHandler.getLastProgress() : 0;
-            AtomicInteger i = new AtomicInteger(0);
-            for (Path file : files) {
-                executor.submit(() -> {
-                    synchronized (i) {
-                        i.set(i.get() + 1);
-                        updateProgress(lastProgress, i.get());
-                    }
-                    Converter converter = ConvertUtils.getConversionUtil(options.getImportType(), file);
-                    try {
-                        converter.convert();
-                        if (options.isRemoveImportedDirectory()) {
-                            // Since the conversion was successful, remove the files for it.
-                            converter.cleanup();
-                        }
-                    } catch (Throwable e) {
-                        // Catch Throwable so a RuntimeException doesn't vanish into the
-                        // unread Future and leave the file silently counted as imported.
-                        log("====> op=IMPORT_BACKUP, pkg=" + converter.getPackageName(), e);
-                        failedPkgList.add(new UserPackagePair(converter.getPackageName(), userId));
-                    }
-                });
-            }
-            completed = true;
-        } catch (Exception th) {
-            log("====> op=IMPORT_BACKUP", th);
-        }
-        executor.awaitCompletion();
-        boolean successful = completed && failedPkgList.isEmpty();
-        if (importDirectory != null) {
-            if (successful) {
-                // Nothing is left to retry, so the folder's access can go
-                BackupDestinationGrants.releaseAfterImport(context, importDirectory, importType);
-            } else {
-                // A failed import keeps it for a retry
-                BackupDestinationGrants.importFailed(context, importDirectory, importType);
-            }
-        }
-        return new Result(failedPkgList, successful);
+        return BatchBackupOpsExecutor.opImportBackups(this, info);
     }
 
     @NonNull
@@ -1373,126 +1116,27 @@ public class BatchOpsManager {
     @RequiresApi(Build.VERSION_CODES.N)
     @NonNull
     private Result opPerformDexOpt(@NonNull BatchOpsInfo info) {
-        List<UserPackagePair> failedPackages = new ArrayList<>();
-        List<String> warnings = new ArrayList<>();
-        IPackageManager pm = PackageManagerCompat.getPackageManager();
-        DexOptOptions rawOptions = ((BatchDexOptOptions) Objects.requireNonNull(info.options)).getDexOptOptions();
-        DexOptOptions.SanitizationResult sanitizationResult = rawOptions.sanitizeForExecution(SelfPermissions.isSystemOrRoot());
-        DexOptOptions options = sanitizationResult.options;
-        if (sanitizationResult.hasSkippedRootOnlyOptions()) {
-            log("====> op=DEXOPT, skipped-root-only-options="
-                    + sanitizationResult.getSkippedRootOnlyOptionsSummary());
-        }
-        if (info.size() > 0) {
-            // Override options.packages with this list
-            Set<String> packages = new HashSet<>(info.size());
-            packages.addAll(info.packages);
-            options.packages = packages.toArray(new String[0]);
-        } else if (options.packages == null) {
-            // Include all packages
-            try {
-                options.packages = pm.getAllPackages().toArray(new String[0]);
-            } catch (RemoteException e) {
-                log("====> op=DEXOPT", e);
-                return new Result(failedPackages, false);
-            }
-        }
-        fixProgress(options.packages.length);
-        float lastProgress = mProgressHandler != null ? mProgressHandler.getLastProgress() : 0;
-        int i = 0;
-        for (String packageName : options.packages) {
-            updateProgress(lastProgress, ++i);
-            UserPackagePair pair = new UserPackagePair(packageName, 0);
-            if (packageName.equals(BuildConfig.APPLICATION_ID)) {
-                // Ignore App Manager
-                recordTargetFinished(pair, false);
-                continue;
-            }
-            String skippedRootOnlyWarning = getDexOptRootOnlySkipWarning(packageName, sanitizationResult);
-            if (skippedRootOnlyWarning != null) {
-                log("====> op=DEXOPT, pkg=" + packageName + ", skipped-root-only-options="
-                        + sanitizationResult.getSkippedRootOnlyOptionsSummary());
-                warnings.add(skippedRootOnlyWarning);
-            }
-            boolean failed = false;
-            DexOptimizer dexOptimizer = new DexOptimizer(pm, packageName);
-            if (options.compilerFiler != null) {
-                boolean result = true;
-                if (options.clearProfileData) {
-                    result &= dexOptimizer.clearApplicationProfileData();
-                }
-                result &= dexOptimizer.performDexOptMode(options.checkProfiles, options.compilerFiler,
-                        options.forceCompilation, options.bootComplete, null);
-                if (!result) {
-                    log("====> op=DEXOPT, pkg=" + packageName + ", failed=dexopt-mode", dexOptimizer.getLastError());
-                    failed = true;
-                    failedPackages.add(pair);
-                    recordTargetFinished(pair, true);
-                    continue;
-                }
-            }
-            if (options.compileLayouts && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                boolean result = true;
-                if (options.clearProfileData) {
-                    result &= dexOptimizer.clearApplicationProfileData();
-                }
-                result &= dexOptimizer.compileLayouts();
-                if (!result) {
-                    log("====> op=DEXOPT, pkg=" + packageName + ", failed=compile-layouts", dexOptimizer.getLastError());
-                    failed = true;
-                    failedPackages.add(pair);
-                    recordTargetFinished(pair, true);
-                    continue;
-                }
-            }
-            if (options.forceDexOpt) {
-                if (!dexOptimizer.forceDexOpt()) {
-                    log("====> op=DEXOPT, pkg=" + packageName + ", failed=force-dexopt", dexOptimizer.getLastError());
-                    failed = true;
-                    failedPackages.add(pair);
-                }
-            }
-            recordTargetFinished(pair, failed);
-        }
-        Result result = new Result(failedPackages);
-        result.addWarnings(warnings);
-        return result;
+        return BatchDexOptExecutor.execute(this, info);
     }
 
     @VisibleForTesting
     @Nullable
     static String getDexOptRootOnlySkipWarning(@NonNull String packageName,
                                                @NonNull DexOptOptions.SanitizationResult sanitizationResult) {
-        if (!sanitizationResult.hasSkippedRootOnlyOptions()) {
-            return null;
-        }
-        List<String> optionLabels = new ArrayList<>(sanitizationResult.skippedRootOnlyOptions.size());
-        for (String option : sanitizationResult.skippedRootOnlyOptions) {
-            optionLabels.add(getDexOptRootOnlyOptionLabel(option));
-        }
-        return packageName + ": skipped " + String.join(", ", optionLabels)
-                + " because this dexopt mode requires root/system privileges.";
+        return BatchDexOptExecutor.getRootOnlySkipWarning(packageName, sanitizationResult);
     }
 
-    @NonNull
-    private static String getDexOptRootOnlyOptionLabel(@NonNull String option) {
-        switch (option) {
-            case DexOptOptions.ROOT_ONLY_CLEAR_PROFILE_DATA:
-                return "clear profile data";
-            case DexOptOptions.ROOT_ONLY_FORCE_DEX_OPT:
-                return "force dexopt";
-            default:
-                return option;
-        }
+    float getLastProgress() {
+        return mProgressHandler != null ? mProgressHandler.getLastProgress() : 0;
     }
 
-    private void log(@Nullable String message, @Nullable Throwable th) {
+    void log(@Nullable String message, @Nullable Throwable th) {
         if (mLogger != null) {
             mLogger.println(message, th);
         }
     }
 
-    private void log(@Nullable String message) {
+    void log(@Nullable String message) {
         if (mLogger != null) {
             mLogger.println(message);
         }
@@ -1519,7 +1163,7 @@ public class BatchOpsManager {
         return true;
     }
 
-    private void recordTargetFinished(@NonNull UserPackagePair pair, boolean failed) {
+    void recordTargetFinished(@NonNull UserPackagePair pair, boolean failed) {
         if (mTargetProgressListener == null) {
             return;
         }
@@ -1530,7 +1174,7 @@ public class BatchOpsManager {
         }
     }
 
-    private void updateProgress(float last, int current) {
+    void updateProgress(float last, int current) {
         if (mProgressHandler == null) {
             return;
         }
@@ -1538,7 +1182,7 @@ public class BatchOpsManager {
         mProgressHandler.postUpdate(last + current);
     }
 
-    private void fixProgress(int appendMax) {
+    void fixProgress(int appendMax) {
         if (mProgressHandler == null) {
             return;
         }
@@ -1548,7 +1192,7 @@ public class BatchOpsManager {
     }
 
     @Nullable
-    private ProgressHandler newSubProgress(@Nullable CharSequence operationName, @Nullable CharSequence title) {
+    ProgressHandler newSubProgress(@Nullable CharSequence operationName, @Nullable CharSequence title) {
         if (mProgressHandler == null) {
             return null;
         }
@@ -1567,7 +1211,7 @@ public class BatchOpsManager {
             }
             ThreadUtils.postOnMainThread(() -> p.onProgressStart(-1, 0, notificationInfo));
         } else {
-            p.onProgressStart(-1, 0, title);
+            ThreadUtils.postOnMainThread(() -> p.onProgressStart(-1, 0, title));
         }
         return p;
     }

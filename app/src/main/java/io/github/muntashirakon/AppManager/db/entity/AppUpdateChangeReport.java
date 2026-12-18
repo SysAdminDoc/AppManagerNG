@@ -5,6 +5,7 @@ package io.github.muntashirakon.AppManager.db.entity;
 import androidx.annotation.NonNull;
 import androidx.room.ColumnInfo;
 import androidx.room.Entity;
+import androidx.room.Index;
 import androidx.room.PrimaryKey;
 
 /**
@@ -12,7 +13,7 @@ import androidx.room.PrimaryKey;
  * Collections are stored as JSON arrays so the report remains one atomic row
  * and can be rendered without a join across several child tables.
  */
-@Entity(tableName = "app_update_change_report")
+@Entity(tableName = "app_update_change_report", indices = {@Index("timestamp_millis")})
 public final class AppUpdateChangeReport {
     @PrimaryKey(autoGenerate = true)
     public long id;

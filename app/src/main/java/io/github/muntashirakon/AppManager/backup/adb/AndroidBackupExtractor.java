@@ -30,6 +30,7 @@ import java.util.Map;
 
 import io.github.muntashirakon.AppManager.backup.BackupUtils;
 import io.github.muntashirakon.AppManager.logs.Log;
+import io.github.muntashirakon.AppManager.utils.ArchiveExtractionGuard;
 import io.github.muntashirakon.AppManager.utils.ExUtils;
 import io.github.muntashirakon.AppManager.utils.TarUtils;
 import io.github.muntashirakon.io.IoUtils;
@@ -43,9 +44,11 @@ public class AndroidBackupExtractor implements AutoCloseable {
     public static void toTar(@NonNull Path abSource, @NonNull Path tarDest, @Nullable char[] password)
             throws IOException {
         AndroidBackupHeader header = new AndroidBackupHeader(password);
+        ArchiveExtractionGuard bombGuard = new ArchiveExtractionGuard(abSource.length());
         try (OutputStream os = tarDest.openOutputStream();
              InputStream realIs = header.read(abSource.openInputStream())) {
-            IoUtils.copy(realIs, os);
+            bombGuard.onNewEntry();
+            bombGuard.copy(realIs, os);
         } catch (Exception e) {
             ExUtils.rethrowAsIOException(e);
         }
@@ -64,15 +67,17 @@ public class AndroidBackupExtractor implements AutoCloseable {
         Path dest = temporaryDir.createNewDirectory(abFilename);
         mFilesToBeDeleted.add(dest);
         toTar(abFile, tarFile, null);
+        ArchiveExtractionGuard bombGuard = new ArchiveExtractionGuard(tarFile.length());
         try (InputStream fis = tarFile.openInputStream();
              TarArchiveInputStream tis = new TarArchiveInputStream(fis)) {
             String realDestPath = dest.getRealFilePath();
             int relDirSize = relativeDirInAb.length();
             TarArchiveEntry entry;
             while ((entry = tis.getNextTarEntry()) != null) {
+                bombGuard.onNewEntry();
                 String filename = Paths.normalize(entry.getName());
                 // Early zip slip vulnerability check to avoid creating any files at all
-                if (filename == null || filename.startsWith("../")) {
+                if (filename == null || filename.equals("..") || filename.startsWith("../")) {
                     throw new IOException("Zip slip vulnerability detected!" +
                             "\nExpected dest: " + new File(realDestPath, entry.getName()) +
                             "\nActual path: " + (filename != null ? new File(realDestPath, filename) : realDestPath));
@@ -82,6 +87,38 @@ public class AndroidBackupExtractor implements AutoCloseable {
                 }
                 // Remove apps/{packageName}/ part
                 filename = filename.substring(relDirSize);
+                if (filename.equals("..") || filename.startsWith("../")) {
+                    throw new IOException("Zip slip vulnerability detected!" +
+                            "\nExpected dest: " + new File(realDestPath, entry.getName()) +
+                            "\nActual path: " + new File(realDestPath, filename));
+                }
+                if (entry.isSymbolicLink()) {
+                    String linkName = entry.getLinkName();
+                    if (!TarUtils.isSymlinkTargetContained(linkName, filename, realDestPath)) {
+                        throw new IOException("Symlink traversal vulnerability detected!" +
+                                "\nLink: " + new File(realDestPath, filename) +
+                                "\nTarget: " + linkName);
+                    }
+                }
+                // Validate existing parent path containment before creating any node so a
+                // previously extracted symlink cannot redirect file creation outside dest.
+                if (realDestPath != null) {
+                    File destFile = new File(realDestPath);
+                    File targetFile = new File(destFile, filename);
+                    File ancestor = targetFile.getParentFile();
+                    while (ancestor != null && !ancestor.exists()) {
+                        ancestor = ancestor.getParentFile();
+                    }
+                    if (ancestor != null) {
+                        String canonicalAncestor = ancestor.getCanonicalPath();
+                        String canonicalDest = destFile.getCanonicalPath();
+                        if (!TarUtils.isPathWithinRoot(canonicalAncestor, canonicalDest)) {
+                            throw new IOException("Zip slip vulnerability detected!" +
+                                    "\nExpected dest: " + targetFile +
+                                    "\nActual path: " + canonicalAncestor);
+                        }
+                    }
+                }
                 Path file;
                 if (entry.isDirectory()) {
                     file = dest.createDirectoriesIfRequired(filename);
@@ -94,14 +131,14 @@ public class AndroidBackupExtractor implements AutoCloseable {
                 } else {
                     // Zip slip vulnerability might still be present
                     String realFilePath = file.getRealFilePath();
-                    if (realDestPath != null && realFilePath != null && !realFilePath.startsWith(realDestPath)) {
+                    if (realDestPath != null && realFilePath != null && !TarUtils.isPathWithinRoot(realFilePath, realDestPath)) {
                         throw new IOException("Zip slip vulnerability detected!" +
                                 "\nExpected dest: " + new File(realDestPath, entry.getName()) +
                                 "\nActual path: " + realFilePath);
                     }
                     if (!entry.isDirectory()) {
                         try (OutputStream os = file.openOutputStream()) {
-                            IoUtils.copy(tis, os);
+                            bombGuard.copy(tis, os);
                         }
                     }
                 }

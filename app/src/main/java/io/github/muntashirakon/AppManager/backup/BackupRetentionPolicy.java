@@ -240,7 +240,6 @@ public final class BackupRetentionPolicy {
      * passes should run {@link #selectStaleBackups} on the survivors, mirroring
      * the way {@link #pruneFromList} chains the on-disk delete step.
      */
-    @VisibleForTesting
     @NonNull
     public static List<Backup> selectVersionDuplicates(@NonNull List<Backup> all,
                                                        @NonNull DuplicateKeepStrategy strategy) {
@@ -261,7 +260,6 @@ public final class BackupRetentionPolicy {
      * known size; if every row in a bucket is unknown the deterministic
      * {@code relativeDir} tie-break wins.
      */
-    @VisibleForTesting
     @NonNull
     public static List<Backup> selectVersionDuplicates(@NonNull List<Backup> all,
                                                        @NonNull DuplicateKeepStrategy strategy,

@@ -52,7 +52,7 @@ import io.github.muntashirakon.AppManager.logs.Log;
 public abstract class AppsDb extends RoomDatabase {
     private static final String TAG = AppsDb.class.getSimpleName();
 
-    static final int VERSION = 14;
+    static final int VERSION = 15;
 
     /** Refuses every UPDATE of a mutation image. Room's schema check doesn't look at triggers, so it's added here. */
     @VisibleForTesting
@@ -224,8 +224,21 @@ public abstract class AppsDb extends RoomDatabase {
         }
     };
 
+    /** v15 adds indices on frequently queried lookup/prune columns to avoid full table scans. */
+    public static final Migration M_14_15 = new Migration(14, 15) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_backup_package_name` ON `backup` (`package_name`)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_op_history_status` ON `op_history` (`status`)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_op_history_time` ON `op_history` (`time`)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_update_change_report_timestamp_millis` "
+                    + "ON `app_update_change_report` (`timestamp_millis`)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_is_installed` ON `app` (`is_installed`)");
+        }
+    };
+
     static final Migration[] MIGRATIONS = {M_1_2, M_2_3, M_3_4, M_4_5, M_5_6, M_6_7, M_7_8, M_8_9, M_9_10,
-            M_10_11, M_11_12, M_12_13, M_13_14};
+            M_10_11, M_11_12, M_12_13, M_13_14, M_14_15};
 
     public static synchronized AppsDb getInstance() {
         // Synchronized: a concurrent first-caller could otherwise build a second

@@ -19,10 +19,8 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.ArrayList;
@@ -39,12 +37,12 @@ import io.github.muntashirakon.AppManager.backup.BackupStorageCheck;
 import io.github.muntashirakon.AppManager.backup.BackupTagPolicyStore;
 import io.github.muntashirakon.AppManager.backup.struct.BackupMetadataV5;
 import io.github.muntashirakon.AppManager.batchops.BatchOpsManager;
+import io.github.muntashirakon.AppManager.databinding.FragmentDialogBackupBinding;
 import io.github.muntashirakon.AppManager.utils.DateUtils;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
 import io.github.muntashirakon.dialog.TextInputDialogBuilder;
 import io.github.muntashirakon.dialog.TextInputDropdownDialogBuilder;
 import io.github.muntashirakon.dialog.ScrollableDialogBuilder;
-import io.github.muntashirakon.widget.MaterialAlertView;
 
 public class BackupFragment extends Fragment {
     public static final String ARG_ALLOW_CUSTOM_USERS = "allow_custom";
@@ -60,34 +58,35 @@ public class BackupFragment extends Fragment {
 
     private BackupRestoreDialogViewModel mViewModel;
     private Context mContext;
+    @Nullable
+    private FragmentDialogBackupBinding mBinding;
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.fragment_dialog_backup, container, false);
+        mBinding = FragmentDialogBackupBinding.inflate(inflater, container, false);
+        return mBinding.getRoot();
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        mBinding = null;
     }
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         mViewModel = new ViewModelProvider(requireParentFragment()).get(BackupRestoreDialogViewModel.class);
         mContext = requireContext();
+        FragmentDialogBackupBinding binding = mBinding;
+        if (binding == null) {
+            return;
+        }
         boolean allowCustomUsers = requireArguments().getBoolean(ARG_ALLOW_CUSTOM_USERS);
 
-        MaterialAlertView messageView = view.findViewById(R.id.message);
-        TextView summaryTitle = view.findViewById(R.id.backup_restore_summary_title);
-        TextView summaryBody = view.findViewById(R.id.backup_restore_summary_body);
-        TextView summaryMeta = view.findViewById(R.id.backup_restore_summary_meta);
-        TextView actionStatus = view.findViewById(R.id.action_status);
-        MaterialButton backupButton = view.findViewById(R.id.action_backup);
-        MaterialButton exclusionsButton = view.findViewById(R.id.action_backup_exclusions);
-        MaterialButton noteButton = view.findViewById(R.id.action_backup_note);
-        View tagPolicyPreviewRow = view.findViewById(R.id.backup_tag_policy_preview_row);
-        MaterialButton tagPolicyPreviewButton = view.findViewById(R.id.action_backup_tag_policy_preview);
-        MaterialCheckBox protectCheckBox = view.findViewById(R.id.action_backup_protect);
-        RecyclerView recyclerView = view.findViewById(android.R.id.list);
         AtomicReference<String[]> exclusionGlobs = new AtomicReference<>(new String[0]);
         AtomicReference<String> backupNote = new AtomicReference<>(null);
-        recyclerView.setLayoutManager(new LinearLayoutManager(mContext, LinearLayoutManager.VERTICAL, false));
+        binding.list.setLayoutManager(new LinearLayoutManager(mContext, LinearLayoutManager.VERTICAL, false));
         int supportedFlags = BackupFlags.getSupportedBackupFlags();
         // Remove unsupported flags
         supportedFlags &= ~BackupFlags.BACKUP_NO_SIGNATURE_CHECK;
@@ -95,20 +94,21 @@ public class BackupFragment extends Fragment {
             supportedFlags &= ~BackupFlags.BACKUP_CUSTOM_USERS;
         }
         FlagsAdapter adapter = new FlagsAdapter(mContext, BackupFlags.fromPref().getFlags(), supportedFlags);
-        recyclerView.setAdapter(adapter);
+        binding.list.setAdapter(adapter);
         BackupTagPolicyStore tagPolicyStore = new BackupTagPolicyStore(mContext);
         if (!tagPolicyStore.getPolicies().isEmpty()) {
-            tagPolicyPreviewRow.setVisibility(View.VISIBLE);
-            tagPolicyPreviewButton.setOnClickListener(v ->
+            binding.backupTagPolicyPreviewRow.setVisibility(View.VISIBLE);
+            binding.actionBackupTagPolicyPreview.setOnClickListener(v ->
                     showTagPolicyPreview(tagPolicyStore, adapter.getSelectedFlags()));
         }
-        summaryTitle.setText(R.string.backup_dialog_summary_title);
-        summaryMeta.setText(getString(R.string.backup_dialog_meta,
+        binding.summaryCard.backupRestoreSummaryTitle.setText(R.string.backup_dialog_summary_title);
+        binding.summaryCard.backupRestoreSummaryMeta.setText(getString(R.string.backup_dialog_meta,
                 getResources().getQuantityString(R.plurals.backup_dialog_installed_app_count,
                         mViewModel.getInstalledAppCount(), mViewModel.getInstalledAppCount()),
                 getExistingBaseBackupSummary()));
         adapter.setOnSelectionChangeListener((selectedFlags, selectedFlagCount) ->
-                updateActionState(backupButton, actionStatus, summaryBody, selectedFlags, selectedFlagCount));
+                updateActionState(binding.actionBackup, binding.actionStatus,
+                        binding.summaryCard.backupRestoreSummaryBody, selectedFlags, selectedFlagCount));
 
         Set<CharSequence> uninstalledApps = mViewModel.getUninstalledApps();
         if (!uninstalledApps.isEmpty()) {
@@ -116,15 +116,15 @@ public class BackupFragment extends Fragment {
             for (CharSequence appLabel : uninstalledApps) {
                 sb.append("\n● ").append(appLabel);
             }
-            messageView.setText(sb);
-            messageView.setVisibility(View.VISIBLE);
+            binding.message.setText(sb);
+            binding.message.setVisibility(View.VISIBLE);
         }
         mViewModel.getStoragePreflightLiveData().observe(getViewLifecycleOwner(), this::handleStoragePreflight);
-        backupButton.setOnClickListener(v -> {
+        binding.actionBackup.setOnClickListener(v -> {
             BackupFlags newFlags = new BackupFlags(adapter.getSelectedFlags());
-            handleBackup(newFlags, exclusionGlobs.get(), protectCheckBox.isChecked(), backupNote.get());
+            handleBackup(newFlags, exclusionGlobs.get(), binding.actionBackupProtect.isChecked(), backupNote.get());
         });
-        exclusionsButton.setOnClickListener(v -> new TextInputDialogBuilder(requireContext(),
+        binding.actionBackupExclusions.setOnClickListener(v -> new TextInputDialogBuilder(requireContext(),
                 R.string.backup_exclusion_patterns)
                 .setTitle(R.string.backup_exclusion_patterns)
                 .setInputText(TextUtils.join("\n", exclusionGlobs.get()))
@@ -138,7 +138,7 @@ public class BackupFragment extends Fragment {
                         exclusionGlobs.set(new String[0]))
                 .setNegativeButton(R.string.cancel, null)
                 .show());
-        noteButton.setOnClickListener(v -> new TextInputDialogBuilder(requireContext(), R.string.backup_note)
+        binding.actionBackupNote.setOnClickListener(v -> new TextInputDialogBuilder(requireContext(), R.string.backup_note)
                 .setTitle(R.string.backup_note)
                 .setInputText(backupNote.get() != null ? backupNote.get() : "")
                 .setInputInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -243,7 +243,6 @@ public class BackupFragment extends Fragment {
     private void proceedWithBackup(@NonNull BackupRestoreDialogViewModel.OperationInfo operationInfo) {
         BackupFlags flags = new BackupFlags(operationInfo.flags);
         if (flags.backupMultiple()) {
-            // TODO(18/9/20): Add overwrite option
             List<String> existingNames = collectExistingBackupNames();
             TextInputDropdownDialogBuilder dialog = new TextInputDropdownDialogBuilder(requireActivity(),
                     R.string.input_backup_name)
@@ -253,11 +252,30 @@ public class BackupFragment extends Fragment {
                 dialog.setDropdownItems(existingNames, -1, true);
             }
             dialog.setPositiveButton(R.string.ok, (d, which, input, isChecked) -> {
+                        String trimmedInput = input == null ? "" : input.toString().trim();
                         String backupName;
-                        if (TextUtils.isEmpty(input)) {
+                        if (TextUtils.isEmpty(trimmedInput)) {
                             backupName = DateUtils.formatMediumDateTime(mContext, System.currentTimeMillis());
                         } else {
-                            backupName = input.toString();
+                            backupName = trimmedInput;
+                        }
+                        if (BackupNameCollisionPolicy.hasCollision(backupName, existingNames)) {
+                            String uniqueName = BackupNameCollisionPolicy.suggestUniqueName(
+                                    backupName, existingNames, System.currentTimeMillis());
+                            new MaterialAlertDialogBuilder(mContext)
+                                    .setTitle(R.string.backup)
+                                    .setMessage(getString(R.string.backup_name_exists_replace, backupName, uniqueName))
+                                    .setPositiveButton(R.string.replace, (cd, cw) -> {
+                                        operationInfo.backupNames = new String[]{backupName};
+                                        mViewModel.prepareForOperation(operationInfo);
+                                    })
+                                    .setNeutralButton(R.string.copy_keep_both_file, (cd, cw) -> {
+                                        operationInfo.backupNames = new String[]{uniqueName};
+                                        mViewModel.prepareForOperation(operationInfo);
+                                    })
+                                    .setNegativeButton(R.string.cancel, null)
+                                    .show();
+                            return;
                         }
                         operationInfo.backupNames = new String[]{backupName};
                         mViewModel.prepareForOperation(operationInfo);

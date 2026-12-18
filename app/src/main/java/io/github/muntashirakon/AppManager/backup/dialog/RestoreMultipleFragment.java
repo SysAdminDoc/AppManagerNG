@@ -8,7 +8,6 @@ import android.text.SpannableStringBuilder;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -16,7 +15,6 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -26,7 +24,7 @@ import java.util.Set;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.backup.BackupFlags;
 import io.github.muntashirakon.AppManager.batchops.BatchOpsManager;
-import io.github.muntashirakon.widget.MaterialAlertView;
+import io.github.muntashirakon.AppManager.databinding.FragmentDialogRestoreMultipleBinding;
 
 public class RestoreMultipleFragment extends Fragment {
     @NonNull
@@ -36,27 +34,32 @@ public class RestoreMultipleFragment extends Fragment {
 
     private BackupRestoreDialogViewModel mViewModel;
     private Context mContext;
+    @Nullable
+    private FragmentDialogRestoreMultipleBinding mBinding;
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.fragment_dialog_restore_multiple, container, false);
+        mBinding = FragmentDialogRestoreMultipleBinding.inflate(inflater, container, false);
+        return mBinding.getRoot();
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        mBinding = null;
     }
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         mViewModel = new ViewModelProvider(requireParentFragment()).get(BackupRestoreDialogViewModel.class);
         mContext = requireContext();
+        FragmentDialogRestoreMultipleBinding binding = mBinding;
+        if (binding == null) {
+            return;
+        }
 
-        MaterialAlertView messageView = view.findViewById(R.id.message);
-        ImageView summaryIcon = view.findViewById(R.id.backup_restore_summary_icon);
-        TextView summaryTitle = view.findViewById(R.id.backup_restore_summary_title);
-        TextView summaryBody = view.findViewById(R.id.backup_restore_summary_body);
-        TextView summaryMeta = view.findViewById(R.id.backup_restore_summary_meta);
-        TextView actionStatus = view.findViewById(R.id.action_status);
-        MaterialButton restoreButton = view.findViewById(R.id.action_restore);
-        RecyclerView recyclerView = view.findViewById(android.R.id.list);
-        recyclerView.setLayoutManager(new LinearLayoutManager(mContext, LinearLayoutManager.VERTICAL, false));
+        binding.list.setLayoutManager(new LinearLayoutManager(mContext, LinearLayoutManager.VERTICAL, false));
         int supportedFlags = mViewModel.getWorstBackupFlag();
         // Inject no signatures
         supportedFlags |= BackupFlags.BACKUP_NO_SIGNATURE_CHECK;
@@ -68,16 +71,16 @@ public class RestoreMultipleFragment extends Fragment {
             disabledFlags |= BackupFlags.BACKUP_APK_FILES;
         }
         FlagsAdapter adapter = new FlagsAdapter(mContext, checkedFlags, supportedFlags, disabledFlags);
-        recyclerView.setAdapter(adapter);
-        summaryIcon.setImageResource(R.drawable.ic_restore);
-        summaryTitle.setText(R.string.restore_dialog_summary_title);
-        summaryBody.setText(R.string.restore_dialog_summary_multiple);
-        summaryMeta.setText(getString(R.string.restore_dialog_meta,
+        binding.list.setAdapter(adapter);
+        binding.summaryCard.backupRestoreSummaryIcon.setImageResource(R.drawable.ic_restore);
+        binding.summaryCard.backupRestoreSummaryTitle.setText(R.string.restore_dialog_summary_title);
+        binding.summaryCard.backupRestoreSummaryBody.setText(R.string.restore_dialog_summary_multiple);
+        binding.summaryCard.backupRestoreSummaryMeta.setText(getString(R.string.restore_dialog_meta,
                 getResources().getQuantityString(R.plurals.restore_dialog_restorable_app_count,
                         mViewModel.getRestoreCandidateCount(), mViewModel.getRestoreCandidateCount()),
                 getSkippedAppSummary()));
         adapter.setOnSelectionChangeListener((selectedFlags, selectedFlagCount) ->
-                updateActionState(restoreButton, actionStatus, selectedFlagCount));
+                updateActionState(binding.actionRestore, binding.actionStatus, selectedFlagCount));
 
         Set<CharSequence> appsWithoutBackups = mViewModel.getAppsWithoutBackups();
         if (!appsWithoutBackups.isEmpty()) {
@@ -85,10 +88,10 @@ public class RestoreMultipleFragment extends Fragment {
             for (CharSequence appLabel : appsWithoutBackups) {
                 sb.append("\n● ").append(appLabel);
             }
-            messageView.setText(sb);
-            messageView.setVisibility(View.VISIBLE);
+            binding.message.setText(sb);
+            binding.message.setVisibility(View.VISIBLE);
         }
-        restoreButton.setOnClickListener(v -> {
+        binding.actionRestore.setOnClickListener(v -> {
             int newFlags = adapter.getSelectedFlags();
             handleRestore(newFlags);
         });

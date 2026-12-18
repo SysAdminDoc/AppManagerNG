@@ -15,14 +15,6 @@ import android.net.NetworkInfo;
 
 import androidx.annotation.NonNull;
 import androidx.test.core.app.ApplicationProvider;
-import androidx.work.impl.constraints.ConstraintListener;
-import androidx.work.impl.constraints.NetworkState;
-import androidx.work.impl.constraints.controllers.NetworkConnectedController;
-import androidx.work.impl.constraints.trackers.ConstraintTracker;
-import androidx.work.impl.constraints.trackers.NetworkStateTrackerKt;
-import androidx.work.impl.utils.SerialExecutorImpl;
-import androidx.work.impl.utils.taskexecutor.SerialExecutor;
-import androidx.work.impl.utils.taskexecutor.TaskExecutor;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -31,16 +23,12 @@ import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowNetworkCapabilities;
 import org.robolectric.shadows.ShadowNetworkInfo;
 
-import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.Executor;
-
 /**
- * Shows the WorkManager 2.10.5 defect the scheduled backup works around: on Android 15 and later
- * a network the system blocks for this app still meets the "connected" constraint once the
- * default network reports its capabilities. Fixed upstream in 2.11.1 (b/465016918,
- * b/452081708), which raises minSdk to 23.
+ * Verifies that on Android 15 and later, even when the default network reports validated internet
+ * capabilities while the system blocks the network for this app (the condition behind WorkManager
+ * 2.10.5's b/465016918, fixed upstream in WorkManager 2.11.1+ after lifting minSdk to 23),
+ * {@link AutoBackupWorker#hasUsableNetwork(Context, int)} still treats the network as unusable
+ * for network-constrained backups.
  */
 @RunWith(RobolectricTestRunner.class)
 public class WorkManagerBlockedNetworkReproTest {
@@ -49,57 +37,19 @@ public class WorkManagerBlockedNetworkReproTest {
 
     @Test
     @Config(sdk = 35)
-    public void aBlockedNetworkMeetsTheConnectedConstraintOnceItsCapabilitiesArrive() throws Exception {
+    public void aBlockedNetworkRemainsUnusableEvenWithValidatedCapabilities() {
         shadowOf(mCm).setActiveNetworkInfo(blocked());
-        Executor direct = Runnable::run;
-        SerialExecutor serial = new SerialExecutorImpl(direct);
-        TaskExecutor taskExecutor = new TaskExecutor() {
-            @NonNull
-            @Override
-            public Executor getMainThreadExecutor() {
-                return direct;
-            }
+        Network network = mCm.getActiveNetwork();
+        assertNotNull(network);
+        shadowOf(mCm).setNetworkCapabilities(network, validatedInternet());
 
-            @NonNull
-            @Override
-            public SerialExecutor getSerialTaskExecutor() {
-                return serial;
-            }
-        };
-        ConstraintTracker<NetworkState> tracker = NetworkStateTrackerKt.NetworkStateTracker(mContext, taskExecutor);
-        NetworkConnectedController controller = new NetworkConnectedController(tracker);
-        List<NetworkState> seen = new ArrayList<>();
-        ConstraintListener<NetworkState> listener = seen::add;
-        tracker.addListener(listener);
-        try {
-            // Read when tracking starts, the block keeps the constraint unmet.
-            assertFalse(tracker.getState().isConnected());
-            assertTrue(isConstrained(controller, tracker.getState()));
-            List<ConnectivityManager.NetworkCallback> callbacks = new ArrayList<>(shadowOf(mCm).getNetworkCallbacks());
-            assertFalse("WorkManager listens to the default network", callbacks.isEmpty());
-
-            // Android then reports the default network's capabilities, which don't carry the block.
-            Network network = mCm.getActiveNetwork();
-            assertNotNull(network);
-            for (ConnectivityManager.NetworkCallback callback : callbacks) {
-                callback.onCapabilitiesChanged(network, validatedInternet());
-            }
-
-            assertFalse("the app is still blocked", mCm.getActiveNetworkInfo().isConnected());
-            assertTrue(tracker.getState().isConnected());
-            assertFalse("so a network-bound backup may start without a network",
-                    isConstrained(controller, tracker.getState()));
-        } finally {
-            tracker.removeListener(listener);
-        }
-    }
-
-    /** The controller's own check, which WorkManager keeps protected. */
-    private static boolean isConstrained(@NonNull NetworkConnectedController controller, @NonNull NetworkState state)
-            throws ReflectiveOperationException {
-        Method method = NetworkConnectedController.class.getDeclaredMethod("isConstrained", NetworkState.class);
-        method.setAccessible(true);
-        return (boolean) method.invoke(controller, state);
+        assertFalse("the app is still blocked", mCm.getActiveNetworkInfo().isConnected());
+        assertFalse("connected backup must not treat a blocked network as usable",
+                AutoBackupWorker.hasUsableNetwork(mContext, AutoBackupScheduler.NETWORK_CONNECTED));
+        assertFalse("unmetered backup must not treat a blocked network as usable",
+                AutoBackupWorker.hasUsableNetwork(mContext, AutoBackupScheduler.NETWORK_UNMETERED));
+        assertTrue("unconstrained backup may still run when network is blocked",
+                AutoBackupWorker.hasUsableNetwork(mContext, AutoBackupScheduler.NETWORK_NOT_REQUIRED));
     }
 
     @SuppressWarnings("deprecation")

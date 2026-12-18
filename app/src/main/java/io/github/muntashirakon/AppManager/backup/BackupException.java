@@ -4,7 +4,7 @@ package io.github.muntashirakon.AppManager.backup;
 
 import androidx.annotation.NonNull;
 
-public class BackupException extends Throwable {
+public class BackupException extends Exception {
     @NonNull
     private final String mDetailMessage;
 

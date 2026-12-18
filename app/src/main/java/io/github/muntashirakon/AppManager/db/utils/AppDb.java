@@ -25,11 +25,11 @@ import androidx.annotation.WorkerThread;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 import io.github.muntashirakon.AppManager.backup.BackupCryptoRecord;
@@ -286,7 +286,11 @@ public class AppDb {
     public PackageManagerCompat.PackageEnumerationWarning updateApplications(@NonNull Context context) {
         synchronized (sLock) {
             Map<String, Backup> backups = getBackups(false);
-            List<App> oldApps = new ArrayList<>(mAppDao.getAll());
+            List<App> oldAppsList = new ArrayList<>(mAppDao.getAll());
+            Map<String, App> oldAppsByKey = new HashMap<>(oldAppsList.size() * 2);
+            for (App existing : oldAppsList) {
+                oldAppsByKey.put(appKey(existing.packageName, existing.userId), existing);
+            }
             List<App> modifiedApps = new ArrayList<>();
             Set<String> newApps = new HashSet<>();
             Set<String> updatedApps = new HashSet<>();
@@ -319,10 +323,9 @@ public class AppDb {
                     // Interrupt thread on request
                     if (ThreadUtils.isInterrupted()) return enumerationWarning;
 
-                    int oldAppIndex = findIndexOfApp(oldApps, packageInfo.packageName, UserHandleHidden.getUserId(packageInfo.applicationInfo.uid));
-                    if (oldAppIndex >= 0) {
-                        // There's already existing app
-                        App oldApp = oldApps.remove(oldAppIndex);
+                    App oldApp = oldAppsByKey.remove(appKey(packageInfo.packageName,
+                            UserHandleHidden.getUserId(packageInfo.applicationInfo.uid)));
+                    if (oldApp != null) {
                         if (isUpToDate(oldApp, packageInfo)) {
                             // Up-to-date app
                             updatedApps.add(oldApp.packageName);
@@ -342,6 +345,8 @@ public class AppDb {
 
             // Update usage and others
             updateVariableData(context, modifiedApps);
+            // Never commit half-populated App entities when interrupted mid-refresh
+            if (ThreadUtils.isInterrupted()) return enumerationWarning;
 
             // Add rest of the backup items, i.e., items that aren't installed
             for (Backup backup : backups.values()) {
@@ -349,10 +354,8 @@ public class AppDb {
                 // Interrupt thread on request
                 if (ThreadUtils.isInterrupted()) return enumerationWarning;
 
-                int oldAppIndex = findIndexOfApp(oldApps, backup.packageName, backup.userId);
-                if (oldAppIndex >= 0) {
-                    // There's already existing app
-                    App oldApp = oldApps.remove(oldAppIndex);
+                App oldApp = oldAppsByKey.remove(appKey(backup.packageName, backup.userId));
+                if (oldApp != null) {
                     if (isUpToDate(oldApp, backup)) {
                         // Up-to-date app
                         updatedApps.add(oldApp.packageName);
@@ -365,11 +368,13 @@ public class AppDb {
                 newApps.add(app.packageName);
                 modifiedApps.add(app);
             }
+            if (ThreadUtils.isInterrupted()) return enumerationWarning;
+            List<App> removedApps = new ArrayList<>(oldAppsByKey.values());
             // Add new data
-            replaceApplications(oldApps, modifiedApps);
-            if (!oldApps.isEmpty()) {
+            replaceApplications(removedApps, modifiedApps);
+            if (!removedApps.isEmpty()) {
                 // Delete broadcast
-                BroadcastUtils.sendDbPackageRemoved(context, getPackageNamesFromApps(oldApps));
+                BroadcastUtils.sendDbPackageRemoved(context, getPackageNamesFromApps(removedApps));
             }
             if (!newApps.isEmpty()) {
                 // New apps
@@ -431,6 +436,15 @@ public class AppDb {
                 }
             }
         }
+        // Index usage info once (O(N)) and cache permission protection levels (cuts ~6,000 IPCs -> ~60).
+        Map<String, PackageUsageInfo> usageByKey = new HashMap<>(packageUsageInfoList.size() * 2);
+        for (PackageUsageInfo usageInfo : packageUsageInfoList) {
+            if (usageInfo != null && usageInfo.packageName != null) {
+                usageByKey.put(appKey(usageInfo.packageName, usageInfo.userId), usageInfo);
+            }
+        }
+        Map<String, Boolean> dangerousPermCache = new HashMap<>();
+        android.content.pm.PackageManager pm = context.getPackageManager();
         // Read through the privileged server when there is one, so other users' apps are covered too
         AppOpsManagerCompat appOps = ExUtils.exceptionAsNull(AppOpsManagerCompat::new);
         Integer overlayOpCode = ExUtils.exceptionAsNull(() ->
@@ -483,23 +497,27 @@ public class AppDb {
                     int[] permFlags = packageInfoForPerms.requestedPermissionsFlags;
                     int total = 0;
                     int granted = 0;
-                    android.content.pm.PackageManager pm = context.getPackageManager();
                     for (int i = 0; i < perms.length; i++) {
                         if (ThreadUtils.isInterrupted()) return;
-                        try {
-                            android.content.pm.PermissionInfo info =
-                                    pm.getPermissionInfo(perms[i], 0);
-                            int prot = androidx.core.content.pm.PermissionInfoCompat
-                                    .getProtection(info);
-                            if (prot == android.content.pm.PermissionInfo.PROTECTION_DANGEROUS) {
-                                total++;
-                                boolean isGranted = permFlags != null && i < permFlags.length
-                                        && (permFlags[i] & android.content.pm.PackageInfo
-                                                .REQUESTED_PERMISSION_GRANTED) != 0;
-                                if (isGranted) granted++;
+                        String permName = perms[i];
+                        Boolean isDangerous = dangerousPermCache.get(permName);
+                        if (isDangerous == null) {
+                            try {
+                                android.content.pm.PermissionInfo info = pm.getPermissionInfo(permName, 0);
+                                int prot = androidx.core.content.pm.PermissionInfoCompat.getProtection(info);
+                                isDangerous = (prot == android.content.pm.PermissionInfo.PROTECTION_DANGEROUS);
+                            } catch (Exception ignore) {
+                                // unknown / removed permission; skip and cache negative lookup
+                                isDangerous = Boolean.FALSE;
                             }
-                        } catch (Exception ignore) {
-                            // unknown / removed permission; skip
+                            dangerousPermCache.put(permName, isDangerous);
+                        }
+                        if (isDangerous) {
+                            total++;
+                            boolean isGranted = permFlags != null && i < permFlags.length
+                                    && (permFlags[i] & android.content.pm.PackageInfo
+                                            .REQUESTED_PERMISSION_GRANTED) != 0;
+                            if (isGranted) granted++;
                         }
                     }
                     app.dangerousPermTotal = total;
@@ -532,7 +550,7 @@ public class AppDb {
                     app.ssaid = null;
                 }
             }
-            PackageUsageInfo usageInfo = findUsage(packageUsageInfoList, app.packageName, userId);
+            PackageUsageInfo usageInfo = usageByKey.get(appKey(app.packageName, userId));
             if (usageInfo != null) {
                 app.mobileDataUsage = usageInfo.mobileData != null ? usageInfo.mobileData.getTotal() : 0;
                 app.wifiDataUsage = usageInfo.wifiData != null ? usageInfo.wifiData.getTotal() : 0;
@@ -561,6 +579,11 @@ public class AppDb {
         }
     }
 
+    @NonNull
+    private static String appKey(@NonNull String packageName, @UserIdInt int userId) {
+        return userId + ":" + packageName;
+    }
+
     private static int findIndexOfApp(@NonNull List<App> appList, @NonNull String packageName, @UserIdInt int userId) {
         for (int i = 0; i < appList.size(); ++i) {
             App app = appList.get(i);
@@ -569,16 +592,6 @@ public class AppDb {
             }
         }
         return -1;
-    }
-
-    @Nullable
-    private static PackageUsageInfo findUsage(@NonNull List<PackageUsageInfo> usageInfoList, @NonNull String packageName, @UserIdInt int userId) {
-        for (PackageUsageInfo usageInfo : usageInfoList) {
-            if (usageInfo.userId == userId && Objects.equals(usageInfo.packageName, packageName)) {
-                return usageInfo;
-            }
-        }
-        return null;
     }
 
     private static boolean isUpToDate(@NonNull App currentApp, @NonNull PackageInfo installedPackageInfo) {

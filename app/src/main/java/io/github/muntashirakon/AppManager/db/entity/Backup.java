@@ -8,6 +8,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.room.ColumnInfo;
 import androidx.room.Entity;
+import androidx.room.Index;
 
 import java.io.IOException;
 import java.util.Objects;
@@ -21,7 +22,8 @@ import io.github.muntashirakon.AppManager.backup.struct.BackupMetadataV5;
 import io.github.muntashirakon.AppManager.utils.TarUtils;
 
 @SuppressWarnings("NotNullFieldNotInitialized")
-@Entity(tableName = "backup", primaryKeys = {"backup_name", "package_name"})
+@Entity(tableName = "backup", primaryKeys = {"backup_name", "package_name"},
+        indices = {@Index("package_name")})
 public class Backup {
     @ColumnInfo(name = "package_name")
     @NonNull
