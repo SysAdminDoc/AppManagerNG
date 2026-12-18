@@ -719,7 +719,7 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
                 triggerCancel();
             });
         }
-        builder.show();
+        InstallerDialogHelper.pressNegativeOnBack(builder.show());
     }
 
     @UiThread
@@ -863,7 +863,7 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
         InstallSessionPrompt.bindChanges(body, packageName, baseApk == null ? null
                         : () -> InstallerManifestSummary.load(pm, baseApk),
                 ThreadUtils::postOnBackgroundThread);
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+        InstallerDialogHelper.pressNegativeOnBack(new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.installer_session_sha256_title)
                 .setView(body)
                 .setCancelable(false)
@@ -875,7 +875,7 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
                         finish();
                     }
                 })
-                .show();
+                .show());
     }
 
     private void launchInstallConfirmation(@NonNull Intent confirmIntent) {
@@ -1012,6 +1012,7 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
                 .setNegativeButton(R.string.cancel, (dialogInterface, which) -> triggerCancel())
                 .setCancelable(false)
                 .create();
+        InstallerDialogHelper.pressNegativeOnBack(dialog);
         dialog.setOnShowListener(dialogInterface -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     List<String> removeIds = new ArrayList<>();
@@ -1089,17 +1090,17 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
             return;
         }
         if (AdvancedProtectionCompat.isAdvancedProtectionEnabled(this)) {
-            new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            InstallerDialogHelper.pressNegativeOnBack(new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.advanced_protection)
                     .setMessage(R.string.installer_advanced_protection_blocked)
                     .setCancelable(false)
                     .setNegativeButton(R.string.cancel, (dialog, which) -> triggerCancel())
-                    .show();
+                    .show());
             return;
         }
         if (!mDeveloperVerificationWarningShown
                 && DeveloperVerificationCompat.isVerifierServiceAvailable(this)) {
-            new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            InstallerDialogHelper.pressNegativeOnBack(new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.developer_verification)
                     .setMessage(R.string.installer_developer_verification_warning)
                     .setCancelable(false)
@@ -1108,7 +1109,7 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
                         mDeveloperVerificationWarningShown = true;
                         triggerInstall();
                     })
-                    .show();
+                    .show());
             return;
         }
         if (maybeShowCompatibilityWarning()) {
@@ -1651,7 +1652,7 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
             }
             message.append(splitWarnings.get(i));
         }
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+        InstallerDialogHelper.pressNegativeOnBack(new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.installer_split_dependency_warning_title)
                 .setMessage(message)
                 .setCancelable(false)
@@ -1660,7 +1661,7 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
                     mSplitCompatibilityWarningShown = true;
                     triggerInstall();
                 })
-                .show();
+                .show());
         return true;
     }
 

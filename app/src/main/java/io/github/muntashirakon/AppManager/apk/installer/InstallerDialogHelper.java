@@ -14,6 +14,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.StringRes;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.LinearLayoutCompat;
@@ -49,6 +50,25 @@ public final class InstallerDialogHelper {
     private final Button mPositiveBtn;
     private final Button mNegativeBtn;
     private final Button mNeutralBtn;
+
+    /**
+     * Lets Back do what the dialog's Cancel or Close button does while that button shows. The installer's dialogs
+     * aren't cancelable, so an outside tap can't drop an install, but that left Back doing nothing at all. While an
+     * install runs the button is hidden, and Back still does nothing.
+     */
+    @NonNull
+    public static <T extends AlertDialog> T pressNegativeOnBack(@NonNull T dialog) {
+        dialog.getOnBackPressedDispatcher().addCallback(new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                Button negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+                if (negative != null && negative.getVisibility() == View.VISIBLE && negative.isEnabled()) {
+                    negative.performClick();
+                }
+            }
+        });
+        return dialog;
+    }
 
     public InstallerDialogHelper(@NonNull InstallerDialogFragment fragment, @NonNull AlertDialog dialog) {
         mContext = fragment.requireContext();

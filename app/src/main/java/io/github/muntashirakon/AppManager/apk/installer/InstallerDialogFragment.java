@@ -39,14 +39,14 @@ public class InstallerDialogFragment extends DialogFragment {
         mDialogView = View.inflate(requireContext(), R.layout.dialog_installer, null);
         mTitleBuilder = new DialogTitleBuilder(requireContext());
         View titleView = mTitleBuilder.build();
-        return new MaterialAlertDialogBuilder(requireContext())
+        return InstallerDialogHelper.pressNegativeOnBack(new MaterialAlertDialogBuilder(requireContext())
                 .setCustomTitle(titleView)
                 .setView(mDialogView)
                 .setPositiveButton(" ", null)
                 .setNegativeButton(" ", null)
                 .setNeutralButton(" ", null)
                 .setCancelable(false)
-                .create();
+                .create());
     }
 
     @Nullable
