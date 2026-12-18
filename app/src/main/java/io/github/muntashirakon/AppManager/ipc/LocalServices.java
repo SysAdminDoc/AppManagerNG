@@ -219,20 +219,31 @@ public class LocalServices {
         sState.postValue(false);
     }
 
+    private static final java.util.concurrent.atomic.AtomicInteger sBindGeneration =
+            new java.util.concurrent.atomic.AtomicInteger();
+
     @WorkerThread
     private static void unbindServicesIfRunning() {
-        // Basically unregister the services so that we can open another connection
+        // Basically unregister the services so that we can open another connection.
+        // Tag with generation so a timed-out main-thread unbind cannot tear down a newer bind.
+        final int generation = sBindGeneration.incrementAndGet();
         CountDownLatch unbindWatcher = new CountDownLatch(1);
         ThreadUtils.postOnMainThread(() -> {
             try {
-                unbindServices();
+                if (sBindGeneration.get() == generation) {
+                    unbindServices();
+                }
             } finally {
                 unbindWatcher.countDown();
             }
         });
         try {
-            unbindWatcher.await(30, TimeUnit.SECONDS);
-        } catch (InterruptedException ignore) {
+            if (!unbindWatcher.await(30, TimeUnit.SECONDS)) {
+                sBindGeneration.incrementAndGet();
+            }
+        } catch (InterruptedException e) {
+            sBindGeneration.incrementAndGet();
+            Thread.currentThread().interrupt();
         }
     }
 }

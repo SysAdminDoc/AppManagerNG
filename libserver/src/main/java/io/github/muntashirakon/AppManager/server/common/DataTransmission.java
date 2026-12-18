@@ -311,7 +311,7 @@ public final class DataTransmission implements Closeable {
      * Compare two tokens without leaking where they first differ. The comparison time still
      * depends on the expected token's length, which is fixed, not on the peer's input.
      */
-    static boolean constantTimeEquals(@NonNull String expected, @Nullable String actual) {
+    public static boolean constantTimeEquals(@NonNull String expected, @Nullable String actual) {
         if (actual == null || actual.isEmpty() || expected.isEmpty()) {
             // An empty token never authenticates anything.
             return false;

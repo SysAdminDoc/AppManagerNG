@@ -26,6 +26,7 @@ import io.github.muntashirakon.AppManager.ipc.ps.ProcessEntry;
 import io.github.muntashirakon.AppManager.ipc.ps.Ps;
 import io.github.muntashirakon.AppManager.permission.watcher.PermissionWatchRelay;
 import io.github.muntashirakon.AppManager.server.common.IRootServiceManager;
+import io.github.muntashirakon.AppManager.server.common.PeerAuthority;
 import io.github.muntashirakon.AppManager.utils.ContextUtils;
 import io.github.muntashirakon.compat.android16.Android16BinderCompat;
 import io.github.muntashirakon.compat.os.ParcelCompat2;
@@ -35,9 +36,25 @@ public class AMService extends RootService {
         /** A context of this package in the privileged process; {@code null} where the host gave none. */
         @Nullable
         private final Context mContext;
+        private final int mExpectedAppId;
 
         IAMServiceImpl(@Nullable Context context) {
             mContext = context;
+            Context resolved = context != null ? context : ContextUtils.rootContext;
+            mExpectedAppId = resolved != null && resolved.getApplicationInfo() != null
+                    ? PeerAuthority.appIdOf(resolved.getApplicationInfo().uid)
+                    : PeerAuthority.UID_UNKNOWN;
+        }
+
+        private void enforceAuthorizedCaller() {
+            int callingUid = Binder.getCallingUid();
+            if (callingUid == 0 || callingUid == android.os.Process.myUid()) {
+                return;
+            }
+            if (mExpectedAppId != PeerAuthority.UID_UNKNOWN
+                    && PeerAuthority.appIdOf(callingUid) != mExpectedAppId) {
+                throw new SecurityException("Unauthorized AMService caller uid=" + callingUid);
+            }
         }
 
         /**
@@ -98,6 +115,9 @@ public class AMService extends RootService {
 
         @Override
         public boolean onTransact(int code, @NonNull Parcel data, @Nullable Parcel reply, int flags) throws RemoteException {
+            if (code != INTERFACE_TRANSACTION && code != PING_TRANSACTION) {
+                enforceAuthorizedCaller();
+            }
             if (code == ProxyBinder.PROXY_BINDER_TRANSACTION) {
                 data.enforceInterface(IRootServiceManager.class.getName());
                 transactRemote(data, reply);

@@ -53,4 +53,16 @@ public class RootServiceServerClientUidTest {
         assertEquals(OWNER_APP, RootServiceServer.resolveClientUid(OWNER_APP, SHELL, PROFILE_APP));
         assertEquals(OWNER_APP, RootServiceServer.resolveClientUid(OWNER_APP, 0, PROFILE_APP));
     }
+
+    @Test
+    public void callerAuthorizationRejectsForeignApps() {
+        int expectedAppId = OWNER_APP;
+        int foreignAppUid = 10999;
+        org.junit.Assert.assertTrue(RootServiceServer.isCallerAuthorized(OWNER_APP, SHELL, expectedAppId));
+        org.junit.Assert.assertTrue(RootServiceServer.isCallerAuthorized(PROFILE_APP, SHELL, expectedAppId));
+        org.junit.Assert.assertTrue(RootServiceServer.isCallerAuthorized(0, SHELL, expectedAppId));
+        org.junit.Assert.assertTrue(RootServiceServer.isCallerAuthorized(SHELL, SHELL, expectedAppId));
+        org.junit.Assert.assertFalse(RootServiceServer.isCallerAuthorized(foreignAppUid, SHELL, expectedAppId));
+        org.junit.Assert.assertFalse(RootServiceServer.isCallerAuthorized(10 * 100_000 + foreignAppUid, 0, expectedAppId));
+    }
 }

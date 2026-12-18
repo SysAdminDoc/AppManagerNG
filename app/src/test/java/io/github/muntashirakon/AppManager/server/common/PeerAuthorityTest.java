@@ -113,8 +113,39 @@ public class PeerAuthorityTest {
 
     @Test
     public void theListeningRowIsNeverMatched() {
-        // The listener's rem_address port is 0, which no accepted socket reports.
+        // The listening row is never matched (state 0A, rem_port 0).
         assertEquals(PeerAuthority.UID_UNKNOWN, PeerAuthority.findPeerUid(PROC_NET_TCP, LISTEN_PORT, 0));
+    }
+
+    @Test
+    public void nonLoopbackRowsAreIgnored() {
+        List<String> rows = Collections.singletonList(
+                // Non-loopback remote IP (192.168.1.5 -> 0501A8C0)
+                "   1: 0100007F:C001 0501A8C0:1F90 01 00000000:00000000 00:00000000 00000000 10123 0 41003 1");
+        assertEquals(PeerAuthority.UID_UNKNOWN, PeerAuthority.findPeerUid(rows, PEER_PORT, LISTEN_PORT));
+    }
+
+    @Test
+    public void aPeerThatHalfClosedIsStillIdentified() {
+        // A peer can shutdownOutput() right after connecting, which moves its row to FIN_WAIT2
+        // (05). Skipping that row would report UID_UNKNOWN and let another app past the uid check.
+        List<String> rows = Collections.singletonList(
+                "   2: 0100007F:C001 0100007F:1F90 05 00000000:00000000 00:00000000 00000000 10456 0 41004 1");
+        assertEquals(OTHER_APP_UID, PeerAuthority.findPeerUid(rows, PEER_PORT, LISTEN_PORT));
+        assertFalse(PeerAuthority.isAuthorizedPeer(
+                PeerAuthority.findPeerUid(rows, PEER_PORT, LISTEN_PORT), APP_ID, ROOT));
+    }
+
+    @Test
+    public void anOwnerlessTimeWaitRowIsNotTakenForTheServerItself() {
+        // Linux prints TIME_WAIT (06) rows with uid 0. Read as the peer, a root server would wave
+        // the connection through as its own; the live row after it belongs to another app.
+        List<String> rows = Arrays.asList(
+                "   1: 0100007F:C001 0100007F:1F90 06 00000000:00000000 03:00000F9A 00000000     0 0 0 3",
+                "   2: 0100007F:C001 0100007F:1F90 01 00000000:00000000 00:00000000 00000000 10456 0 41004 1");
+        assertEquals(OTHER_APP_UID, PeerAuthority.findPeerUid(rows, PEER_PORT, LISTEN_PORT));
+        assertFalse(PeerAuthority.isAuthorizedPeer(
+                PeerAuthority.findPeerUid(rows, PEER_PORT, LISTEN_PORT), APP_ID, ROOT));
     }
 
     @Test

@@ -42,6 +42,11 @@ public final class ServerConfig {
      * stays above Linux's default ephemeral ports (32768 to 60999).
      */
     public static final int DEFAULT_LOCAL_SERVER_PORT_BASE = 62001;
+    /**
+     * Offset added for {@code .debug} installs so debug and release builds can run their privileged
+     * local servers side by side on the same device without colliding on port 62001 (EADDRINUSE).
+     */
+    public static final int DEFAULT_DEBUG_LOCAL_SERVER_PORT_OFFSET = 500;
     public static final String SECRET_PREFS_NAME = "server_secrets";
     static final String SERVER_RUNNER_EXEC_NAME = "run_server.sh";
     /**
@@ -342,6 +347,24 @@ public final class ServerConfig {
     @AnyThread
     public static int getLocalServerPort() {
         return Prefs.Misc.getAdbLocalServerPort();
+    }
+
+    /**
+     * Default local server port for the given package name and Android user id. Debug builds
+     * ({@code *.debug}) use a separate port range from release builds so both can run side by side.
+     */
+    @AnyThread
+    public static int defaultLocalServerPortForPackage(@Nullable String packageName, int userId) {
+        int base = isDebugPackageName(packageName)
+                ? DEFAULT_LOCAL_SERVER_PORT_BASE + DEFAULT_DEBUG_LOCAL_SERVER_PORT_OFFSET
+                : DEFAULT_LOCAL_SERVER_PORT_BASE;
+        int port = base + Math.max(0, userId);
+        return port <= 65535 ? port : DEFAULT_LOCAL_SERVER_PORT_BASE;
+    }
+
+    @AnyThread
+    public static boolean isDebugPackageName(@Nullable String packageName) {
+        return packageName != null && packageName.endsWith(".debug");
     }
 
     /**

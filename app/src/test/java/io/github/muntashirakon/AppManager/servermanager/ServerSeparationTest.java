@@ -44,9 +44,15 @@ public class ServerSeparationTest {
     @Test
     public void defaultPortIsOutOfUpstreamsRangeAndTheEphemeralRange() {
         int port = (int) mAppPref.getValue(AppPref.PrefKey.PREF_ADB_LOCAL_SERVER_PORT_INT);
+        String pkg = ApplicationProvider.getApplicationContext().getPackageName();
+        int expectedPort = ServerConfig.defaultLocalServerPortForPackage(pkg, 0);
 
-        assertEquals(62001, port);
-        assertEquals(ServerConfig.DEFAULT_LOCAL_SERVER_PORT_BASE, port);
+        assertEquals(expectedPort, port);
+        assertEquals(62001, ServerConfig.defaultLocalServerPortForPackage("io.github.sysadmindoc.AppManagerNG", 0));
+        assertEquals(62501, ServerConfig.defaultLocalServerPortForPackage("io.github.sysadmindoc.AppManagerNG.debug", 0));
+        assertNotEquals(
+                ServerConfig.defaultLocalServerPortForPackage("io.github.sysadmindoc.AppManagerNG", 0),
+                ServerConfig.defaultLocalServerPortForPackage("io.github.sysadmindoc.AppManagerNG.debug", 0));
         assertNotEquals(UPSTREAM_PORT_BASE, port);
         assertTrue(port > LAST_EPHEMERAL_PORT);
         // Upstream's range would only reach it for a user id past 2000

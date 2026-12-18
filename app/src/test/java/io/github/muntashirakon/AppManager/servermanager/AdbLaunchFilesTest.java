@@ -243,7 +243,7 @@ public class AdbLaunchFilesTest {
             String command = ServerConfig.getManualAdbCommand(context);
 
             assertTrue(command, command.startsWith("{ " + preparedDir(dir) + " && dd "));
-            assertTrue(command, command.contains(" of=\"" + dir + "/" + Constants.JAR_NAME + ".$$\" "));
+            assertTrue(command, command.contains(" of='" + dir + "/" + Constants.JAR_NAME + "'.$$ "));
             assertTrue(command, command.contains("( ( trap '' HUP; CLASSPATH='" + dir + "/" + Constants.JAR_NAME
                     + "' exec app_process "));
             assertFalse(command, command.contains(AdbLaunchFiles.DEFAULT_STAGING_PARENT));
@@ -538,8 +538,8 @@ public class AdbLaunchFilesTest {
      * fresh one.
      */
     private static String preparedDir(String dir) {
-        return "mkdir -p '" + dir + "' && { chmod 700 '" + dir + "' 2>/dev/null || { mv '" + dir + "' \"" + dir
-                + ".old.$$\" && mkdir '" + dir + "' && chmod 700 '" + dir + "'; }; }";
+        return "mkdir -p '" + dir + "' && { chmod 700 '" + dir + "' 2>/dev/null || { mv '" + dir + "' '" + dir
+                + "'.old.$$ && mkdir '" + dir + "' && chmod 700 '" + dir + "'; }; }";
     }
 
     private static String posix(File file) {

@@ -183,7 +183,7 @@ public final class AdbLaunchFiles {
     static String prepareDirCommand(@NonNull String dir) {
         String folder = quote(dir);
         return "mkdir -p " + folder + " && { chmod 700 " + folder + " 2>/dev/null || { mv " + folder
-                + " \"" + dir + ".old.$$\" && mkdir " + folder + " && chmod 700 " + folder + "; }; }";
+                + " " + folder + ".old.$$ && mkdir " + folder + " && chmod 700 " + folder + "; }; }";
     }
 
     /**
@@ -282,7 +282,7 @@ public final class AdbLaunchFiles {
         String dir = dest.substring(0, dest.lastIndexOf('/'));
         // Write under a per-shell name and rename, so a service still running the old copy keeps
         // its file and two launches at once can't interleave their writes.
-        String tmp = "\"" + dest + ".$$\"";
+        String tmp = quote(dest) + ".$$";
         return "{ " + prepareDirCommand(dir)
                 + " && dd if=" + quote(apkPath) + " of=" + tmp + " bs=1 skip=" + offset + " count=" + expected.length
                 + " 2>/dev/null"

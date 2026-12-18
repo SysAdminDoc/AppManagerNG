@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import io.github.muntashirakon.AppManager.ipc.LocalServices;
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.server.common.ConfigParams;
+import io.github.muntashirakon.AppManager.server.common.DataTransmission;
 import io.github.muntashirakon.AppManager.server.common.ServerActions;
 import io.github.muntashirakon.AppManager.settings.Ops;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
@@ -40,7 +41,7 @@ public class ServerStatusChangeReceiver extends BroadcastReceiver {
         }
         // Verify token before doing action
         String token = intent.getStringExtra(ConfigParams.PARAM_TOKEN);
-        if (!ServerConfig.getLocalToken().equals(token)) {
+        if (!DataTransmission.constantTimeEquals(ServerConfig.getLocalToken(), token)) {
             Log.w(TAG, "Rejected server status broadcast with a mismatched token.");
             return;
         }

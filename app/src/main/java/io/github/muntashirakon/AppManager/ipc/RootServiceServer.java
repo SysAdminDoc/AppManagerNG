@@ -29,13 +29,13 @@ import com.topjohnwu.superuser.internal.Utils;
 
 import java.io.File;
 import java.lang.reflect.Constructor;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
 
 import io.github.muntashirakon.AppManager.server.common.IRootServiceManager;
+import io.github.muntashirakon.AppManager.server.common.PeerAuthority;
 import io.github.muntashirakon.AppManager.server.common.ServerUtils;
 import io.github.muntashirakon.AppManager.utils.ContextUtils;
 
@@ -71,11 +71,15 @@ public class RootServiceServer extends IRootServiceManager.Stub implements Runna
     private final SparseArray<ClientProcess> mClients = new SparseArray<>();
     private final boolean mIsDaemon;
     private final Context mContext;
+    private final int mExpectedAppId;
 
     @SuppressWarnings("rawtypes")
     private RootServiceServer(Context context) {
         Shell.enableVerboseLogging = System.getenv(LOGGING_ENV) != null;
         mContext = context;
+        mExpectedAppId = context.getApplicationInfo() != null
+                ? PeerAuthority.appIdOf(context.getApplicationInfo().uid)
+                : PeerAuthority.UID_UNKNOWN;
         ContextUtils.rootContext = context;
 
         // Wait for debugger to attach if needed
@@ -124,8 +128,25 @@ public class RootServiceServer extends IRootServiceManager.Stub implements Runna
         }
     }
 
+    @VisibleForTesting
+    static boolean isCallerAuthorized(int callingUid, int ownUid, int expectedAppId) {
+        if (callingUid == 0 || callingUid == ownUid) {
+            return true;
+        }
+        return expectedAppId != PeerAuthority.UID_UNKNOWN
+                && PeerAuthority.appIdOf(callingUid) == expectedAppId;
+    }
+
+    private void enforceAuthorizedCaller() {
+        int callingUid = getCallingUid();
+        if (!isCallerAuthorized(callingUid, Process.myUid(), mExpectedAppId)) {
+            throw new SecurityException("Unauthorized RootServiceServer caller uid=" + callingUid);
+        }
+    }
+
     @Override
     public void connect(IBinder binder) {
+        enforceAuthorizedCaller();
         int uid = getCallingUid();
         UiThreadHandler.run(() -> connectInternal(uid, binder));
     }
@@ -155,6 +176,7 @@ public class RootServiceServer extends IRootServiceManager.Stub implements Runna
 
     @Override
     public void broadcast(int uid) {
+        enforceAuthorizedCaller();
         uid = resolveClientUid(getCallingUid(), Process.myUid(), uid);
         Utils.log(TAG, "broadcast to uid=" + uid);
         Intent intent = RootServiceManager.getBroadcastIntent(this, mIsDaemon);
@@ -168,6 +190,7 @@ public class RootServiceServer extends IRootServiceManager.Stub implements Runna
 
     @Override
     public IBinder bind(Intent intent) {
+        enforceAuthorizedCaller();
         IBinder[] b = new IBinder[1];
         int uid = getCallingUid();
         UiThreadHandler.runAndWait(() -> {
@@ -182,6 +205,7 @@ public class RootServiceServer extends IRootServiceManager.Stub implements Runna
 
     @Override
     public void unbind(ComponentName name) {
+        enforceAuthorizedCaller();
         int uid = getCallingUid();
         UiThreadHandler.run(() -> {
             Utils.log(TAG, name.getClassName() + " unbind");
@@ -191,6 +215,7 @@ public class RootServiceServer extends IRootServiceManager.Stub implements Runna
 
     @Override
     public void stop(ComponentName name, int uid) {
+        enforceAuthorizedCaller();
         int clientUid = resolveClientUid(getCallingUid(), Process.myUid(), uid);
         UiThreadHandler.run(() -> {
             Utils.log(TAG, name.getClassName() + " stop");
@@ -350,7 +375,7 @@ public class RootServiceServer extends IRootServiceManager.Stub implements Runna
 
     private static class ServiceRecord {
         final RootService service;
-        final Set<Integer> users = Build.VERSION.SDK_INT >= 23 ? new ArraySet<>() : new HashSet<>();
+        final Set<Integer> users = new ArraySet<>();
 
         Intent intent;
         IBinder binder;

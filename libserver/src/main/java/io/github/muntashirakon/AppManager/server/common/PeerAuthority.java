@@ -27,6 +27,9 @@ public final class PeerAuthority {
 
     /** Column of the owning uid in a {@code /proc/net/tcp} row. */
     private static final int PROC_NET_UID_COLUMN = 7;
+    /** {@code st} column values (include/net/tcp_states.h) of rows with no owning socket. */
+    private static final String TCP_TIME_WAIT = "06";
+    private static final String TCP_CLOSE = "07";
 
     private PeerAuthority() {
     }
@@ -90,6 +93,16 @@ public final class PeerAuthority {
                 // Header row, or a truncated read.
                 continue;
             }
+            if (!isLoopbackAddress(columns[1]) || !isLoopbackAddress(columns[2])) {
+                continue;
+            }
+            // Skip only the states with no owning socket: Linux prints TIME_WAIT and CLOSE rows
+            // with uid 0, which a root server would take for itself. Any narrower filter (say,
+            // ESTABLISHED only) lets a peer that half-closes its side (FIN_WAIT2) drop out of the
+            // match, come back as UID_UNKNOWN and skip the uid check altogether.
+            if (TCP_TIME_WAIT.equalsIgnoreCase(columns[3]) || TCP_CLOSE.equalsIgnoreCase(columns[3])) {
+                continue;
+            }
             if (portOf(columns[1]) != peerPort || portOf(columns[2]) != listeningPort) {
                 continue;
             }
@@ -100,6 +113,17 @@ public final class PeerAuthority {
             }
         }
         return UID_UNKNOWN;
+    }
+
+    private static boolean isLoopbackAddress(@NonNull String address) {
+        int sep = address.lastIndexOf(':');
+        if (sep <= 0) {
+            return false;
+        }
+        String hexIp = address.substring(0, sep);
+        return "0100007F".equalsIgnoreCase(hexIp)
+                || "00000000000000000000000001000000".equalsIgnoreCase(hexIp)
+                || "0000000000000000FFFF00000100007F".equalsIgnoreCase(hexIp);
     }
 
     /**

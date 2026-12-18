@@ -84,6 +84,8 @@ class Server implements Closeable {
         mOnReceiveCallback = onReceiveCallback;
     }
 
+    private static final int HANDSHAKE_TIMEOUT_MS = 10_000;
+
     /**
      * Run the server
      *
@@ -91,20 +93,28 @@ class Server implements Closeable {
      */
     void run() throws IOException, RuntimeException {
         while (mRunning) {
+            boolean accepted = false;
+            boolean authenticated = false;
             try {
                 // Allow only one client
                 mServer.accept();
+                accepted = true;
                 // Establish who connected before the token is even read. The token is a bearer
                 // credential; the peer's uid is a property it cannot choose.
                 if (!authorizePeer()) {
                     mServer.closeConnection();
                     continue;
                 }
+                // Bound the pre-authentication handshake so a stalling local peer cannot
+                // permanently monopolize the single-threaded server loop.
+                mServer.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
                 // Prepare input and output streams for data interchange
                 mDataTransmission = new DataTransmission(mServer.getOutputStream(), mServer.getInputStream(),
                         mOnReceiveCallback);
                 // Handshake: check if tokens matched
                 mDataTransmission.shakeHands(mToken, DataTransmission.Role.Server);
+                authenticated = true;
+                mServer.setSoTimeout(0);
                 // Send broadcast message to the system that the server has connected
                 mLifecycleAgent.onConnected();
                 // Handle the data received initially from the client
@@ -114,6 +124,14 @@ class Server implements Closeable {
                 throw e;
             } catch (IOException e) {
                 FLog.log(e);
+                if (accepted && !authenticated) {
+                    // Unauthenticated client timed out or failed handshake: drop the peer and
+                    // keep listening so a stray local probe cannot kill the server. A failing
+                    // accept() itself (EMFILE and the like) takes the old path below instead of
+                    // spinning here.
+                    mServer.closeConnection();
+                    continue;
+                }
                 FLog.log("Run in background: " + mRunInBackground);
                 // Send broadcast message to the system that the server has disconnected
                 mLifecycleAgent.onDisconnected();
@@ -124,8 +142,10 @@ class Server implements Closeable {
                 }
             } catch (RuntimeException e) {
                 FLog.log(e);
-                // Send broadcast message to the system that the server has disconnected
-                mLifecycleAgent.onDisconnected();
+                if (authenticated) {
+                    // Send broadcast message to the system that the server has disconnected
+                    mLifecycleAgent.onDisconnected();
+                }
                 // Re-throw the exception
                 mRunInBackground = false;
                 mRunning = false;
@@ -177,6 +197,8 @@ class Server implements Closeable {
 
         void accept() throws IOException;
 
+        void setSoTimeout(int timeoutMs) throws IOException;
+
         /**
          * @return Uid owning the currently accepted peer, or {@link PeerAuthority#UID_UNKNOWN}
          */
@@ -210,6 +232,13 @@ class Server implements Closeable {
         @Override
         public void accept() throws IOException {
             mLocalSocket = mServerSocket.accept();
+        }
+
+        @Override
+        public void setSoTimeout(int timeoutMs) throws IOException {
+            if (mLocalSocket != null) {
+                mLocalSocket.setSoTimeout(timeoutMs);
+            }
         }
 
         @Override
@@ -287,6 +316,13 @@ class Server implements Closeable {
         @Override
         public void accept() throws IOException {
             mSocket = mServerSocket.accept();
+        }
+
+        @Override
+        public void setSoTimeout(int timeoutMs) throws IOException {
+            if (mSocket != null) {
+                mSocket.setSoTimeout(timeoutMs);
+            }
         }
 
         @Override

@@ -15,9 +15,12 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 
+import java.io.EOFException;
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.SocketException;
 import java.net.SocketTimeoutException;
 
 import io.github.muntashirakon.AppManager.ipc.LocalServices;
@@ -45,23 +48,26 @@ public class LocalServer {
 
     @SuppressLint("StaticFieldLeak")
     @Nullable
-    private static LocalServer sLocalServer;
+    private static volatile LocalServer sLocalServer;
 
     @GuardedBy("lockObject")
     @WorkerThread
     @NoOps(used = true)
     public static LocalServer getInstance() throws IOException, AdbPairingRequiredException {
         // Non-null check must be done outside the synchronised block to prevent deadlock on ADB over TCP mode.
-        if (sLocalServer != null) return sLocalServer;
+        LocalServer existing = sLocalServer;
+        if (existing != null) return existing;
         synchronized (sLock) {
-            try {
-                Log.d("IPC", "Init: Local server");
-                sLocalServer = new LocalServer();
-            } finally {
-                sLock.notifyAll();
+            if (sLocalServer == null) {
+                try {
+                    Log.d("IPC", "Init: Local server");
+                    sLocalServer = new LocalServer();
+                } finally {
+                    sLock.notifyAll();
+                }
             }
+            return sLocalServer;
         }
-        return sLocalServer;
     }
 
     public static void die() {
@@ -158,10 +164,11 @@ public class LocalServer {
     @NoOps(used = true)
     public void checkConnect() throws IOException, AdbPairingRequiredException {
         synchronized (mConnectLock) {
-            if (mConnectStarted) {
+            while (mConnectStarted) {
                 try {
                     mConnectLock.wait();
                 } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
                     return;
                 }
             }
@@ -169,13 +176,12 @@ public class LocalServer {
             try {
                 mLocalServerManager.start();
             } catch (IOException | AdbPairingRequiredException e) {
-                mConnectStarted = false;
-                mConnectLock.notify();
                 logBootstrapFailureSignature(e);
                 throw e;
+            } finally {
+                mConnectStarted = false;
+                mConnectLock.notifyAll();
             }
-            mConnectStarted = false;
-            mConnectLock.notify();
         }
     }
 
@@ -323,21 +329,61 @@ public class LocalServer {
     @WorkerThread
     public CallerResult exec(Caller caller) throws IOException {
         try {
-            checkConnect();
-            return mLocalServerManager.execNew(caller);
-        } catch (SocketTimeoutException e) {
-            Log.w(TAG, e);
-            closeBgServer();
-            // Retry
             try {
                 checkConnect();
+            } catch (SocketTimeoutException e) {
+                // Starting the server timed out: one more try, as before. Any other bootstrap
+                // failure is reported once, with one failure signature.
+                Log.w(TAG, e);
+                closeBgServer();
+                return connectAndExec(caller);
+            }
+            try {
                 return mLocalServerManager.execNew(caller);
-            } catch (AdbPairingRequiredException e2) {
-                throw new IOException(e2);
+            } catch (IOException e) {
+                // Only the command call is retried: a server killed while idle (One UI's doze kill)
+                // shows up here as a reset, EOF or timeout on a connection that looked alive.
+                if (!isRecoverableServerDisconnect(e) || Ops.MODE_NO_ROOT.equals(Ops.getMode())) {
+                    throw e;
+                }
+                Log.w(TAG, "Local server connection dropped; attempting reconnect", e);
+                try {
+                    closeBgServer();
+                } catch (IOException closeErr) {
+                    // Server process was already killed (e.g. OEM Doze kill); reset client state and restart.
+                    Log.w(TAG, "Ignored error stopping dead local server before reconnect", closeErr);
+                    mLocalServerManager.stop();
+                }
+                return connectAndExec(caller);
             }
         } catch (AdbPairingRequiredException e) {
             throw new IOException(e);
         }
+    }
+
+    private CallerResult connectAndExec(Caller caller) throws IOException, AdbPairingRequiredException {
+        checkConnect();
+        return mLocalServerManager.execNew(caller);
+    }
+
+    /**
+     * Whether an {@link IOException} indicates the privileged server socket/process died
+     * (for example after an OEM Doze kill or broken pipe) and warrants a clean reconnect attempt.
+     */
+    @VisibleForTesting
+    static boolean isRecoverableServerDisconnect(@Nullable Throwable th) {
+        Throwable cursor = th;
+        int depth = 0;
+        while (cursor != null && depth++ < 8) {
+            if (cursor instanceof SocketTimeoutException
+                    || cursor instanceof EOFException
+                    || cursor instanceof ConnectException
+                    || cursor instanceof SocketException) {
+                return true;
+            }
+            cursor = cursor.getCause();
+        }
+        return false;
     }
 
     @AnyThread
