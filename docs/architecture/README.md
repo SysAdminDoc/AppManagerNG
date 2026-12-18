@@ -11,6 +11,10 @@ listed below.
 | # | Topic | What it covers |
 |---|---|---|
 | Index | This file | Tracked architecture status, update triggers, and cross-cutting references. |
+| 04 | [`04-filter-finder.md`](04-filter-finder.md) | Finder query builder, filterable app info, and filter evaluation pipeline. |
+| 05 | [`05-routine-scheduler.md`](05-routine-scheduler.md) | Scheduled profiles, routine triggers, and WorkManager execution model. |
+|  | [`attention-badges.md`](attention-badges.md) | Main-list attention badge severity states and TalkBack semantics. |
+|  | [`launcher-icon-aliases.md`](launcher-icon-aliases.md) | Adaptive launcher icon aliases and switching contracts. |
 
 ## Current Verdicts
 

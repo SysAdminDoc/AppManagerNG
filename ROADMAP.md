@@ -21,10 +21,10 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Acceptance: on the S22 in no-root mode, with the latest floss debug build, a probe app installed with `adb install --user 0 -i com.android.vending` is backed up (APK only), uninstalled, and restored from that backup. Android's install prompt is approved from a fresh dump, the restore reports success, the app is installed again, and logcat shows no SecurityException from `createSession`. Afterwards uninstall the probe, delete its backup and put the app's mode back to what it was.
   Complexity: S
 
-- [ ] P2: Check the isolated thumbnail process on a phone and on API 21 and 22
-  Why: file manager thumbnails now come from an isolated `:thumbnails` process. Robolectric can't start a real isolated process, render a PDF, or run API 21 and 22, so those parts have only run as unit tests on API 23 and 36.
+- [ ] P2: Check the isolated thumbnail process on a phone
+  Why: file manager thumbnails now come from an isolated `:thumbnails` process. Robolectric can't start a real isolated process or render a PDF, so those parts have only run as unit tests on API 23 and 36.
   Touches: nothing unless it fails (`fm/icons/IsolatedThumbnails.java`, `ThumbnailDecoderService`, the isolated-process early return in `AppManager`).
-  Acceptance: on the S22 or S25, open a folder holding a PNG, a JPEG, an SVG, a PDF, a TTF, an EPUB with a cover, an .apks or .apkm bundle, a J2ME .jar and an .odt. Each gets its thumbnail, and `adb shell ps -A -o USER,NAME | grep thumbnails` shows the process under a `u0_i` user. A truncated PNG, random bytes renamed to .pdf and a zip bomb renamed to .epub get the generic icon, scrolling never stalls, and the app doesn't crash. Thirty seconds after the last thumbnail the `:thumbnails` process is gone. Repeat the folder on an API 21 and an API 22 emulator, where fonts get the generic icon by design.
+  Acceptance: on the S22 or S25, open a folder holding a PNG, a JPEG, an SVG, a PDF, a TTF, an EPUB with a cover, an .apks or .apkm bundle, a J2ME .jar and an .odt. Each gets its thumbnail, and `adb shell ps -A -o USER,NAME | grep thumbnails` shows the process under a `u0_i` user. A truncated PNG, random bytes renamed to .pdf and a zip bomb renamed to .epub get the generic icon, scrolling never stalls, and the app doesn't crash. Thirty seconds after the last thumbnail the `:thumbnails` process is gone.
   Complexity: S
 
 - [ ] P2: Let ADB mode start in a work profile
@@ -66,33 +66,28 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Why: One UI 8 kills ADB-spawned servers on wake from doze (Shizuku #2475, reported on an S22 with Android 16).
   Evidence: the trusted-network half landed. 658ef6e38 asks once per network when Wireless debugging must be allowed, 14e8c1277 reconnects after a reboot on Android 15+, and 4cc5254b6 says why ADB mode failed. Nothing in `servermanager/` or `adb/` handles the server dying on wake from doze, and Shizuku #2475 is still open.
   Acceptance: on the S22, after the phone sits in doze and wakes, NG notices the dead server and reconnects or says why it can't.
+  Progress 2026-12-18: `LocalServer.exec` now treats a dropped connection (`isRecoverableServerDisconnect`: an EOF, socket, connect or timeout error anywhere in the cause chain) as a dead server in root and ADB modes, stops the old one and reconnects once. Only the classifier has a unit test (`LocalServerDozeReconnectTest`). What's left is the S22 run above.
   Unblocked 2026-11-07: the S22 from the Shizuku report is here, and doze can be forced with `dumpsys deviceidle force-idle`. Pair it with the ROADMAP P1 reboot reconnect check.
   Research 2026-11-13: Shizuku #2596 (2026-10-14) reports the same disconnects on an S25 Ultra with One UI 8.5, so run the check on the S25 as well as the S22.
   Complexity: M
 
 - [ ] P2: SAF DocumentsProvider exposure of app-private directories
   Why: let a SAF file manager browse an app's private data through NG's privileged mode.
-  Evidence: `fm/AppManagerDocumentsProvider.java` exposes only the read-only Backups and Profiles roots.
+  Evidence: `fm/AppManagerDocumentsProvider.java` exposes only the read-only Backups and Profiles roots. A first try (2026-12-18) added a `/data/data` root and was taken back out: it opened files as NG's own uid, so it showed only NG's own private folder (server token included) and never worked in ADB mode. Open children through the privileged filesystem and leave NG's own package out.
   Order: land the ROADMAP P1 "Complete the read-only DocumentsProvider child contract" first.
   Acceptance: with root or ADB mode on, a sideloaded SAF file manager opens an app's data directory through the system picker, and with no privileged mode the root isn't offered.
   Unblocked 2026-11-07: root, ADB and Shizuku all run on the emulators and phones, and any SAF file manager can be sideloaded for the check.
   Complexity: M
 
-- [ ] P2: Backup overwrite option for custom-name collisions
-  Why: move-aside and rollback semantics differ between file-backed and SAF-backed Path implementations.
-  Evidence: `backup/dialog/BackupFragment.java:246` still has `// TODO(18/9/20): Add overwrite option`.
-  Touches: the overwrite-option UI and move-aside for custom-name collisions (merged from INIT-2b).
-  Unblocked 2026-11-07: both Path kinds run on any emulator image, with a SAF tree picked through the system picker for the SAF half.
-  Complexity: M
-
-- [ ] P2: ApplicationStartInfo "why did this app start" panel
-  Evidence: nothing calls `getHistoricalProcessStartReasons` yet. Exit info already lives in `compat/ActivityManagerCompat.java`, which is the natural home for it.
-  Unblocked 2026-11-07: the API arrived in Android 15, and the API 35, 36 and 37 images are on disk.
-  Complexity: M
+- [ ] P2: Check App Info's Recent starts on an Android 15+ phone
+  Why: App Info lists `getHistoricalProcessStartReasons` records since 2026-12-18 (`AppInfoViewModel.recentStarts`, `ProcessStartReasonFormatter`), tested only on Robolectric.
+  Acceptance: on the S22 or S25, App Info for an app started from the launcher, by a push message and by a scheduled job shows a matching row each, newest first, with cold or warm start and process name, and an app that was force-stopped says so.
+  Complexity: S
 
 - [ ] P2: Form-factor-aware permission prompt gate (TV)
   Why: TV sideload users hit permission prompts they can't reach or that keep coming back (upstream #1823, PermissionManagerX #61). Wear OS isn't a target, so this covers TV only.
   Evidence: `utils/Utils.java:619` `isTv()` checks FEATURE_LEANBACK, but no permission prompt consults it.
+  Note 2026-12-18: a blanket TV refusal for all-files access was tried and taken out, since plenty of TVs ship that screen. `StoragePermission` now opens the app's own page, then the full list, and a device with neither gets a refusal instead of a crash. The gate this item asks for should test whether each prompt's screen resolves, never the form factor.
   Unblocked 2026-11-07: the SDK offers Android TV images for API 34 and 36 and a Google TV image for API 34.
   Complexity: M
 
@@ -117,6 +112,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Complexity: M
 
 - [ ] P2: Multi-user/work-profile/private-space capability matrix
+  Note 2026-12-18: a hard-coded English table (`ProfileCapabilityMatrix`) was tried and removed. It claimed ADB mode fully reaches work profiles, which the work-profile items here contradict, and it read Auto mode as No-root. Build the table from what each mode does on the emulators, in strings.xml.
   Why: AppManagerNG has broad userId plumbing and hidden-profile permission support, but users need one visible source of truth for which operations work in main, work, hidden, and private profiles under each privilege mode.
   Evidence: app/src/main/AndroidManifest.xml; docs/policy/permissions.md; Canta work-profile issue; Neo Backup multi-profile issue.
   Unblocked 2026-11-07: `pm create-user` makes secondary users and work profiles on any emulator, and the API 35+ images support private space.
@@ -137,7 +133,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
 
 - [ ] P2: Fix tracked documentation truth and links
   Why: canonical docs refer to removed files/workflows and describe shipped features/tests as future or disabled, so a clean clone gives maintainers contradictory architecture and release guidance.
-  Evidence: `docs/architecture/README.md`, `launcher-icon-aliases.md`, `04-filter-finder.md`, `docs/roadmap/COMPLETED.md` (line 18 still names `PROJECT_CONTEXT.md`), `docs/policy/2026-05-26-minsdk-23-decision.md`, `design/README.md`.
+  Evidence: `launcher-icon-aliases.md`, `04-filter-finder.md`, `design/README.md`. Done 2026-12-18: the architecture index lists the tracked topics, the minSdk memo says it was executed and no longer links the deleted emulator workflow, `COMPLETED.md` no longer names `PROJECT_CONTEXT.md`, and every relative link outside `CHANGELOG.md` history resolves.
   Acceptance: no tracked doc names the absent `PROJECT_CONTEXT.md` or deleted workflows, the architecture indexes list the tracked topics, shipped launcher, tag and test status matches the source, and every relative link resolves in a clean clone.
   Unblocked 2026-11-07: the old blocker was a past pass's staging rule. The doc contract test half is dropped, because the project tests the app and not its docs.
   Complexity: M
@@ -158,7 +154,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Complexity: M
 
 - [ ] P3: Full main-list ListAdapter/DiffUtil migration (INIT-D1)
-  Evidence: `main/MainRecyclerAdapter.java:81` extends `MultiSelectionView.Adapter`, and `setDefaultList` calls `AdapterUtils.notifyDataSetChanged` with no ListAdapter or DiffUtil.
+  Evidence: `main/MainRecyclerAdapter.java` extends `MultiSelectionView.Adapter`. Since 2026-12-18 `setDefaultList` diffs through `AdapterUtils.notifyDataSetChanged` with a package-keyed `DiffUtil.ItemCallback` that always rebinds kept rows (a field whitelist missed 18 drawn fields), with change animations off. It isn't a `ListAdapter`.
   Acceptance: list updates go through DiffUtil, and selection, scroll position and row View IDs survive a refresh.
   Unblocked 2026-11-07: View-ID preservation can be checked on any emulator. The item had no priority, so it's set to P3 here.
   Complexity: M
@@ -359,13 +355,6 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Touches: hidden API stubs, `AppOpsManagerCompat`, App Details AppOps model and row, tests.
   Acceptance: API 30 and later show proxy package, UID, and attribution tag when supplied; missing or redacted values render no false provenance; older APIs retain current behavior; parcel and model tests cover direct, proxied, and unavailable events.
   Complexity: M
-
-- [ ] P3: Move remaining module dependency pins into the central ledger
-  Why: benchmark and app test configurations duplicate AndroidX Collection and test-runner versions outside the API 21 ceiling policy.
-  Evidence: `benchmark/build.gradle:48,51-52`; `app/build.gradle:318-319`; `versions.gradle`; `scripts/verify_dependency_floor.py`.
-  Touches: `versions.gradle`, `benchmark/build.gradle`, `app/build.gradle`, `docs/policy/minsdk-21-ceiling.json`, dependency-floor tests and lockfiles.
-  Acceptance: each duplicated version is declared once in `versions.gradle`; all modules resolve the same pin; the API 21 ceiling gate covers runtime and test pins that can affect the device floor; dependency locks regenerate without unrelated drift.
-  Complexity: S
 
 ## Research-Driven Additions (2026-09-05)
 
@@ -603,12 +592,11 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
   Acceptance: after an update adds a permission to a group the app already held, the notification and its App Change Feed entry mark it granted without asking, with a revoke action. Snapshots saved before this change still load. A host test covers both.
   Complexity: S
 
-- [ ] P2: Take the dependency updates that keep API 21
-  Why: several pinned libraries have newer releases that still support minSdk 21, and upstream already moved to Robolectric 4.17 (9dd048f26, 2026-10-19).
-  Evidence: Robolectric 4.17, or 4.18 (2026-11-13) once it's two weeks old. gson 2.15.0 (2026-10-24), smali 3.0.10 (2026-08-20), zstd-jni 1.5.7-26 (2026-11-08), AndroidHiddenApiBypass 6.2 (2026-10-09), BouncyCastle 1.87 (2026-11-12) once it's two weeks old. Guava stays at 32.1.3-android because 33.5.0 needs API 23.
-  Touches: `versions.gradle`, the backup round-trip tests, the reproducible-build check.
-  Acceptance: each bump lands on its own with the unit suite and the backup round-trip tests green and the APK's minSdk still 21. `versions.gradle` says why Guava is held.
-  Research 2026-11-14: zstd-jni is now 1.5.7-28 (2026-11-13). The test-only org.json 20251224 (`versions.gradle:33`) is inside GHSA-ghc9-756g-vrcv, fixed in 20260719, and 20260814 is the newest. It never ships in the APK, but the bump is free.
+- [ ] P2: Take the pending dependency updates
+  Why: several pinned libraries have newer releases, and upstream already moved to Robolectric 4.17 (9dd048f26, 2026-10-19). The minSdk 23 move (2026-12-18) took the AndroidX, Material and Guava bumps but none of these.
+  Evidence: Robolectric 4.17 or 4.18 (2026-11-13). gson 2.15.0 (2026-10-24), smali 3.0.10 (2026-08-20), zstd-jni 1.5.7-28 (2026-11-13), AndroidHiddenApiBypass 6.2 (2026-10-09), BouncyCastle 1.87 (2026-11-12). The test-only org.json 20251224 (`versions.gradle`) is inside GHSA-ghc9-756g-vrcv, fixed in 20260719, and 20260814 is the newest. It never ships in the APK, but the bump is free.
+  Touches: `versions.gradle`, lockfiles, `gradle/verification-metadata.xml`, the backup round-trip tests, the reproducible-build check.
+  Acceptance: each bump lands on its own with the unit suite and the backup round-trip tests green, and `scripts/verify-dependency-floor.sh` still passes at minSdk 23.
   Complexity: S
 
 - [ ] P2: Stop passing log messages in as format strings

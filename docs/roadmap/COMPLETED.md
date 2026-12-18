@@ -6,8 +6,7 @@ This is the dedicated record of roadmap rows that have **fully closed**. It was
 split out of [`ROADMAP.md`](../../ROADMAP.md) on 2026-05-28 so the active
 roadmap holds only open work. Full per-release prose lives in
 [`CHANGELOG.md`](../../CHANGELOG.md); this file is the checklist-level audit
-trail. Long-form historical context is under
-[`archive/`](archive/).
+trail.
 
 ## Closed on 2026-06-15
 
@@ -15,7 +14,7 @@ trail. Long-form historical context is under
   manual identity, official distribution/source links, translation guidance,
   donation copy, and contact surfaces now point at AppManagerNG/SysAdminDoc
   instead of upstream App Manager. `BUILDING.rst`, `PRIVACY_POLICY.rst`,
-  `README.md`, `CONTRIBUTING.md`, `PROJECT_CONTEXT.md`, and default English UI
+  `README.md`, `CONTRIBUTING.md`, and default English UI
   copy now describe the fork's current package identity, release channel,
   `floss`/`full` split, optional network features, VirusTotal/Pithus/debloat
   behavior, and support links. Verification:
@@ -310,7 +309,7 @@ trail. Long-form historical context is under
 - [x] **T18-A** Per-app overlay management (`AppDetailsOverlaysFragment` +
   `AppDetailsOverlayItem`); closed by audit 2026-05-26.
 - [x] **T18-B** `app-manager://` + `am://` deep-link contract; shipped through
-  v0.5.0, documented in [`docs/intent-api.md`](../intent-api.md).
+  v0.5.0, documented in [the automation guide](../raw/en/guide/automation.tex).
 - [x] **T18-C** Unfreeze on shortcut launch with optional re-freeze on phone
   lock; `FreezeUnfreeze.launchApp` + `FLAG_ON_UNFREEZE_OPEN_APP` /
   `FLAG_FREEZE_ON_PHONE_LOCKED` / `FreezeUnfreezeService`.

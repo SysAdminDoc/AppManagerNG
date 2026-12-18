@@ -3,6 +3,39 @@
 All notable changes to AppManagerNG are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed
+- AppManagerNG now needs Android 6.0 or later. A security fix in Guava needs it, and so do the newer AndroidX, Material, Room and WorkManager releases this version takes. If you're on Android 5, v0.10.0 keeps working and stays available.
+- Refreshing the app list is faster when many apps are installed. Lookups are hashed now, and permission protection checks are cached instead of repeated thousands of times.
+- Icons use less memory. The memory cache is sized in bytes and cleared when Android runs low, and the disk cache stays under 32 MB.
+- Slow storage no longer freezes a screen for a moment while it works. That covers new folders, files, links, zips, favorites and shortcuts in the file manager, importing and deleting profiles, the saved logs list in Logcat, and saving from the code editor.
+
+### Added
+- On Android 15 and later, App Info lists recent starts. Each one says why Android started the app (launcher, push message, scheduled job, broadcast and the rest), whether it was a cold, warm or hot start, which process it was and whether it came right after a force stop.
+- Typing a backup name that's already taken asks whether to replace that backup or keep both. Keep both saves the new one under a free name.
+
+### Fixed
+- The backup dialog no longer crashes on wide screens (900 dp and up) when a backup tag policy exists.
+- "Copied" and "Moved" now show after pasting in the file manager. The message used to be lost.
+- Checking a file against a pasted checksum accepts it in any letter case and warns when the match is only CRC32, MD5 or SHA-1. That warning never showed before.
+- Deleting backups for several apps reports each failure. One unexpected error used to end the run and count the remaining apps as done.
+- An OpenPGP prompt that times out fails the backup or restore and removes the partial file. It used to count as success.
+- The main screen no longer freezes when the app list takes too long to load, and a late timeout can't replace a list that finished loading in the meantime.
+- An automation link or a log file sent to an already open screen waits for the app lock, like everything else.
+- The help screen no longer crashes when you tap a link and no browser is installed. It opens only web links now.
+- Storage access opens AppManagerNG's own page in Settings, and a device without that screen gets a refusal instead of a crash.
+- Package names and certificate lines in the app, running apps and profile lists shorten in the middle again, as intended.
+- Icons whose names hold characters a file name can't (a slash, non-Latin text) are cached under their own file and no longer share one.
+- A rare crash in the tracker and library scanner is fixed. It happened when a scan was still running as the scanner closed.
+- Commands sent in root and ADB mode keep empty arguments and line breaks, and checking for root no longer crashes when no shell can start.
+- In root and ADB mode, AppManagerNG reconnects once when its privileged server dies under it, which One UI 8 does on waking from doze.
+
+### Security
+- Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.
+- A crafted ADB backup (.ab) is refused on import. Extraction goes through the archive bomb guard and keeps every entry and symlink inside the target folder, and an absurd key derivation round count is rejected instead of pinning the CPU.
+- The privileged server drops a client that never finishes its handshake, checks that the client on the loopback connection is AppManagerNG itself, and refuses binder calls from other apps.
+
 ## v0.10.0, 2026-12-06
 
 ### Added
