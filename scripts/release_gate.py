@@ -634,13 +634,25 @@ def stage_dependencies(repo_root: Path, gradle_cmd: str) -> StageResult:
 
 
 def stage_tests(repo_root: Path, gradle_cmd: str) -> StageResult:
-    result = run([gradle_cmd, ":app:testFlossDebugUnitTest", ":app:testFullDebugUnitTest",
-                  ":server:testDebugUnitTest"], repo_root)
+    script_tests = run([sys.executable, "-m", "unittest", "discover", "-s", "scripts/tests"], repo_root)
+    if script_tests.returncode != 0:
+        raise GateError(f"release-script unit tests failed:\n{script_tests.stdout[-4000:]}{script_tests.stderr[-4000:]}")
+    result = run([gradle_cmd, ":libcore:compat:testDebugUnitTest", ":libcore:io:testDebugUnitTest",
+                  ":libserver:testDebugUnitTest", ":libopenpgp:testDebugUnitTest",
+                  ":server:testDebugUnitTest", ":app:testFlossDebugUnitTest",
+                  ":app:testFullDebugUnitTest"], repo_root)
     if result.returncode != 0:
         raise GateError(f"host unit tests failed:\n{result.stdout[-8000:]}")
     total, failed = 0, 0
-    reports = [report for module in ("app", "server")
-               for report in (repo_root / module / "build" / "test-results").rglob("TEST-*.xml")]
+    report_roots = [
+        repo_root / "app" / "build" / "test-results",
+        repo_root / "server" / "build" / "test-results",
+        repo_root / "libserver" / "build" / "test-results",
+        repo_root / "libopenpgp" / "build" / "test-results",
+        repo_root / "libcore" / "compat" / "build" / "test-results",
+        repo_root / "libcore" / "io" / "build" / "test-results",
+    ]
+    reports = [report for root in report_roots if root.exists() for report in root.rglob("TEST-*.xml")]
     for report in reports:
         header = report.read_text(encoding="utf-8", errors="replace")[:2000]
         for pattern, target in ((r'tests="(\d+)"', "total"), (r'failures="(\d+)"', "failed"), (r'errors="(\d+)"', "failed")):

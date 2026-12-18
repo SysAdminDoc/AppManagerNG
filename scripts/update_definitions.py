@@ -6,15 +6,14 @@ The app never downloads these lists on its own. They're built into the APK from 
 submodules, and this script is the one place that refreshes them:
 
 * ``scripts/android-libraries`` (libs.json) becomes ``res/values/libs.xml``,
-  ``res/values/native_libs.xml`` and ``res/values/trackers.xml``
-  (through ``update_libraries.php``).
+  ``res/values/native_libs.xml`` and ``res/values/trackers.xml``.
 * ``scripts/android-debloat-list`` becomes ``assets/debloat.json`` and
-  ``assets/suggestions.json`` (through ``make_debloat_list.php`` and ``make_suggestions.php``).
+  ``assets/suggestions.json``.
 
 Steps:
 
 1. Pull the newest commit of each submodule's tracked branch (skip with ``--no-pull``).
-2. Run the generators. PHP 8 must be on PATH.
+2. Run the built-in Python generators (no PHP required).
 3. Check the output (every list parses, every debloat entry has an id and a known removal type).
 4. Print what changed: submodule commits, libraries, trackers and debloat entries added or removed.
 
@@ -43,7 +42,6 @@ import datetime as dt
 import json
 import pathlib
 import re
-import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -230,22 +228,221 @@ def restore(files: Dict[pathlib.Path, Optional[bytes]]) -> None:
             path.write_bytes(data)
 
 
-def php(script: str, *args: str) -> str:
-    output = run(["php", str(SCRIPTS / script), *args])
-    if "Malformed file" in output:
-        raise UpdateError(f"{script} skipped a file it couldn't read:\n{output}")
-    return output
+def android_escape(text: str) -> str:
+    return (text.replace("&", "&amp;")
+            .replace("@", r"\@")
+            .replace("?", r"\?")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace('"', r'\"')
+            .replace("'", r"\'"))
+
+
+def android_escape_slash(text: str) -> str:
+    # Escape backslashes first so replacements introduced below aren't double-escaped.
+    return (text.replace("\\", r"\\")
+            .replace("&", "&amp;")
+            .replace("@", r"\@")
+            .replace("?", r"\?")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace('"', r'\"')
+            .replace("'", r"\'"))
+
+
+def current_tracker_version(trackers_xml: pathlib.Path = TRACKERS_XML) -> str:
+    if trackers_xml.is_file():
+        ver = tracker_version(trackers_xml.read_text(encoding="utf-8"))
+        if ver:
+            return ver
+    return dt.datetime.now(dt.timezone.utc).date().isoformat()
+
+
+def _normalize_code_signatures(code_signatures: str) -> List[str]:
+    result: List[str] = []
+    for sig in code_signatures.split("|"):
+        if sig in result:
+            continue
+        if sig.startswith("/"):
+            sig = sig[1:]
+        result.append(sig.replace("/", "."))
+    return result
+
+
+def generate_libraries(libs_file: pathlib.Path,
+                       tracker_ver: str,
+                       libs_xml: pathlib.Path = LIBS_XML,
+                       native_libs_xml: pathlib.Path = NATIVE_LIBS_XML,
+                       trackers_xml: pathlib.Path = TRACKERS_XML) -> None:
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", tracker_ver):
+        raise UpdateError(f"Invalid tracker database version: {tracker_ver}")
+    libs = json.loads(libs_file.read_text(encoding="utf-8"))
+
+    # 1. trackers.xml
+    tracker_info: Dict[str, List[str]] = {}
+    for lib in libs:
+        code_sigs = (lib.get("signatures") or {}).get("code")
+        if code_sigs is None:
+            continue
+        exodus_id = lib.get("exodus_id")
+        etip_id = lib.get("etip_id")
+        if exodus_id is not None or etip_id is not None:
+            label = ("" if exodus_id is not None else "²") + lib["label"]
+            tracker_info[label] = _normalize_code_signatures(code_sigs)
+    sorted_trackers = sorted(tracker_info.items(), key=lambda kv: kv[0])
+    out = [
+        '<?xml version="1.0" encoding="utf-8"?>\n',
+        '<!-- SPDX-License-Identifier: GPL-3.0-or-later -->\n',
+        '<resources>\n',
+        f'    <string name="tracker_database_version" translatable="false">{tracker_ver}</string>\n\n',
+        '    <string-array name="tracker_signatures">\n',
+    ]
+    for _, sigs in sorted_trackers:
+        for sig in sigs:
+            out.append(f"        <item>{sig}</item>\n")
+    out.append('    </string-array>\n    <string-array name="tracker_names">\n')
+    for tracker, sigs in sorted_trackers:
+        for _ in sigs:
+            out.append(f"        <item>{tracker}</item>\n")
+    out.append('    </string-array>\n</resources>')
+    trackers_xml.write_text("".join(out), encoding="utf-8", newline="")
+
+    # 2. native_libs.xml
+    native_info = []
+    for lib in libs:
+        solib = (lib.get("signatures") or {}).get("solib")
+        if solib is None:
+            continue
+        anti_features = lib.get("anti_features") or []
+        native_info.append({
+            "label": lib["label"],
+            "signature": solib,
+            "tracker": "Tracking" in anti_features,
+            "relativeUrl": lib.get("website") or "",
+            "type": lib["type"],
+        })
+    native_info.sort(key=lambda item: item["label"])
+    out = [
+        '<?xml version="1.0" encoding="utf-8"?>\n',
+        '<!-- SPDX-License-Identifier: GPL-3.0-or-later -->\n',
+        '<resources>\n',
+        '    <array name="lib_native_signatures">\n',
+    ]
+    for info in native_info:
+        out.append(f'        <item>{android_escape_slash(info["signature"])}</item>\n')
+    out.append('    </array>\n    <array name="lib_native_names">\n')
+    for info in native_info:
+        out.append(f'        <item>{android_escape(info["label"])}</item>\n')
+    out.append('    </array>\n    <integer-array name="lib_native_is_tracker">\n')
+    for info in native_info:
+        out.append(f'        <item>{1 if info["tracker"] else 0}</item>\n')
+    out.append('    </integer-array>\n    <array name="lib_native_website">\n')
+    for info in native_info:
+        out.append(f'        <item>{android_escape(info["relativeUrl"])}</item>\n')
+    out.append('    </array>\n    <array name="lib_native_types">\n')
+    for info in native_info:
+        out.append(f'        <item>{android_escape(info["type"])}</item>\n')
+    out.append('    </array>\n</resources>')
+    native_libs_xml.write_text("".join(out), encoding="utf-8", newline="")
+
+    # 3. libs.xml
+    libs_info: Dict[str, dict] = {}
+    for lib in libs:
+        code_sigs = (lib.get("signatures") or {}).get("code")
+        if code_sigs is None:
+            continue
+        libs_info[lib["label"]] = {
+            "code_sigs": _normalize_code_signatures(code_sigs),
+            "type": lib["type"],
+            "website": lib.get("website") or "",
+        }
+    sorted_libs = sorted(libs_info.items(), key=lambda kv: kv[0])
+    out = [
+        '<?xml version="1.0" encoding="utf-8"?>\n',
+        '<!-- SPDX-License-Identifier: GPL-3.0-or-later -->\n',
+        '<resources>\n',
+        '    <array name="lib_signatures">\n',
+    ]
+    for _, info in sorted_libs:
+        for sig in info["code_sigs"]:
+            out.append(f"        <item>{sig}</item>\n")
+    out.append('    </array>\n    <array name="lib_names">\n')
+    for name, info in sorted_libs:
+        for _ in info["code_sigs"]:
+            out.append(f"        <item>{android_escape(name)}</item>\n")
+    out.append('    </array>\n    <array name="lib_types">\n')
+    for _, info in sorted_libs:
+        for _ in info["code_sigs"]:
+            out.append(f'        <item>{android_escape(info["type"])}</item>\n')
+    out.append('    </array>\n    <array name="lib_website">\n')
+    for _, info in sorted_libs:
+        for _ in info["code_sigs"]:
+            out.append(f'        <item>{android_escape(info["website"])}</item>\n')
+    out.append('    </array>\n</resources>')
+    libs_xml.write_text("".join(out), encoding="utf-8", newline="")
+
+
+def generate_debloat_list(repo_dir: pathlib.Path, target_file: pathlib.Path = DEBLOAT_JSON) -> None:
+    debloat_list: List[dict] = []
+    for entry in sorted(repo_dir.iterdir(), key=lambda p: p.name):
+        if not entry.name.endswith(".json") or not entry.is_file():
+            continue
+        list_type = entry.name[:-5]
+        try:
+            items = json.loads(entry.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            raise UpdateError(f"Malformed file: {entry}: {e}") from e
+        if not isinstance(items, list):
+            raise UpdateError(f"Malformed file: {entry}: expected JSON array")
+        for item in items:
+            cleaned = dict(item)
+            cleaned.pop("suppress", None)
+            cleaned["type"] = list_type
+            debloat_list.append(cleaned)
+    target_file.write_text(
+        json.dumps(debloat_list, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+        newline="",
+    )
+
+
+def generate_suggestions(suggestions_dir: pathlib.Path, target_file: pathlib.Path = SUGGESTIONS_JSON) -> None:
+    suggestions: List[dict] = []
+    for entry in sorted(suggestions_dir.iterdir(), key=lambda p: p.name):
+        if not entry.name.endswith(".json") or not entry.is_file():
+            continue
+        suggestion_id = entry.name[:-5]
+        try:
+            items = json.loads(entry.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            raise UpdateError(f"Malformed file: {entry}: {e}") from e
+        if not isinstance(items, list):
+            raise UpdateError(f"Malformed file: {entry}: expected JSON array")
+        for suggestion in items:
+            enriched = dict(suggestion)
+            enriched["_id"] = suggestion_id
+            suggestions.append(enriched)
+    # The retired make_suggestions.php used json_encode without JSON_UNESCAPED_SLASHES, so "/"
+    # went out as "\/". Keep those bytes so a regeneration from unchanged data stays a no-op and
+    # the signed definitions manifest still matches. A "/" can only occur inside a JSON string.
+    target_file.write_text(
+        json.dumps(suggestions, ensure_ascii=False, separators=(",", ":")).replace("/", "\\/"),
+        encoding="utf-8",
+        newline="",
+    )
 
 
 def regenerate(before: Dict[pathlib.Path, Optional[bytes]]) -> None:
-    php("update_libraries.php")
+    libs_file = REPO_ROOT / LIBRARIES_MODULE / "libs.json"
+    debloat_dir = REPO_ROOT / DEBLOAT_MODULE
+    generate_libraries(libs_file, current_tracker_version())
     trackers_before = read_text(before[TRACKERS_XML])
     trackers_now = TRACKERS_XML.read_text(encoding="utf-8")
     if (xml_array(trackers_before, "tracker_signatures") != xml_array(trackers_now, "tracker_signatures")
             or xml_array(trackers_before, "tracker_names") != xml_array(trackers_now, "tracker_names")):
-        php("update_libraries.php", "--tracker-version=" + dt.date.today().isoformat())
-    php("make_debloat_list.php")
-    php("make_suggestions.php")
+        generate_libraries(libs_file, dt.date.today().isoformat())
+    generate_debloat_list(debloat_dir)
+    generate_suggestions(debloat_dir / "suggestions")
 
 
 def validate() -> List[str]:
@@ -272,9 +469,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="print what a regeneration would change, then put every file back (no pull)")
     options = parser.parse_args(argv)
 
-    if shutil.which("php") is None:
-        print("PHP 8 isn't on PATH. The generators are PHP scripts, so install it first.", file=sys.stderr)
-        return 2
     for module in (LIBRARIES_MODULE, DEBLOAT_MODULE):
         if not (REPO_ROOT / module / ".git").exists():
             print(f"{module} isn't checked out. Run: git submodule update --init", file=sys.stderr)

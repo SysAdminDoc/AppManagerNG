@@ -105,21 +105,21 @@ class DependencyFloorTest(unittest.TestCase):
     def test_allowlist_is_machine_readable_and_matches_the_repo(self) -> None:
         policy = json.loads(POLICY.read_text(encoding="utf-8"))
         self.assertEqual(1, policy["schema_version"])
-        self.assertEqual(21, policy["min_sdk"])
+        self.assertEqual(23, policy["min_sdk"])
         errors, _ = gate.evaluate(REPO_ROOT, POLICY)
         self.assertEqual([], errors)
 
-    def test_compiled_manifest_at_api_21_is_accepted(self) -> None:
-        self.assertEqual(21, gate.parse_manifest_min_sdk(_binary_manifest(21)))
-        candidate = self._aar("floor", _binary_manifest(21))
+    def test_compiled_manifest_at_api_23_is_accepted(self) -> None:
+        self.assertEqual(23, gate.parse_manifest_min_sdk(_binary_manifest(23)))
+        candidate = self._aar("floor", _binary_manifest(23))
         errors, _ = gate.evaluate(REPO_ROOT, POLICY, [f"Material Components={candidate}"])
         self.assertEqual([], errors)
 
     def test_compiled_manifest_above_floor_names_dependency_and_required_sdk(self) -> None:
-        candidate = self._aar("higher", _binary_manifest(23))
+        candidate = self._aar("higher", _binary_manifest(24))
         errors, _ = gate.evaluate(REPO_ROOT, POLICY, [f"Material Components={candidate}"])
         self.assertTrue(any("Material Components" in error for error in errors))
-        self.assertTrue(any("minSdk 23" in error for error in errors))
+        self.assertTrue(any("minSdk 24" in error for error in errors))
 
     def test_text_manifest_is_supported(self) -> None:
         manifest = (

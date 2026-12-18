@@ -28,6 +28,7 @@ $apiLevels = @{
     "UPSIDE_DOWN_CAKE" = 34
     "VANILLA_ICE_CREAM" = 35
     "BAKLAVA" = 36
+    "CINNAMON_BUN" = 37
 }
 
 function Remove-JavaComments {
