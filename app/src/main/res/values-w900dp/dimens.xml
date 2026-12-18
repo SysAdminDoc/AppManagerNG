@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- Room for the 340 dp summary column and the options column of the layout-w900dp backup and restore sheets -->
+    <dimen name="backup_restore_sheet_max_width">880dp</dimen>
+</resources>

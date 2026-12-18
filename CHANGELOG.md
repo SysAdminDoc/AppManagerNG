@@ -17,6 +17,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - The backup dialog no longer crashes on wide screens (900 dp and up) when a backup tag policy exists.
+- On those wide screens the backup and restore sheet now opens wide enough for its two columns. The options column used to be squeezed so narrow that labels wrapped mid-word.
 - "Copied" and "Moved" now show after pasting in the file manager. The message used to be lost.
 - Checking a file against a pasted checksum accepts it in any letter case and warns when the match is only CRC32, MD5 or SHA-1. That warning never showed before.
 - Deleting backups for several apps reports each failure. One unexpected error used to end the run and count the remaining apps as done.

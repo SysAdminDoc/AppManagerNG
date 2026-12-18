@@ -4,6 +4,7 @@ package io.github.muntashirakon.AppManager.backup.dialog;
 
 import android.annotation.SuppressLint;
 import android.annotation.UserIdInt;
+import android.app.Dialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -146,6 +147,19 @@ public class BackupRestoreDialogFragment extends CapsuleBottomSheetDialogFragmen
 
     public void setOnActionBeginListener(@NonNull ActionBeginInterface actionBeginInterface) {
         mActionBeginInterface = actionBeginInterface;
+    }
+
+    @NonNull
+    @Override
+    public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        Dialog dialog = super.onCreateDialog(savedInstanceState);
+        // The two-column backup and restore layouts (layout-w900dp) are picked by the window's width, but a sheet
+        // stays 640 dp wide by default, which squeezed their second column. Zero keeps the default.
+        int maxWidth = getResources().getDimensionPixelSize(R.dimen.backup_restore_sheet_max_width);
+        if (maxWidth > 0) {
+            getBehavior().setMaxWidth(maxWidth);
+        }
+        return dialog;
     }
 
     @NonNull

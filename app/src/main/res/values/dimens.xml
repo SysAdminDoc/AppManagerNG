@@ -32,4 +32,6 @@
     <dimen name="title_font">16sp</dimen>
     <dimen name="subtitle_font">14sp</dimen>
     <dimen name="app_widget_background_padding">16dp</dimen>
+    <!-- Zero keeps the sheet's default width; layout-w900dp's two-column backup and restore sheets need more -->
+    <dimen name="backup_restore_sheet_max_width">0dp</dimen>
 </resources>
