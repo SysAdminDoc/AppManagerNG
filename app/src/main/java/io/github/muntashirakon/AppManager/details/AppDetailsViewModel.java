@@ -99,7 +99,6 @@ import io.github.muntashirakon.AppManager.details.components.ReceiverBroadcastUt
 import io.github.muntashirakon.AppManager.details.components.ServiceActionUtils;
 import io.github.muntashirakon.AppManager.history.ops.MutationRecorder;
 import io.github.muntashirakon.AppManager.history.ops.MutationState;
-import io.github.muntashirakon.AppManager.history.ops.OpHistoryManager;
 import io.github.muntashirakon.AppManager.history.ops.OperationJournalMetadata;
 import io.github.muntashirakon.AppManager.history.ops.SingleAppActionHistoryItem;
 import io.github.muntashirakon.AppManager.logs.Log;
@@ -446,7 +445,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
                 mApkPath = cachedApkFile.getAbsolutePath();
                 setPackageInfo(false);
                 mPackageInfoLiveData.postValue(getPackageInfo());
-            } catch (Throwable e) { // ApkFileException extends Throwable, not Exception
+            } catch (Throwable e) { // Throwable: a broken APK can throw Errors too (out of memory, stack overflow)
                 Log.e(TAG, "Could not fetch package info.", e);
                 mPackageInfoLiveData.postValue(null);
             } finally {
@@ -473,7 +472,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
                     mApkFile = mApkSource.resolve();
                 }
                 mPackageInfoLiveData.postValue(pi);
-            } catch (Throwable e) { // ApkFileException extends Throwable, not Exception
+            } catch (Throwable e) { // Throwable: a broken APK can throw Errors too (out of memory, stack overflow)
                 Log.e(TAG, "Could not fetch package info.", e);
                 mPackageInfoLiveData.postValue(null);
             } finally {
@@ -868,19 +867,8 @@ public class AppDetailsViewModel extends AndroidViewModel {
                                        boolean reversible,
                                        @Nullable Throwable failure,
                                        @Nullable String executionId) {
-        if (mPackageName == null) {
-            return;
-        }
-        try {
-            SingleAppActionHistoryItem item = new SingleAppActionHistoryItem(
-                    action, operationLabel, mPackageName, mUserId, targetLabel, detail);
-            OperationJournalMetadata metadata = OperationJournalMetadata.forSingleAppAction(getApplication(), item,
-                    success, risk, reversible, failure);
-            OpHistoryManager.addHistoryItem(OpHistoryManager.HISTORY_TYPE_SINGLE_APP_ACTION, item, success,
-                    executionId != null ? metadata.withExecutionId(executionId) : metadata);
-        } catch (Exception e) {
-            Log.e(TAG, "Could not record single-app operation history.", e);
-        }
+        AppDetailsHistoryRecorder.recordSingleAppAction(getApplication(), mPackageName, mUserId, action,
+                operationLabel, targetLabel, detail, success, risk, reversible, failure, executionId);
     }
 
     @WorkerThread
@@ -889,19 +877,8 @@ public class AppDetailsViewModel extends AndroidViewModel {
                                          boolean success,
                                          @Nullable Throwable failure,
                                          @NonNull MutationRecorder recorder) {
-        recordSingleAppAction(grant
-                        ? SingleAppActionHistoryItem.ACTION_PERMISSION_GRANT
-                        : SingleAppActionHistoryItem.ACTION_PERMISSION_REVOKE,
-                getApplication().getString(grant
-                        ? R.string.op_history_single_action_grant_permission
-                        : R.string.op_history_single_action_revoke_permission),
-                permissionItem.name,
-                null,
-                success,
-                OperationJournalMetadata.RISK_MEDIUM,
-                false,
-                failure,
-                recorder.getExecutionId());
+        AppDetailsHistoryRecorder.recordPermissionHistory(getApplication(), mPackageName, mUserId, permissionItem,
+                grant, success, failure, recorder);
     }
 
     @WorkerThread
@@ -910,56 +887,29 @@ public class AppDetailsViewModel extends AndroidViewModel {
                                     boolean success,
                                     @Nullable Throwable failure,
                                     @NonNull MutationRecorder recorder) {
-        String opName = AppOpsManagerCompat.opToName(op);
-        recordSingleAppAction(SingleAppActionHistoryItem.ACTION_APP_OP_SET,
-                getApplication().getString(R.string.op_history_single_action_set_app_op),
-                opName,
-                AppOpsManagerCompat.modeToName(mode),
-                success,
-                OperationJournalMetadata.RISK_MEDIUM,
-                false,
-                failure,
-                recorder.getExecutionId());
+        AppDetailsHistoryRecorder.recordAppOpHistory(getApplication(), mPackageName, mUserId, op, mode,
+                success, failure, recorder);
     }
 
     @NonNull
     private static MutationRecorder newMutationRecorder(@NonNull String action) {
-        return MutationRecorder.forSystem(MutationRecorder.newExecutionId(),
-                MutationRecorder.singleOperation(action));
+        return AppDetailsHistoryRecorder.newMutationRecorder(action);
     }
 
-    /** Images of a permission write: the permission, and its app op when the write moves that too. */
     @WorkerThread
     @NonNull
     private List<MutationRecorder.Pending> beginPermissionImages(@NonNull MutationRecorder recorder,
                                                                  @NonNull Permission permission,
                                                                  boolean grant) {
-        List<MutationRecorder.Pending> images = new ArrayList<>(2);
-        images.add(recorder.begin(mPackageName, mUserId, MutationState.KIND_PERMISSION, permission.getName(),
-                grant ? MutationState.GRANTED : MutationState.DENIED));
-        if (permission.affectsAppOp()) {
-            images.add(recorder.begin(mPackageName, mUserId, MutationState.KIND_APP_OP,
-                    String.valueOf(permission.getAppOp()),
-                    String.valueOf(grant ? AppOpsManager.MODE_ALLOWED : AppOpsManager.MODE_IGNORED)));
-        }
-        return images;
+        return AppDetailsHistoryRecorder.beginPermissionImages(recorder, mPackageName, mUserId, permission, grant);
     }
 
-    /** Images of an app op write: the op, and its linked permission when the write moves that too. */
     @WorkerThread
     @NonNull
     private List<MutationRecorder.Pending> beginAppOpImages(@NonNull MutationRecorder recorder,
                                                             @NonNull AppDetailsAppOpItem appOpItem,
                                                             int mode) {
-        List<MutationRecorder.Pending> images = new ArrayList<>(2);
-        images.add(recorder.begin(mPackageName, mUserId, MutationState.KIND_APP_OP,
-                String.valueOf(appOpItem.getOp()), String.valueOf(mode)));
-        if (appOpItem.hasModifiablePermission && appOpItem.permission != null) {
-            images.add(recorder.begin(mPackageName, mUserId, MutationState.KIND_PERMISSION,
-                    appOpItem.permission.getName(), AppDetailsAppOpItem.grantsLinkedPermission(mode)
-                            ? MutationState.GRANTED : MutationState.DENIED));
-        }
-        return images;
+        return AppDetailsHistoryRecorder.beginAppOpImages(recorder, mPackageName, mUserId, appOpItem, mode);
     }
 
     /** Reads the mode the service has stored for one op of the package being reset. */
@@ -1039,15 +989,8 @@ public class AppDetailsViewModel extends AndroidViewModel {
                                             @NonNull String componentStatus,
                                             boolean success,
                                             @Nullable Throwable failure) {
-        recordSingleAppAction(SingleAppActionHistoryItem.ACTION_COMPONENT_RULE,
-                getApplication().getString(R.string.op_history_single_action_component_rule),
-                componentName,
-                type.name() + ":" + componentStatus,
-                success,
-                OperationJournalMetadata.RISK_MEDIUM,
-                true,
-                failure,
-                null);
+        AppDetailsHistoryRecorder.recordComponentRuleHistory(getApplication(), mPackageName, mUserId, componentName,
+                type, componentStatus, success, failure);
     }
 
     @WorkerThread

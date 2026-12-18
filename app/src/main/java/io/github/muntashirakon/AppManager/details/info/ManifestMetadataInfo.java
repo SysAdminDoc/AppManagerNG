@@ -43,7 +43,7 @@ public final class ManifestMetadataInfo {
             List<ManifestMetadata> metadata = new ManifestParser(ApkUtils.getManifestFromApk(
                     new File(applicationInfo.publicSourceDir))).parseMetadata();
             return fromManifest(metadata);
-        } catch (Throwable ignore) { // ApkFileException extends Throwable, not Exception
+        } catch (Throwable ignore) { // Throwable: a broken APK can throw Errors too (out of memory, stack overflow)
             return empty();
         }
     }

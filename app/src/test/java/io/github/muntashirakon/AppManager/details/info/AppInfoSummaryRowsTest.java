@@ -33,7 +33,7 @@ public class AppInfoSummaryRowsTest {
     public void tappingTheRowsLabelOpensTheListWithoutActing() {
         View row = new View(RuntimeEnvironment.getApplication());
         View button = new View(RuntimeEnvironment.getApplication());
-        AppInfoFragment.bindRowClicks(row, button, v -> mOpened.incrementAndGet(), v -> mActed.incrementAndGet());
+        AppInfoCtaCardController.bindRowClicks(row, button, v -> mOpened.incrementAndGet(), v -> mActed.incrementAndGet());
 
         row.performClick();
 
@@ -45,7 +45,7 @@ public class AppInfoSummaryRowsTest {
     public void onlyTheButtonActs() {
         View row = new View(RuntimeEnvironment.getApplication());
         View button = new View(RuntimeEnvironment.getApplication());
-        AppInfoFragment.bindRowClicks(row, button, v -> mOpened.incrementAndGet(), v -> mActed.incrementAndGet());
+        AppInfoCtaCardController.bindRowClicks(row, button, v -> mOpened.incrementAndGet(), v -> mActed.incrementAndGet());
 
         button.performClick();
 

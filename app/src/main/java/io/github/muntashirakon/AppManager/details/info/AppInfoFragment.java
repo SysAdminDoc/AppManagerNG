@@ -11,21 +11,18 @@ import static io.github.muntashirakon.AppManager.compat.ManifestCompat.permissio
 import static io.github.muntashirakon.AppManager.utils.UIUtils.displayLongToast;
 import static io.github.muntashirakon.AppManager.utils.UIUtils.displayShortToast;
 import static io.github.muntashirakon.AppManager.utils.UIUtils.getBitmapFromDrawable;
-import static io.github.muntashirakon.AppManager.utils.UIUtils.getColoredText;
 import static io.github.muntashirakon.AppManager.utils.UIUtils.getDimmedBitmap;
 import static io.github.muntashirakon.AppManager.utils.UIUtils.getSmallerText;
 import static io.github.muntashirakon.AppManager.utils.UIUtils.getStyledKeyValue;
-import static io.github.muntashirakon.AppManager.utils.UIUtils.getTitleText;
 import static io.github.muntashirakon.AppManager.utils.Utils.openAsFolderInFM;
 
 import android.Manifest;
 import android.annotation.UserIdInt;
 import android.app.ActivityManager;
 import android.app.ApplicationExitInfo;
-import android.content.ActivityNotFoundException;
+import android.app.ApplicationStartInfo;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -34,12 +31,10 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.content.pm.verify.domain.DomainVerificationUserState;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Environment;
 import android.system.Os;
 import android.system.OsConstants;
 import android.os.Bundle;
@@ -49,7 +44,6 @@ import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 import android.text.format.Formatter;
-import android.text.InputType;
 import android.util.Pair;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -57,7 +51,6 @@ import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.inputmethod.EditorInfo;
 import android.webkit.MimeTypeMap;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -78,7 +71,6 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.collection.ArrayMap;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.PackageInfoCompat;
-import androidx.core.util.Consumer;
 import androidx.core.view.MenuProvider;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
@@ -94,14 +86,12 @@ import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.snackbar.Snackbar;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.Set;
 import java.util.Collections;
 import java.util.LinkedList;
@@ -136,7 +126,6 @@ import io.github.muntashirakon.AppManager.batchops.BatchOpsService;
 import io.github.muntashirakon.AppManager.batchops.BatchQueueItem;
 import io.github.muntashirakon.AppManager.batchops.SystemUninstallFallback;
 import io.github.muntashirakon.AppManager.batchops.struct.BatchUninstallOptions;
-import io.github.muntashirakon.AppManager.compat.AppOpsManagerCompat;
 import io.github.muntashirakon.AppManager.compat.ActivityManagerCompat;
 import io.github.muntashirakon.AppManager.compat.ApplicationInfoCompat;
 import io.github.muntashirakon.AppManager.compat.AppLocaleManagerCompat;
@@ -157,29 +146,18 @@ import io.github.muntashirakon.AppManager.details.AppDetailsActivity;
 import io.github.muntashirakon.AppManager.details.AppDetailsFragment;
 import io.github.muntashirakon.AppManager.details.AppDetailsViewModel;
 import io.github.muntashirakon.AppManager.details.manifest.ManifestViewerActivity;
-import io.github.muntashirakon.AppManager.details.profile.AppProfileCapture;
-import io.github.muntashirakon.AppManager.details.profile.CpuProfileCommandBuilder;
-import io.github.muntashirakon.AppManager.details.profile.PerfettoCommandBuilder;
-import io.github.muntashirakon.AppManager.details.profile.PerfettoConfigInspector;
-import io.github.muntashirakon.AppManager.details.profile.PerfettoTraceConfigBuilder;
-import io.github.muntashirakon.AppManager.details.profile.ProfileCaptureOptionCatalog;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsItem;
 import io.github.muntashirakon.AppManager.fm.FmProvider;
 import io.github.muntashirakon.AppManager.fm.dialogs.OpenWithDialogFragment;
 import io.github.muntashirakon.AppManager.logcat.LogViewerActivity;
 import io.github.muntashirakon.AppManager.logcat.struct.SearchCriteria;
-import io.github.muntashirakon.AppManager.history.ops.OpHistoryManager;
 import io.github.muntashirakon.AppManager.history.ops.DestructiveActionConfirmation;
 import io.github.muntashirakon.AppManager.history.ops.MutationRecorder;
 import io.github.muntashirakon.AppManager.history.ops.MutationState;
-import io.github.muntashirakon.AppManager.history.ops.OperationJournalMetadata;
-import io.github.muntashirakon.AppManager.history.ops.PerAppRollbackManager;
-import io.github.muntashirakon.AppManager.history.ops.SingleAppActionHistoryItem;
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.magisk.MagiskDenyList;
 import io.github.muntashirakon.AppManager.magisk.MagiskHide;
 import io.github.muntashirakon.AppManager.magisk.MagiskProcess;
-import io.github.muntashirakon.AppManager.misc.XposedModuleInfo;
 import io.github.muntashirakon.AppManager.profiles.AddToProfileDialogFragment;
 import io.github.muntashirakon.AppManager.rules.RulesTypeSelectionDialogFragment;
 import io.github.muntashirakon.AppManager.rules.compontents.ComponentsBlocker;
@@ -235,8 +213,6 @@ import io.github.muntashirakon.dialog.ScrollableDialogBuilder;
 import io.github.muntashirakon.dialog.SearchableFlagsDialogBuilder;
 import io.github.muntashirakon.dialog.SearchableItemsDialogBuilder;
 import io.github.muntashirakon.dialog.SearchableMultiChoiceDialogBuilder;
-import io.github.muntashirakon.dialog.TextInputDropdownDialogBuilder;
-import io.github.muntashirakon.dialog.TextInputDialogBuilder;
 import io.github.muntashirakon.io.Path;
 import io.github.muntashirakon.io.Paths;
 import io.github.muntashirakon.widget.SwipeRefreshLayout;
@@ -246,10 +222,6 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
 
     private static final String PACKAGE_NAME_AURORA_STORE = "com.aurora.store";
     private static final String OPERATION_NET_POLICY = "net_policy";
-    private static final String ACTION_MANAGE_HEALTH_PERMISSIONS =
-            "android.health.connect.action.MANAGE_HEALTH_PERMISSIONS";
-    private static final String ACTION_CREDENTIAL_PROVIDER_SETTINGS =
-            "android.settings.CREDENTIAL_PROVIDER";
 
     private PackageManager mPackageManager;
     private String mPackageName;
@@ -549,7 +521,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
             runInTermuxMenu.setVisible(isDebuggable);
         }
         if (batteryOptMenu != null) {
-            batteryOptMenu.setVisible(Build.VERSION.SDK_INT >= Build.VERSION_CODES.M);
+            batteryOptMenu.setVisible(true);
         }
         if (sensorsMenu != null) {
             sensorsMenu.setVisible(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
@@ -670,7 +642,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                             }
                         })
                         .show();
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            } else {
                 try {
                     startActivity(IntentUtils.getBatteryOptSettings(mPackageName));
                 } catch (Exception th) {
@@ -930,91 +902,22 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         });
     }
 
-    // NF-08: manage user-authored tags (AppTagStore) for this package. These
-    // are the tags the Finder "Tags" filter (TagsOption) matches against.
+    // NF-08: manage user-authored tags (AppTagStore) for this package.
     private void showEditTagsDialog() {
         if (mPackageName == null) {
             return;
         }
-        AppTagStore store = new AppTagStore(requireContext());
-        Set<String> current = store.getTags(mPackageName);
-        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>(store.getAllKnownTags());
-        all.addAll(current);
-        if (all.isEmpty()) {
-            // Nothing to choose from yet — jump straight to creating a tag.
-            promptNewTag(store);
-            return;
-        }
-        ArrayList<String> items = new ArrayList<>(all);
-        List<CharSequence> itemNames = new ArrayList<>(items);
-        new SearchableMultiChoiceDialogBuilder<String>(requireActivity(), items, itemNames)
-                .setTitle(R.string.edit_tags)
-                .addSelections(new ArrayList<>(current))
-                .setPositiveButton(R.string.save, (dialog, which, selectedItems) -> {
-                    Set<String> selected = new HashSet<>(selectedItems);
-                    for (String tag : items) {
-                        boolean want = selected.contains(tag);
-                        boolean had = current.contains(tag);
-                        if (want && !had) {
-                            store.addTag(mPackageName, tag);
-                        } else if (!want && had) {
-                            store.removeTag(mPackageName, tag);
-                        }
-                    }
-                    if (mMainModel != null) {
-                        mMainModel.getTagsAlteredLiveData().setValue(true);
-                    }
-                })
-                .setNeutralButton(R.string.new_tag, (dialog, which, selectedItems) -> promptNewTag(store))
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+        AppInfoTagAndNoteController.showEditTagsDialog(requireActivity(), mPackageName, mMainModel);
     }
 
     private void showActionRailPreferenceDialog() {
         newActionRailDialog(requireContext(), this::setupHorizontalActions).show();
     }
 
-    /**
-     * The action bar's choices. The explanation sits under the title: an AlertDialog with a message never adds its
-     * choice list to the window, which left this dialog with a title, a sentence and no actions to pick (#62).
-     */
     @VisibleForTesting
     @NonNull
     static AlertDialog newActionRailDialog(@NonNull Context context, @NonNull Runnable onChanged) {
-        String[] actionIds = AppInfoActionOrderResolver.getCustomizableActionIds();
-        CharSequence[] actionLabels = new CharSequence[actionIds.length];
-        boolean[] prioritized = new boolean[actionIds.length];
-        Set<String> prioritySet = new HashSet<>(Prefs.AppDetailsPage.getActionRailPriorityIds());
-        for (int i = 0; i < actionIds.length; ++i) {
-            actionLabels[i] = context.getString(AppInfoActionOrderResolver.getLabelRes(actionIds[i]));
-            prioritized[i] = prioritySet.contains(actionIds[i]);
-        }
-        View title = new DialogTitleBuilder(context)
-                .setTitle(R.string.app_info_action_rail_customize)
-                .setSubtitle(R.string.app_info_action_rail_customize_message)
-                .build();
-        return new MaterialAlertDialogBuilder(context)
-                .setCustomTitle(title)
-                .setMultiChoiceItems(actionLabels, prioritized,
-                        (dialog, which, isChecked) -> prioritized[which] = isChecked)
-                .setPositiveButton(R.string.save, (dialog, which) -> {
-                    ArrayList<String> selectedPriority = new ArrayList<>();
-                    for (int i = 0; i < actionIds.length; ++i) {
-                        if (prioritized[i]) {
-                            selectedPriority.add(actionIds[i]);
-                        }
-                    }
-                    Prefs.AppDetailsPage.setActionRailPriorityIds(selectedPriority);
-                    onChanged.run();
-                    displayShortToast(R.string.done);
-                })
-                .setNeutralButton(R.string.reset_to_default, (dialog, which) -> {
-                    Prefs.AppDetailsPage.setActionRailPriorityIds(Collections.emptyList());
-                    onChanged.run();
-                    displayShortToast(R.string.done);
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .create();
+        return AppInfoTagAndNoteController.newActionRailDialog(context, onChanged);
     }
 
     private void setupNoteCard() {
@@ -1027,472 +930,43 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         mNoteCard.setVisibility(View.VISIBLE);
         mNoteBody.setText(hasNote ? note : getString(R.string.app_note_empty));
         mNoteAction.setText(hasNote ? R.string.edit : R.string.add);
-        View.OnClickListener listener = v -> showEditNoteDialog(store, note);
+        View.OnClickListener listener = v -> AppInfoTagAndNoteController.showEditNoteDialog(
+                requireActivity(), mPackageName, store, note, mMainModel, this::setupNoteCard);
         mNoteCard.setOnClickListener(listener);
         mNoteAction.setOnClickListener(listener);
     }
 
-    private void showEditNoteDialog(@NonNull AppNoteStore store, @Nullable String currentNote) {
-        new TextInputDialogBuilder(requireActivity(), R.string.app_note_input_hint)
-                .setTitle(R.string.app_note_title)
-                .setInputText(currentNote != null ? currentNote : "")
-                .setInputInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                        | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
-                .setHelperText(R.string.app_note_helper)
-                .setPositiveButton(R.string.save, (dialog, which, inputText, isChecked) -> {
-                    store.setNote(mPackageName, inputText);
-                    setupNoteCard();
-                    if (mMainModel != null) {
-                        mMainModel.getTagsAlteredLiveData().setValue(true);
-                    }
-                })
-                .setNeutralButton(R.string.clear, (dialog, which, inputText, isChecked) -> {
-                    store.clear(mPackageName);
-                    setupNoteCard();
-                    if (mMainModel != null) {
-                        mMainModel.getTagsAlteredLiveData().setValue(true);
-                    }
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
-    }
-
-    private void promptNewTag(@NonNull AppTagStore store) {
-        if (mPackageName == null) {
-            return;
-        }
-        String packageName = mPackageName;
-        newTagDialog(requireActivity(), tag -> {
-            store.addTag(packageName, tag);
-            if (mMainModel != null) {
-                mMainModel.getTagsAlteredLiveData().setValue(true);
-            }
-            // Reopen the picker so the new tag can be assigned/reviewed.
-            showEditTagsDialog();
-        }).show();
-    }
-
-    /**
-     * Asks for a tag name. A name that isn't a valid tag keeps the dialog open with the typed text
-     * and says why under the field.
-     */
-    @VisibleForTesting
-    @NonNull
-    static TextInputDialogBuilder newTagDialog(@NonNull Context context, @NonNull Consumer<String> onTag) {
-        return new TextInputDialogBuilder(context, R.string.tag_name)
-                .setTitle(R.string.new_tag)
-                .setInputInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
-                .setInputImeOptions(EditorInfo.IME_ACTION_DONE)
-                .setValidatedPositiveButton(R.string.add, (dialog, which, inputText, isChecked) -> {
-                    String tag = inputText != null ? inputText.toString().trim() : "";
-                    if (!AppTagStore.isValidTag(tag)) {
-                        return context.getText(R.string.invalid_tag);
-                    }
-                    onTag.accept(tag);
-                    return null;
-                })
-                .setNegativeButton(R.string.cancel, null);
-    }
-
-    // T20-C: capture and show a point-in-time memory snapshot (dumpsys meminfo
-    // + gfxinfo + /proc/<pid>/status + /proc/<pid>/maps) for the target package.
+    // T20-C: capture and show a point-in-time memory snapshot for the target package.
     private void showMemorySnapshot() {
-        if (!SelfPermissions.isSystemOrRootOrShell()) {
-            new MaterialAlertDialogBuilder(mActivity)
-                    .setIcon(R.drawable.ic_information_circle)
-                    .setTitle(R.string.root_or_adb_required)
-                    .setMessage(R.string.memory_snapshot_permission_required)
-                    .setPositiveButton(R.string.ok, null)
-                    .show();
-            return;
-        }
         if (mPackageName == null) {
             return;
         }
-        final String packageName = mPackageName;
-        loadAndShowMemorySnapshot(packageName);
+        AppInfoDiagnosticsDialogs.showMemorySnapshot(this, mActivity, mPackageName, this::showProgressIndicator);
     }
 
-    private void loadAndShowMemorySnapshot(@NonNull String packageName) {
-        showProgressIndicator(true);
-        ThreadUtils.postOnBackgroundThread(() -> {
-            MemorySnapshotComposer.AppMemorySnapshot snapshot = AppMemorySnapshotLoader.load(packageName);
-            ThreadUtils.postOnMainThread(() -> {
-                if (!isAdded()) {
-                    return;
-                }
-                showProgressIndicator(false);
-                showMemorySnapshotDialog(packageName, snapshot);
-            });
-        });
-    }
-
-    private void showMemorySnapshotDialog(@NonNull String packageName,
-                                          @NonNull MemorySnapshotComposer.AppMemorySnapshot snapshot) {
-        new ScrollableDialogBuilder(mActivity)
-                .setTitle(R.string.action_memory_snapshot)
-                .setMessage(AppMemorySnapshotLoader.format(mActivity, snapshot))
-                .enableAnchors()
-                .setNeutralButton(R.string.refresh, (dialog, which, isChecked) ->
-                        loadAndShowMemorySnapshot(packageName))
-                .setNegativeButton(R.string.close, null)
-                .show();
-    }
-
-    // T20-A: capture a duration-bounded Perfetto system trace focused on this
-    // app, saved to Downloads, with an "Open Perfetto UI" follow-up.
+    // T20-A: capture a duration-bounded Perfetto system trace focused on this app.
     private void showPerfettoTraceCapture() {
-        if (!SelfPermissions.isSystemOrRootOrShell()) {
-            new MaterialAlertDialogBuilder(mActivity)
-                    .setIcon(R.drawable.ic_information_circle)
-                    .setTitle(R.string.root_or_adb_required)
-                    .setMessage(R.string.profile_capture_permission_required)
-                    .setPositiveButton(R.string.ok, null)
-                    .setNeutralButton(R.string.open_developer_options, (d, w) -> {
-                        try {
-                            startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                        } catch (Exception th) {
-                            UIUtils.displayShortToast(getString(R.string.error_with_details, th.getLocalizedMessage()));
-                        }
-                    })
-                    .show();
-            return;
-        }
         if (mPackageName == null) {
             return;
         }
-        final String packageName = mPackageName;
-        showPerfettoTraceOptions(packageName);
+        AppInfoDiagnosticsDialogs.showPerfettoTraceCapture(this, mActivity, mPackageName, this::showProgressIndicator);
     }
 
-    private void showPerfettoTraceOptions(@NonNull String packageName) {
-        List<String> durationLabels = ProfileCaptureOptionCatalog.durationLabels();
-        new TextInputDropdownDialogBuilder(mActivity, R.string.profile_capture_duration)
-                .setTitle(R.string.action_export_trace)
-                .setDropdownItems(durationLabels,
-                        ProfileCaptureOptionCatalog.indexOfDuration(
-                                (int) (PerfettoTraceConfigBuilder.DEFAULT_DURATION_MS / 1000L)),
-                        false)
-                .setHelperText(R.string.profile_capture_duration_helper)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.action_continue, (dialog, which, inputText, isChecked) -> {
-                    int durationSeconds = ProfileCaptureOptionCatalog.durationFromLabel(inputText,
-                            (int) (PerfettoTraceConfigBuilder.DEFAULT_DURATION_MS / 1000L));
-                    confirmPerfettoTraceCapture(packageName, durationSeconds * 1000L);
-                })
-                .show();
-    }
-
-    private void confirmPerfettoTraceCapture(@NonNull String packageName, long durationMillis) {
-        // T20-A: preview the exact trace config the capture will use, parsed
-        // back from the generated text-proto via PerfettoConfigInspector.
-        String configPreview = PerfettoConfigInspector.oneLineSummary(PerfettoConfigInspector.inspect(
-                PerfettoTraceConfigBuilder.buildTextProto(packageName, durationMillis)));
-        String durationLabel = ProfileCaptureOptionCatalog.formatDurationSeconds((int) (durationMillis / 1000L));
-        CharSequence confirmMessage = getString(R.string.perfetto_trace_confirm_with_duration, durationLabel)
-                + "\n\n" + getString(R.string.perfetto_trace_preview, configPreview);
-        new MaterialAlertDialogBuilder(mActivity)
-                .setTitle(R.string.action_export_trace)
-                .setMessage(confirmMessage)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.action_continue, (d, w) -> {
-                    String outputPath = profileOutputPath(packageName, ".perfetto-trace");
-                    showProgressIndicator(true);
-                    displayShortToast(R.string.profile_capturing);
-                    ThreadUtils.postOnBackgroundThread(() -> {
-                        AppProfileCapture.Result result = AppProfileCapture.capturePerfettoTrace(
-                                packageName, durationMillis, outputPath);
-                        ThreadUtils.postOnMainThread(() -> {
-                            if (!isAdded()) {
-                                return;
-                            }
-                            showProgressIndicator(false);
-                            if (result.success) {
-                                new MaterialAlertDialogBuilder(mActivity)
-                                        .setTitle(R.string.profile_capture_result_title)
-                                        .setMessage(getString(R.string.perfetto_trace_saved, result.outputPath))
-                                        .setNegativeButton(R.string.close, null)
-                                        .setPositiveButton(R.string.open_perfetto_ui, (d2, w2) -> openUrl(
-                                                PerfettoCommandBuilder.perfettoUiUrl()))
-                                        .show();
-                            } else {
-                                displayLongToast(getString(R.string.profile_capture_failed,
-                                        result.error != null ? result.error : "?"));
-                            }
-                        });
-                    });
-                })
-                .show();
-    }
-
-    // T20-B: record a duration-bounded simpleperf CPU profile for this app,
-    // saved as raw perf.data in Downloads.
+    // T20-B: record a duration-bounded simpleperf CPU profile for this app.
     private void showCpuProfileCapture() {
-        if (!SelfPermissions.isSystemOrRootOrShell()) {
-            new MaterialAlertDialogBuilder(mActivity)
-                    .setIcon(R.drawable.ic_information_circle)
-                    .setTitle(R.string.root_or_adb_required)
-                    .setMessage(R.string.profile_capture_permission_required)
-                    .setPositiveButton(R.string.ok, null)
-                    .show();
-            return;
-        }
         if (mPackageName == null) {
             return;
         }
-        final String packageName = mPackageName;
-        showCpuProfileOptions(packageName);
-    }
-
-    private void showCpuProfileOptions(@NonNull String packageName) {
-        List<String> durationLabels = ProfileCaptureOptionCatalog.durationLabels();
-        List<String> events = ProfileCaptureOptionCatalog.cpuEventsForDevice(Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS);
-        String defaultEvent = ProfileCaptureOptionCatalog.eventFromLabel(CpuProfileCommandBuilder.DEFAULT_EVENT, events);
-        int defaultEventIndex = Math.max(0, events.indexOf(defaultEvent));
-        TextInputDropdownDialogBuilder builder = new TextInputDropdownDialogBuilder(
-                mActivity, R.string.profile_capture_duration);
-        builder.setTitle(R.string.action_record_cpu_profile)
-                .setDropdownItems(durationLabels,
-                        ProfileCaptureOptionCatalog.indexOfDuration(CpuProfileCommandBuilder.DEFAULT_DURATION_SECONDS),
-                        false)
-                .setHelperText(R.string.profile_capture_duration_helper)
-                .setAuxiliaryInput(getString(R.string.profile_capture_event),
-                        getString(R.string.cpu_profile_event_helper),
-                        events.get(defaultEventIndex),
-                        events,
-                        false)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.action_continue, (dialog, which, inputText, isChecked) -> {
-                    int durationSeconds = ProfileCaptureOptionCatalog.durationFromLabel(inputText,
-                            CpuProfileCommandBuilder.DEFAULT_DURATION_SECONDS);
-                    String event = ProfileCaptureOptionCatalog.eventFromLabel(builder.getAuxiliaryInput(), events);
-                    confirmCpuProfileCapture(packageName, durationSeconds, event);
-                })
-                .show();
-    }
-
-    private void confirmCpuProfileCapture(@NonNull String packageName, int durationSeconds,
-                                          @NonNull String event) {
-        String durationLabel = ProfileCaptureOptionCatalog.formatDurationSeconds(durationSeconds);
-        new MaterialAlertDialogBuilder(mActivity)
-                .setTitle(R.string.action_record_cpu_profile)
-                .setMessage(getString(R.string.cpu_profile_confirm_with_options, durationLabel, event))
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.action_continue, (d, w) -> {
-                    String outputPath = profileOutputPath(packageName, ".perf.data");
-                    showProgressIndicator(true);
-                    displayShortToast(R.string.profile_capturing);
-                    ThreadUtils.postOnBackgroundThread(() -> {
-                        AppProfileCapture.Result result = AppProfileCapture.captureCpuProfile(
-                                packageName, durationSeconds, event, outputPath);
-                        ThreadUtils.postOnMainThread(() -> {
-                            if (!isAdded()) {
-                                return;
-                            }
-                            showProgressIndicator(false);
-                            if (result.success) {
-                                new MaterialAlertDialogBuilder(mActivity)
-                                        .setTitle(R.string.profile_capture_result_title)
-                                        .setMessage(getString(R.string.cpu_profile_saved, result.outputPath))
-                                        .setPositiveButton(R.string.close, null)
-                                        .show();
-                            } else {
-                                displayLongToast(getString(R.string.profile_capture_failed,
-                                        result.error != null ? result.error : "?"));
-                            }
-                        });
-                    });
-                })
-                .show();
-    }
-
-    // Downloads path with a digits-only timestamp so the privileged runner sees
-    // a metacharacter-free, validator-safe output path.
-    @NonNull
-    private String profileOutputPath(@NonNull String packageName, @NonNull String extension) {
-        File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-        return new File(downloads, packageName + "-" + System.currentTimeMillis() + extension).getAbsolutePath();
-    }
-
-    private void openUrl(@NonNull String url) {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception th) {
-            UIUtils.displayShortToast(getString(R.string.error_with_details, th.getLocalizedMessage()));
-        }
+        AppInfoDiagnosticsDialogs.showCpuProfileCapture(this, mActivity, mPackageName, this::showProgressIndicator);
     }
 
     private void showPerAppRollbackConfirmation() {
         if (mPackageName == null) {
             return;
         }
-        String packageName = mPackageName;
-        int userId = mUserId;
-        CharSequence label = mAppLabel != null ? mAppLabel : packageName;
-        showProgressIndicator(true);
-        ThreadUtils.postOnBackgroundThread(() -> {
-            PerAppRollbackManager.RollbackPlan plan = PerAppRollbackManager.buildPlan(packageName, userId);
-            ThreadUtils.postOnMainThread(() -> {
-                if (!isAdded()) {
-                    return;
-                }
-                showProgressIndicator(false);
-                if (!plan.hasRunnableActions() && plan.getChangedElsewhere().isEmpty()) {
-                    UIUtils.displayLongToast(R.string.per_app_rollback_none);
-                    return;
-                }
-                showPerAppRollbackPreview(plan, label);
-            });
-        });
-    }
-
-    /**
-     * EI-09 dry-run preview. Lists each step the rollback planner produced so the user can untick rows before
-     * committing; targets changed elsewhere are listed with both values and can't be ticked. The summary sits in
-     * the title, since a message would hide the list.
-     */
-    private void showPerAppRollbackPreview(@NonNull PerAppRollbackManager.RollbackPlan plan,
-                                            @NonNull CharSequence label) {
-        List<PerAppRollbackManager.Step> steps = plan.getSteps();
-        List<PerAppRollbackManager.Step> changedElsewhere = plan.getChangedElsewhere();
-        List<Integer> rows = new ArrayList<>(steps.size() + changedElsewhere.size());
-        List<CharSequence> rowLabels = new ArrayList<>(steps.size() + changedElsewhere.size());
-        List<Integer> runnableRows = new ArrayList<>(steps.size());
-        List<Integer> disabledRows = new ArrayList<>(changedElsewhere.size());
-        for (int i = 0; i < steps.size(); ++i) {
-            rows.add(i);
-            runnableRows.add(i);
-            rowLabels.add(perAppRollbackStepLabel(steps.get(i)));
-        }
-        for (int i = 0; i < changedElsewhere.size(); ++i) {
-            PerAppRollbackManager.Step step = changedElsewhere.get(i);
-            int row = steps.size() + i;
-            rows.add(row);
-            disabledRows.add(row);
-            rowLabels.add(getString(R.string.per_app_rollback_changed_elsewhere,
-                    perAppRollbackTargetLabel(step), perAppRollbackValueLabel(step, step.getRecordedValue()),
-                    perAppRollbackValueLabel(step, step.getCurrentValue())));
-        }
-        View title = new DialogTitleBuilder(requireContext())
-                .setTitle(R.string.per_app_rollback_confirm_title)
-                .setSubtitle(buildPerAppRollbackMessage(plan, label))
-                .build();
-        new SearchableMultiChoiceDialogBuilder<>(requireContext(), rows, rowLabels)
-                .setTitle(title)
-                .addSelections(runnableRows)
-                .addDisabledItems(disabledRows)
-                .showSelectAll(false)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.per_app_rollback, (dialog, which, selectedItems) -> {
-                    boolean[] keep = new boolean[steps.size()];
-                    for (int row : selectedItems) {
-                        // Changed-elsewhere rows sit past the runnable ones and never run
-                        if (row < keep.length) {
-                            keep[row] = true;
-                        }
-                    }
-                    startPerAppRollback(plan, keep);
-                })
-                .show();
-    }
-
-    @NonNull
-    private CharSequence perAppRollbackStepLabel(@NonNull PerAppRollbackManager.Step step) {
-        CharSequence operation = BatchOpsService.getDesiredOpTitle(requireContext(), step.getQueueItem().getOp());
-        if (!step.isImageStep()) {
-            return operation;
-        }
-        return getString(R.string.per_app_rollback_image_step, operation, perAppRollbackTargetLabel(step),
-                perAppRollbackValueLabel(step, step.getRestoreValue()));
-    }
-
-    @NonNull
-    private CharSequence perAppRollbackTargetLabel(@NonNull PerAppRollbackManager.Step step) {
-        String kind = Objects.requireNonNull(step.getKind());
-        String target = Objects.requireNonNull(step.getTarget());
-        switch (kind) {
-            case MutationState.KIND_FREEZE:
-                return getString(R.string.os_revert_operation_freeze);
-            case MutationState.KIND_NET_POLICY:
-                return getString(R.string.per_app_rollback_target_net_policy);
-            case MutationState.KIND_APP_OP:
-                try {
-                    return AppOpsManagerCompat.opToName(Integer.parseInt(target));
-                } catch (NumberFormatException e) {
-                    return target;
-                }
-            default:
-                return target;
-        }
-    }
-
-    @NonNull
-    private CharSequence perAppRollbackValueLabel(@NonNull PerAppRollbackManager.Step step, @Nullable String value) {
-        if (value == null) {
-            return "";
-        }
-        if (MutationState.KIND_APP_OP.equals(step.getKind())) {
-            try {
-                return PackageUtils.getAppOpModeLabel(requireContext(), Integer.parseInt(value));
-            } catch (NumberFormatException e) {
-                return value;
-            }
-        }
-        return value;
-    }
-
-    @NonNull
-    private String buildPerAppRollbackMessage(@NonNull PerAppRollbackManager.RollbackPlan plan,
-                                              @NonNull CharSequence label) {
-        String inverseCount = getResources().getQuantityString(
-                R.plurals.per_app_rollback_inverse_count,
-                plan.getRunnableCount(),
-                plan.getRunnableCount());
-        StringBuilder suffix = new StringBuilder();
-        if (plan.getManualReviewCount() > 0) {
-            String manualCount = getResources().getQuantityString(
-                    R.plurals.per_app_rollback_manual_count,
-                    plan.getManualReviewCount(),
-                    plan.getManualReviewCount());
-            suffix.append(getString(R.string.per_app_rollback_manual_suffix, manualCount));
-        }
-        int changedElsewhere = plan.getChangedElsewhere().size();
-        if (changedElsewhere > 0) {
-            suffix.append("\n\n").append(getResources().getQuantityString(
-                    R.plurals.per_app_rollback_changed_elsewhere_count, changedElsewhere, changedElsewhere));
-        }
-        return getString(R.string.per_app_rollback_confirm_message, inverseCount, label, suffix.toString());
-    }
-
-    private void startPerAppRollback(@NonNull PerAppRollbackManager.RollbackPlan plan,
-                                      @NonNull boolean[] keep) {
-        Context context = requireContext().getApplicationContext();
-        ThreadUtils.postOnBackgroundThread(() -> {
-            // Each step reads its target again before it's queued, which can't run on the main thread
-            int queuedCount = PerAppRollbackManager.start(context, plan, keep);
-            ThreadUtils.postOnMainThread(() -> onPerAppRollbackQueued(queuedCount));
-        });
-    }
-
-    @MainThread
-    private void onPerAppRollbackQueued(int queuedCount) {
-        if (queuedCount == 0) {
-            UIUtils.displayLongToast(R.string.per_app_rollback_none);
-            return;
-        }
-        if (!isAdded()) {
-            return;
-        }
-        String queued = getResources().getQuantityString(
-                R.plurals.per_app_rollback_inverse_count,
-                queuedCount,
-                queuedCount);
-        UIUtils.displayShortToast(getString(R.string.per_app_rollback_queued, queued));
-        if (mMainModel != null) {
-            mMainModel.getTagsAlteredLiveData().setValue(true);
-        }
+        CharSequence label = mAppLabel != null ? mAppLabel : mPackageName;
+        AppInfoRollbackController.showConfirmation(this, mPackageName, mUserId, label, mMainModel,
+                this::showProgressIndicator);
     }
 
     @Override
@@ -1740,16 +1214,6 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     }
 
     /**
-     * Wires a summary row: the row (its label) opens the details, and only its button acts.
-     */
-    @VisibleForTesting
-    static void bindRowClicks(@NonNull View row, @NonNull View button, @NonNull View.OnClickListener onRow,
-                              @NonNull View.OnClickListener onButton) {
-        button.setOnClickListener(onButton);
-        row.setOnClickListener(onRow);
-    }
-
-    /**
      * Whether the quick-action rail offers Hide/Unhide. App info takes Hide's place; Unhide stays, since a hidden
      * app can't be reached from the launcher or Android's own settings.
      */
@@ -1758,131 +1222,60 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         return isHidden;
     }
 
-    /**
-     * The one trackers row above the tag cloud: how many tracker components are active, a Block or Unblock button
-     * for all of them, and a tap on the row opens the checklist to pick them one by one.
-     *
-     * Hidden when:
-     *   - the package has no known tracker components,
-     *   - the app is an external APK (we can't apply rules to it),
-     *   - the user lacks the privilege to modify component states.
-     */
+    private final AppInfoCtaCardController.Host mCtaCardHost = new AppInfoCtaCardController.Host() {
+        @NonNull
+        @Override
+        public Fragment getFragment() {
+            return AppInfoFragment.this;
+        }
+
+        @Nullable
+        @Override
+        public AppDetailsViewModel getMainModel() {
+            return mMainModel;
+        }
+
+        @Nullable
+        @Override
+        public String getPackageName() {
+            return mPackageName;
+        }
+
+        @Override
+        public int getUserId() {
+            return mUserId;
+        }
+
+        @Override
+        public boolean isExternalApk() {
+            return mIsExternalApk;
+        }
+
+        @Override
+        public void showProgressIndicator(boolean show) {
+            AppInfoFragment.this.showProgressIndicator(show);
+        }
+
+        @Override
+        public void refreshDetails() {
+            AppInfoFragment.this.refreshDetails();
+        }
+
+        @Override
+        public void openScanner() {
+            AppInfoFragment.this.openScanner();
+        }
+
+        @Override
+        public void openDangerousPermissions() {
+            AppInfoFragment.this.openDangerousPermissions();
+        }
+    };
+
     @MainThread
     private void setupTrackerCtaCard(@NonNull AppInfoViewModel.TagCloud tagCloud) {
-        if (mTrackerCtaCard == null) return;
-        if (mMainModel == null || tagCloud.trackerComponents == null || tagCloud.trackerComponents.isEmpty()
-                || mIsExternalApk
-                || !SelfPermissions.canModifyAppComponentStates(mUserId, mPackageName, mMainModel.isTestOnlyApp())) {
-            mTrackerCtaCard.setVisibility(View.GONE);
-            mTrackerCtaCard.setOnClickListener(null);
-            return;
-        }
-        mTrackerCtaCard.setVisibility(View.VISIBLE);
-        int count = tagCloud.trackerComponents.size();
-        int trackerColor = ColorCodes.getTrackerRiskIndicatorColor(requireContext(), count);
-        int blockedColor = ColorCodes.getComponentTrackerBlockedIndicatorColor(requireContext());
-        // Read from the rules themselves, the same ones the checklist shows
-        int active = TrackerChecklist.countActive(tagCloud.trackerComponents);
-        boolean allBlocked = active == 0;
-        if (allBlocked) {
-            mTrackerCtaTitle.setText(getResources().getQuantityString(
-                    R.plurals.tracker_cta_title_all_blocked, count, count));
-            mTrackerCtaTitle.setTextColor(blockedColor);
-            mTrackerCtaSubtitle.setText(R.string.tracker_cta_subtitle_all_blocked);
-            mTrackerCtaAction.setText(R.string.unblock);
-        } else {
-            mTrackerCtaTitle.setText(active == count
-                    ? getResources().getQuantityString(R.plurals.tracker_cta_title_unblocked, count, count)
-                    : getResources().getQuantityString(R.plurals.tracker_cta_title_active, count, active, count));
-            mTrackerCtaTitle.setTextColor(trackerColor);
-            String breakdown = buildTrackerCategoryBreakdown(tagCloud);
-            mTrackerCtaSubtitle.setText(breakdown != null
-                    ? breakdown
-                    : getString(R.string.tracker_cta_subtitle_unblocked));
-            mTrackerCtaAction.setText(R.string.block);
-        }
-        List<ComponentRule> trackers = tagCloud.trackerComponents;
-        View.OnClickListener quickAction = v -> applyTrackerRules(allBlocked ? Collections.emptyList() : trackers,
-                allBlocked ? trackers : Collections.emptyList());
-        // The button blocks or unblocks them all; the row opens the checklist
-        bindRowClicks(mTrackerCtaCard, mTrackerCtaAction, v -> showTrackerChecklist(trackers), quickAction);
-    }
-
-    /**
-     * Blocks and unblocks tracker components off the main thread, then says whether Android took the change.
-     */
-    @MainThread
-    private void applyTrackerRules(@NonNull List<ComponentRule> toBlock, @NonNull List<ComponentRule> toUnblock) {
-        if (mMainModel == null || !isAdded() || (toBlock.isEmpty() && toUnblock.isEmpty())) return;
-        AppDetailsViewModel model = mMainModel;
-        showProgressIndicator(true);
-        ThreadUtils.postOnBackgroundThread(() -> {
-            boolean success = true;
-            if (!toBlock.isEmpty()) {
-                success = model.addRules(toBlock, true);
-            }
-            if (!toUnblock.isEmpty()) {
-                success &= model.removeRules(toUnblock, true);
-            }
-            boolean applied = success;
-            ThreadUtils.postOnMainThread(() -> finishTrackerAction(applied));
-        });
-    }
-
-    @UiThread
-    private void finishTrackerAction(boolean success) {
-        if (!isAdded()) return;
-        showProgressIndicator(false);
-        if (success) {
-            displayShortToast(R.string.done);
-        } else {
-            // The rules stay saved; the components tab's banner offers to apply them again
-            displayLongToast(R.string.rules_apply_failed);
-        }
-        refreshDetails();
-    }
-
-    /**
-     * The tracker checklist: every tracker component with the state it's in, checked when blocked. Apply blocks the
-     * newly checked rows and unblocks the unchecked ones. Scanner opens the Scanner, which counts tracker SDKs
-     * rather than components.
-     */
-    @MainThread
-    private void showTrackerChecklist(@NonNull List<ComponentRule> trackers) {
-        if (!isAdded()) return;
-        Context context = requireContext();
-        SearchableMultiChoiceDialogBuilder<ComponentRule> builder = new SearchableMultiChoiceDialogBuilder<>(context,
-                trackers, trackerChecklistNames(context, trackers))
-                .setTitle(TrackerChecklist.title(context, trackers))
-                .addSelections(TrackerChecklist.checkedAtStart(trackers))
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.apply, (dialog, which, selectedItems) -> {
-                    TrackerChecklist.Changes changes = TrackerChecklist.changes(trackers, selectedItems);
-                    applyTrackerRules(changes.toBlock, changes.toUnblock);
-                });
-        if (FeatureController.isScannerEnabled()) {
-            builder.setNeutralButton(R.string.scanner, (dialog, which, selectedItems) -> openScanner());
-        }
-        builder.show();
-    }
-
-    /**
-     * The checklist rows: each component's class name over its state, a blocked one in the blocked color.
-     */
-    @NonNull
-    private static CharSequence[] trackerChecklistNames(@NonNull Context context, @NonNull List<ComponentRule> trackers) {
-        int blockedColor = ColorCodes.getComponentTrackerBlockedIndicatorColor(context);
-        CharSequence[] names = new CharSequence[trackers.size()];
-        for (int i = 0; i < names.length; ++i) {
-            ComponentRule rule = trackers.get(i);
-            boolean blocked = rule.isBlocked();
-            CharSequence state = getSmallerText(context.getString(blocked
-                    ? R.string.perm_app_status_blocked
-                    : R.string.perm_app_status_active));
-            CharSequence name = blocked ? getColoredText(rule.name, blockedColor) : rule.name;
-            names[i] = new SpannableStringBuilder(name).append('\n').append(state);
-        }
-        return names;
+        AppInfoCtaCardController.setupTrackerCtaCard(mCtaCardHost, mTrackerCtaCard,
+                mTrackerCtaTitle, mTrackerCtaSubtitle, mTrackerCtaAction, tagCloud);
     }
 
     /**
@@ -1913,135 +1306,10 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         mActivity.showDangerousPermissions();
     }
 
-    /**
-     * Render the prominent "N of T dangerous perms granted · REVOKE" CTA card
-     * mirroring the tracker CTA pattern. Hidden when:
-     *   - the app declares no dangerous permissions,
-     *   - the app is an external APK (we can't act on it),
-     *   - none of the declared dangerous perms are currently granted (no action
-     *     to take; the chip alone surfaces total declared count).
-     *
-     * Privilege gating: revocation requires root or shell uid. When the user is
-     * on no-root, the action button is disabled and the subtitle prompts them
-     * to switch modes via Settings -> Mode of operation.
-     */
     @MainThread
     private void setupPermsCtaCard(@NonNull AppInfoViewModel.TagCloud tagCloud) {
-        if (mPermsCtaCard == null) return;
-        if (mIsExternalApk
-                || tagCloud.dangerousPermissionGranted == 0
-                || tagCloud.dangerousPermissionTotal == 0) {
-            mPermsCtaCard.setVisibility(View.GONE);
-            mPermsCtaCard.setOnClickListener(null);
-            return;
-        }
-        mPermsCtaCard.setVisibility(View.VISIBLE);
-        int permissionColor = ColorCodes.getPermissionRiskIndicatorColor(requireContext(),
-                tagCloud.dangerousPermissionGranted, tagCloud.dangerousPermissionTotal);
-        mPermsCtaTitle.setText(getString(R.string.perms_cta_title,
-                tagCloud.dangerousPermissionGranted, tagCloud.dangerousPermissionTotal));
-        mPermsCtaTitle.setTextColor(permissionColor);
-        boolean canRevoke = mMainModel != null
-                && io.github.muntashirakon.AppManager.self.SelfPermissions
-                        .canModifyAppComponentStates(mUserId, mPackageName,
-                                mMainModel.isTestOnlyApp());
-        // The row opens the dangerous permissions; only the button revokes
-        View.OnClickListener openList = v -> openDangerousPermissions();
-        if (canRevoke) {
-            mPermsCtaSubtitle.setText(R.string.perms_cta_subtitle_can_revoke);
-            mPermsCtaAction.setText(R.string.revoke);
-            mPermsCtaAction.setEnabled(true);
-            View.OnClickListener revoke = v -> {
-                if (mMainModel == null || !isAdded()) return;
-                AppDetailsViewModel model = mMainModel;
-                showProgressIndicator(true);
-                mPermsCtaAction.setEnabled(false);
-                ThreadUtils.postOnBackgroundThread(() -> {
-                    boolean ok = model.revokeDangerousPermissions();
-                    ThreadUtils.postOnMainThread(() -> {
-                        if (!isAdded()) return;
-                        showProgressIndicator(false);
-                        displayShortToast(ok
-                                ? R.string.done
-                                : R.string.failed);
-                        refreshDetails();
-                    });
-                });
-            };
-            bindRowClicks(mPermsCtaCard, mPermsCtaAction, openList, revoke);
-        } else {
-            // No-root user: keep the CTA visible (the count is informative) but
-            // disable the action and explain. Both open the permissions so they
-            // can still see what's granted.
-            mPermsCtaSubtitle.setText(R.string.perms_cta_subtitle_no_privilege);
-            mPermsCtaAction.setText(R.string.view);
-            mPermsCtaAction.setEnabled(true);
-            bindRowClicks(mPermsCtaCard, mPermsCtaAction, openList, openList);
-        }
-    }
-
-    /**
-     * Build a "12 ad · 8 analytics · 5 crash" breakdown of the app's known tracker
-     * components, grouped by {@link io.github.muntashirakon.AppManager.rules
-     * .compontents.TrackerCategory}. Each component's vendor name is resolved from
-     * the bundled tracker dataset, then categorized by name keyword. Returns
-     * {@code null} when categorization yields nothing useful (every component
-     * landed in OTHER or the list is empty), so the caller can fall back to the
-     * generic subtitle copy.
-     */
-    @MainThread
-    @Nullable
-    private String buildTrackerCategoryBreakdown(@NonNull AppInfoViewModel.TagCloud tagCloud) {
-        if (tagCloud.trackerComponents == null || tagCloud.trackerComponents.isEmpty()) {
-            return null;
-        }
-        java.util.EnumMap<io.github.muntashirakon.AppManager.rules.compontents.TrackerCategory, Integer> counts =
-                new java.util.EnumMap<>(io.github.muntashirakon.AppManager.rules.compontents.TrackerCategory.class);
-        java.util.Set<String> uniqueVendors = new java.util.HashSet<>();
-        for (io.github.muntashirakon.AppManager.rules.struct.ComponentRule rule : tagCloud.trackerComponents) {
-            String vendor = io.github.muntashirakon.AppManager.rules.compontents.ComponentUtils
-                    .getTrackerLabel(rule.name);
-            if (vendor != null && !vendor.isEmpty()) {
-                uniqueVendors.add(vendor);
-            }
-            io.github.muntashirakon.AppManager.rules.compontents.TrackerCategory cat =
-                    io.github.muntashirakon.AppManager.rules.compontents.TrackerCategory.categorize(vendor);
-            counts.merge(cat, 1, Integer::sum);
-        }
-        // Drop OTHER from the breakdown if any other category is present — it's only
-        // interesting when *everything* lands there, in which case fall through to
-        // the generic copy.
-        boolean hasNonOther = false;
-        for (io.github.muntashirakon.AppManager.rules.compontents.TrackerCategory cat : counts.keySet()) {
-            if (cat != io.github.muntashirakon.AppManager.rules.compontents.TrackerCategory.OTHER) {
-                hasNonOther = true;
-                break;
-            }
-        }
-        if (!hasNonOther) {
-            return null;
-        }
-        StringBuilder sb = new StringBuilder();
-        for (java.util.Map.Entry<io.github.muntashirakon.AppManager.rules.compontents.TrackerCategory, Integer> e : counts.entrySet()) {
-            if (e.getKey() == io.github.muntashirakon.AppManager.rules.compontents.TrackerCategory.OTHER) continue;
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append(e.getValue()).append(' ').append(getString(e.getKey().getLabelRes()).toLowerCase(java.util.Locale.ROOT));
-        }
-        // Append the unique-organization count when it tells the user something the
-        // category breakdown does not: many components but few organizations means
-        // the app's tracker payload is dominated by a single vendor stack (the
-        // εxodus dataset assigns multiple SDKs to one company — Google's
-        // AdMob/Analytics/Crashlytics/Firebase all roll up to "Google").
-        // Show the org count only when it differs from the component count so the
-        // line stays informative on small apps.
-        if (uniqueVendors.size() >= 2 && uniqueVendors.size() != tagCloud.trackerComponents.size()) {
-            sb.append(" · ")
-                    .append(getResources().getQuantityString(
-                            R.plurals.tracker_breakdown_organizations,
-                            uniqueVendors.size(),
-                            uniqueVendors.size()));
-        }
-        return sb.toString();
+        AppInfoCtaCardController.setupPermsCtaCard(mCtaCardHost, mPermsCtaCard,
+                mPermsCtaTitle, mPermsCtaSubtitle, mPermsCtaAction, tagCloud);
     }
 
     @WorkerThread
@@ -2056,7 +1324,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                 && SelfPermissions.canModifyAppComponentStates(mUserId, mPackageName, mMainModel.isTestOnlyApp());
         if (!tagCloud.trackerComponents.isEmpty() && !trackersRowShown) {
             List<ComponentRule> trackers = tagCloud.trackerComponents;
-            CharSequence[] trackerComponentNames = trackerChecklistNames(context, trackers);
+            CharSequence[] trackerComponentNames = AppInfoCtaCardController.trackerChecklistNames(context, trackers);
             String title = TrackerChecklist.title(context, trackers);
             TagItem trackerTag = new TagItem();
             tagItems.add(trackerTag);
@@ -2455,7 +1723,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                             }
                         })
                         .show());
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            } else {
                 batteryOptTag.setOnClickListener(v -> ExUtils.exceptionAsIgnored(() ->
                         startActivity(IntentUtils.getBatteryOptSettings(mPackageName))));
             }
@@ -2615,488 +1883,80 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
 
     @NonNull
     private String normalizeDomainHost(@NonNull String host) {
-        String normalized = host.trim().toLowerCase(Locale.ROOT);
-        while (normalized.endsWith(".")) {
-            normalized = normalized.substring(0, normalized.length() - 1);
-        }
-        return normalized;
+        return AppInfoPlatformDialogs.normalizeDomainHost(host);
     }
 
     @NonNull
     private String getDomainStateLabel(@NonNull Context context, int state) {
-        switch (state) {
-            case DomainVerificationUserState.DOMAIN_STATE_VERIFIED:
-                return context.getString(R.string.domain_verification_state_verified);
-            case DomainVerificationUserState.DOMAIN_STATE_SELECTED:
-                return context.getString(R.string.domain_verification_state_selected);
-            case DomainVerificationUserState.DOMAIN_STATE_NONE:
-                return context.getString(R.string.domain_verification_state_unverified);
-            default:
-                return context.getString(R.string.domain_verification_state_unknown, state);
-        }
+        return AppInfoPlatformDialogs.getDomainStateLabel(context, state);
     }
 
     @NonNull
     private String summarizeDomainConflicts(@NonNull List<DomainLinkConflictDetector.Conflict> conflicts) {
-        StringBuilder sb = new StringBuilder();
-        int limit = Math.min(conflicts.size(), 3);
-        for (int i = 0; i < limit; ++i) {
-            DomainLinkConflictDetector.Conflict conflict = conflicts.get(i);
-            if (i > 0) {
-                sb.append(", ");
-            }
-            sb.append(conflict.label).append(" (").append(conflict.packageName).append(")");
-        }
-        if (conflicts.size() > limit) {
-            sb.append(", +").append(conflicts.size() - limit);
-        }
-        return sb.toString();
+        return AppInfoPlatformDialogs.summarizeDomainConflicts(conflicts);
     }
 
-    /**
-     * Map a {@link DebloatObject.Removal} flag to a short, human-readable label for
-     * the App Info tag cloud. We expose the safety call directly on the chip so
-     * users see "Bloatware · Safe" / "Bloatware · Caution" / etc. at a glance,
-     * instead of a generic "Bloatware" tag that requires a tap to disambiguate.
-     * The colour is still painted by {@link ColorCodes#getBloatwareIndicatorColor}.
-     */
     @NonNull
     private String getBloatwareSafetyLabel(@NonNull Context context,
                                            @DebloatObject.Removal int removalType) {
-        @StringRes int suffixRes;
-        switch (removalType) {
-            case DebloatObject.REMOVAL_SAFE:
-                suffixRes = R.string.debloat_removal_safe;
-                break;
-            case DebloatObject.REMOVAL_REPLACE:
-                suffixRes = R.string.debloat_removal_replace;
-                break;
-            case DebloatObject.REMOVAL_CAUTION:
-                suffixRes = R.string.debloat_removal_caution;
-                break;
-            case DebloatObject.REMOVAL_UNSAFE:
-                suffixRes = R.string.debloat_removal_unsafe;
-                break;
-            default:
-                return "Bloatware";
-        }
-        return "Bloatware · " + context.getString(suffixRes);
+        return AppInfoPlatformDialogs.getBloatwareSafetyLabel(context, removalType);
     }
 
-    /**
-     * Compact form of a colon-separated SHA-256 fingerprint for the tag chip:
-     * keep the first and last 4 hex digits ("21:5F:B4:70…D0:C2:38:6C") so the
-     * chip stays one line wide while still showing enough to spot a mismatch
-     * at a glance. Full digest is one tap away in the dialog.
-     */
     @NonNull
     private static String shortFingerprint(@NonNull String fingerprint) {
-        if (fingerprint.length() <= 11) return fingerprint;
-        return fingerprint.substring(0, 5) + "…" + fingerprint.substring(fingerprint.length() - 5);
+        return AppInfoPlatformDialogs.shortFingerprint(fingerprint);
     }
 
     @StringRes
     private int getMemoryTaggingChipTextRes(@NonNull MemoryTaggingInfo info) {
-        switch (info.status) {
-            case MemoryTaggingInfo.STATUS_SYNC:
-                return R.string.memory_tagging_chip_sync;
-            case MemoryTaggingInfo.STATUS_ASYNC:
-                return R.string.memory_tagging_chip_async;
-            case MemoryTaggingInfo.STATUS_OFF:
-                return R.string.memory_tagging_chip_off;
-            case MemoryTaggingInfo.STATUS_DEFAULT:
-                return R.string.memory_tagging_chip_default;
-            case MemoryTaggingInfo.STATUS_UNSUPPORTED:
-            default:
-                return R.string.memory_tagging_chip_unsupported;
-        }
-    }
-
-    @StringRes
-    private int getMemoryTaggingStatusTextRes(@NonNull MemoryTaggingInfo info) {
-        switch (info.status) {
-            case MemoryTaggingInfo.STATUS_SYNC:
-                return R.string.memory_tagging_status_sync;
-            case MemoryTaggingInfo.STATUS_ASYNC:
-                return R.string.memory_tagging_status_async;
-            case MemoryTaggingInfo.STATUS_OFF:
-                return R.string.memory_tagging_status_off;
-            case MemoryTaggingInfo.STATUS_DEFAULT:
-                return R.string.memory_tagging_status_default;
-            case MemoryTaggingInfo.STATUS_UNSUPPORTED:
-            default:
-                return R.string.memory_tagging_status_unsupported;
-        }
+        return AppInfoPlatformDialogs.getMemoryTaggingChipTextRes(info);
     }
 
     private int getMemoryTaggingChipColor(@NonNull Context context, @NonNull MemoryTaggingInfo info) {
-        switch (info.status) {
-            case MemoryTaggingInfo.STATUS_SYNC:
-            case MemoryTaggingInfo.STATUS_ASYNC:
-                return ColorCodes.getSuccessColor(context);
-            case MemoryTaggingInfo.STATUS_OFF:
-                return ColorCodes.getFailureColor(context);
-            case MemoryTaggingInfo.STATUS_DEFAULT:
-            case MemoryTaggingInfo.STATUS_UNSUPPORTED:
-            default:
-                return ColorCodes.getRemovalCautionIndicatorColor(context);
-        }
+        return AppInfoPlatformDialogs.getMemoryTaggingChipColor(context, info);
     }
 
     private void showMemoryTaggingDialog(@NonNull Context context, @NonNull MemoryTaggingInfo info) {
-        String body = getString(R.string.memory_tagging_dialog_body,
-                getString(getMemoryTaggingStatusTextRes(info)),
-                getString(info.allowsNativeHeapPointerTagging
-                        ? R.string.memory_tagging_pointer_tagging_allowed
-                        : R.string.memory_tagging_pointer_tagging_disabled),
-                info.sdkInt);
-        new MaterialAlertDialogBuilder(context)
-                .setTitle(R.string.memory_tagging_dialog_title)
-                .setMessage(body)
-                .setPositiveButton(R.string.close, null)
-                .show();
+        AppInfoPlatformDialogs.showMemoryTaggingDialog(context, info);
     }
 
     private void showSdkSandboxDialog(@NonNull Context context, @NonNull SdkSandboxInfo info) {
-        new ScrollableDialogBuilder(context)
-                .setTitle(R.string.sdk_sandbox_dialog_title)
-                .setMessage(buildSdkSandboxMessage(context, info))
-                .setPositiveButton(R.string.close, null)
-                .show();
-    }
-
-    /** What SDK Runtime is, then what this package declares for it. */
-    @VisibleForTesting
-    @NonNull
-    static String buildSdkSandboxMessage(@NonNull Context context, @NonNull SdkSandboxInfo info) {
-        StringBuilder builder = new StringBuilder(context.getString(R.string.sdk_sandbox_info)).append("\n\n");
-        if (!info.isSupported()) {
-            builder.append(context.getString(R.string.sdk_sandbox_dialog_unsupported, info.sdkInt));
-        } else if (!info.hasDeclaredSdkLibraries()) {
-            builder.append(context.getString(R.string.sdk_sandbox_dialog_none));
-        } else {
-            builder.append(context.getString(R.string.sdk_sandbox_dialog_header));
-            for (SdkSandboxInfo.SdkLibrary sdkLibrary : info.declaredSdkLibraries) {
-                builder.append("\n  - ").append(sdkLibrary.toDisplayString());
-            }
-            builder.append("\n\n").append(context.getString(R.string.sdk_sandbox_dialog_scope_note));
-        }
-        return builder.toString();
+        AppInfoPlatformDialogs.showSdkSandboxDialog(context, info);
     }
 
     private int getHealthConnectChipColor(@NonNull Context context, @NonNull HealthConnectInfo info) {
-        if (!info.isSupported()) {
-            return ColorCodes.getRemovalCautionIndicatorColor(context);
-        }
-        return info.hasRequestedHealthPermissions()
-                ? ColorCodes.getRemovalCautionIndicatorColor(context)
-                : ColorCodes.getSuccessColor(context);
+        return AppInfoPlatformDialogs.getHealthConnectChipColor(context, info);
     }
 
     private void showHealthConnectDialog(@NonNull Context context, @NonNull HealthConnectInfo info) {
-        ScrollableDialogBuilder builder = new ScrollableDialogBuilder(context)
-                .setTitle(R.string.health_connect_dialog_title)
-                .setMessage(buildHealthConnectMessage(context, info))
-                .setPositiveButton(R.string.close, null);
-        Intent permissionsPage = healthConnectPermissionsIntent(context, info, mPackageName);
-        if (permissionsPage != null) {
-            builder.setNeutralButton(R.string.health_connect_open_permissions,
-                    (dialog, which, isChecked) -> openHealthConnectPermissions(context, permissionsPage));
-        }
-        builder.show();
-    }
-
-    /** What Health Connect is, then what this package asks of it. */
-    @VisibleForTesting
-    @NonNull
-    static String buildHealthConnectMessage(@NonNull Context context, @NonNull HealthConnectInfo info) {
-        StringBuilder builder = new StringBuilder(context.getString(R.string.health_connect_info)).append("\n\n");
-        if (!info.isSupported()) {
-            builder.append(context.getString(R.string.health_connect_dialog_unsupported, info.sdkInt));
-        } else if (!info.hasRequestedHealthPermissions()) {
-            builder.append(context.getString(R.string.health_connect_dialog_none));
-        } else {
-            builder.append(context.getString(R.string.health_connect_dialog_header,
-                    info.readPermissionCount, info.writePermissionCount));
-            for (HealthConnectInfo.HealthPermission permission : info.requestedPermissions) {
-                builder.append("\n  - ").append(permission.toDisplayString());
-            }
-            builder.append("\n\n").append(context.getString(R.string.health_connect_dialog_scope_note));
-        }
-        return builder.toString();
-    }
-
-    /**
-     * Health Connect's page for this app's health permissions, or null when the app asks for none or nothing on the
-     * device opens that page. The button used to show for every app on Android 14 and up and fail on a tap (#103).
-     */
-    @VisibleForTesting
-    @Nullable
-    static Intent healthConnectPermissionsIntent(@NonNull Context context, @NonNull HealthConnectInfo info,
-                                                 @NonNull String packageName) {
-        if (!info.isSupported() || !info.hasRequestedHealthPermissions()) {
-            return null;
-        }
-        Intent intent = new Intent(ACTION_MANAGE_HEALTH_PERMISSIONS)
-                .putExtra(Intent.EXTRA_PACKAGE_NAME, packageName);
-        return intent.resolveActivity(context.getPackageManager()) != null ? intent : null;
-    }
-
-    private void openHealthConnectPermissions(@NonNull Context context, @NonNull Intent intent) {
-        try {
-            context.startActivity(intent);
-        } catch (Exception th) {
-            Log.w(TAG, "Could not open Health Connect permissions", th);
-            displayShortToast(R.string.health_connect_permissions_unavailable);
-        }
+        AppInfoPlatformDialogs.showHealthConnectDialog(context, info, mPackageName);
     }
 
     private int getCredentialProviderChipColor(@NonNull Context context,
                                                @NonNull CredentialProviderManifestInfo info) {
-        if (!info.isSupported()) {
-            return ColorCodes.getRemovalCautionIndicatorColor(context);
-        }
-        if (!info.hasProviderServices()) {
-            return ColorCodes.getSuccessColor(context);
-        }
-        for (CredentialProviderManifestInfo.ServiceDeclaration service : info.providerServices) {
-            if (!service.hasRequiredBindPermission) {
-                return ColorCodes.getFailureColor(context);
-            }
-        }
-        return ColorCodes.getRemovalCautionIndicatorColor(context);
+        return AppInfoPlatformDialogs.getCredentialProviderChipColor(context, info);
     }
 
     private void showCredentialProviderDialog(@NonNull Context context,
                                               @NonNull CredentialProviderManifestInfo info) {
-        String body;
-        if (!info.isSupported()) {
-            body = getString(R.string.credential_provider_dialog_unsupported, info.sdkInt);
-        } else if (!info.hasProviderServices()) {
-            body = getString(R.string.credential_provider_dialog_none);
-        } else {
-            int providerCount = info.providerServices.size();
-            int systemActionCount = info.getSystemProviderServiceCount();
-            String providerCountLabel = getResources().getQuantityString(
-                    R.plurals.credential_provider_service_count, providerCount, providerCount);
-            String systemActionCountLabel = getResources().getQuantityString(
-                    R.plurals.credential_provider_system_action_count, systemActionCount, systemActionCount);
-            StringBuilder builder = new StringBuilder(getString(R.string.credential_provider_dialog_header,
-                    providerCountLabel, systemActionCountLabel));
-            for (CredentialProviderManifestInfo.ServiceDeclaration service : info.providerServices) {
-                builder.append("\n  - ").append(service.toDisplayString());
-            }
-            builder.append("\n\n").append(getString(R.string.credential_provider_dialog_scope_note));
-            body = builder.toString();
-        }
-        ScrollableDialogBuilder builder = new ScrollableDialogBuilder(context)
-                .setTitle(R.string.credential_provider_dialog_title)
-                .setMessage(body)
-                .setPositiveButton(R.string.close, null);
-        Intent settingsPage = credentialProviderSettingsIntent(context, info);
-        if (settingsPage != null) {
-            builder.setNeutralButton(R.string.credential_provider_open_settings,
-                    (dialog, which, isChecked) -> openCredentialProviderSettings(context, settingsPage));
-        }
-        builder.show();
-    }
-
-    /**
-     * Android's credential provider settings, or null when the app isn't a provider or nothing on the device opens
-     * that page. The button showed for every app on Android 14 and up and failed on some phones (#103).
-     */
-    @VisibleForTesting
-    @Nullable
-    static Intent credentialProviderSettingsIntent(@NonNull Context context,
-                                                   @NonNull CredentialProviderManifestInfo info) {
-        if (!info.isSupported() || !info.hasProviderServices()) {
-            return null;
-        }
-        Intent intent = new Intent(ACTION_CREDENTIAL_PROVIDER_SETTINGS);
-        return intent.resolveActivity(context.getPackageManager()) != null ? intent : null;
+        AppInfoPlatformDialogs.showCredentialProviderDialog(context, info);
     }
 
     private void showManifestMetadataDialog(@NonNull Context context, @NonNull ManifestMetadataInfo info) {
-        String body;
-        if (!info.hasMetadata()) {
-            body = getString(R.string.manifest_metadata_dialog_none);
-        } else {
-            body = info.toDisplayString() + "\n\n" + getString(R.string.manifest_metadata_dialog_scope_note);
-        }
-        new ScrollableDialogBuilder(context)
-                .setTitle(R.string.manifest_metadata_dialog_title)
-                .setMessage(body)
-                .setNeutralButton(R.string.copy, (dialog, which, isChecked) ->
-                        ClipboardUtils.copyToClipboard(context,
-                                getString(R.string.manifest_metadata_dialog_title), info.toCopyText()))
-                .setPositiveButton(R.string.close, null)
-                .show();
+        AppInfoPlatformDialogs.showManifestMetadataDialog(context, info);
     }
 
-    private void openCredentialProviderSettings(@NonNull Context context, @NonNull Intent intent) {
-        try {
-            context.startActivity(intent);
-        } catch (Exception th) {
-            Log.w(TAG, "Could not open credential provider settings", th);
-            displayShortToast(R.string.credential_provider_settings_unavailable);
-        }
-    }
-
-    /**
-     * Surface the full SHA-256 fingerprint plus the Subject and Issuer DNs
-     * with Copy and AppVerifier-compatible Share actions.
-     * Subject and Issuer are RFC 2253 distinguished names from the X.509
-     * certificate; they're informational only — only the fingerprint is
-     * cryptographically meaningful, but the DNs let users see who the
-     * certificate claims to be issued <em>to</em> at a glance.
-     */
     private void showCertFingerprintDialog(@NonNull Context context, @NonNull String fingerprint,
                                            @Nullable String subject, @Nullable String issuer) {
-        StringBuilder body = new StringBuilder();
-        body.append(getString(R.string.cert_fingerprint_dialog_sha256_header))
-                .append('\n').append(fingerprint);
-        if (subject != null) {
-            body.append("\n\n").append(getString(R.string.cert_fingerprint_dialog_subject_header))
-                    .append('\n').append(subject);
-        }
-        if (issuer != null) {
-            body.append("\n\n").append(getString(R.string.cert_fingerprint_dialog_issuer_header))
-                    .append('\n').append(issuer);
-        }
-        new MaterialAlertDialogBuilder(context)
-                .setTitle(R.string.cert_fingerprint_dialog_title)
-                .setMessage(body.toString())
-                .setPositiveButton(R.string.copy, (d, w) -> {
-                    ClipboardManager cm = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (cm != null) {
-                        cm.setPrimaryClip(ClipData.newPlainText("SHA-256", fingerprint));
-                        displayShortToast(R.string.copied_to_clipboard);
-                    }
-                })
-                .setNeutralButton(R.string.share, (d, w) -> shareAppVerifierInfo(context, fingerprint))
-                .setNegativeButton(R.string.close, null)
-                .show();
+        AppInfoPlatformDialogs.showCertFingerprintDialog(context, mPackageName, fingerprint, subject, issuer);
     }
 
-    private void shareAppVerifierInfo(@NonNull Context context, @NonNull String fingerprint) {
-        Intent shareIntent = buildAppVerifierShareIntent(mPackageName, fingerprint)
-                .putExtra(Intent.EXTRA_SUBJECT,
-                        context.getString(R.string.cert_fingerprint_share_subject, mPackageName));
-        try {
-            context.startActivity(Intent.createChooser(shareIntent,
-                    context.getString(R.string.cert_fingerprint_share_chooser_title)));
-        } catch (ActivityNotFoundException e) {
-            Log.e(TAG, e);
-            displayShortToast(R.string.share_failed);
-        }
-    }
-
-    @VisibleForTesting
-    @NonNull
-    static Intent buildAppVerifierShareIntent(@NonNull String packageName, @NonNull String fingerprint) {
-        return new Intent(Intent.ACTION_SEND)
-                .setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, AppVerifierShareFormatter.format(packageName, fingerprint));
-    }
-
-    /**
-     * NF-11 — show the package-visibility signal in a scrollable dialog with
-     * three sections: holds-QUERY_ALL_PACKAGES, <queries> packages, and
-     * <queries> intent actions. A "Find apps querying this" action kicks off
-     * the O(N) inverse lookup on a background thread.
-     */
     private void showPackageVisibilityDialog(@NonNull PackageVisibilityInfo visibility) {
-        StringBuilder body = new StringBuilder();
-        if (visibility.holdsQueryAllPackages) {
-            body.append(getString(R.string.package_visibility_section_query_all)).append('\n');
-        }
-        if (!visibility.queriesPackages.isEmpty()) {
-            if (body.length() > 0) body.append('\n');
-            body.append(getString(R.string.package_visibility_section_queries_packages, visibility.queriesPackages.size()));
-            for (String pkg : visibility.queriesPackages) {
-                body.append("\n  • ").append(pkg);
-            }
-            body.append('\n');
-        }
-        if (!visibility.queriesIntentActions.isEmpty()) {
-            if (body.length() > 0) body.append('\n');
-            body.append(getString(R.string.package_visibility_section_queries_actions, visibility.queriesIntentActions.size()));
-            for (String action : visibility.queriesIntentActions) {
-                body.append("\n  • ").append(action);
-            }
-            body.append('\n');
-        }
-        if (body.length() == 0) {
-            body.append(getString(R.string.package_visibility_no_signal));
-        }
-        new MaterialAlertDialogBuilder(mActivity)
-                .setTitle(R.string.package_visibility_dialog_title)
-                .setMessage(body.toString())
-                .setNeutralButton(R.string.package_visibility_find_callers, (dialog, which) ->
-                        findAndShowVisibilityCallers(mPackageName))
-                .setPositiveButton(R.string.close, null)
-                .show();
+        AppInfoPlatformDialogs.showPackageVisibilityDialog(this, mActivity, mPackageName, visibility);
     }
 
-    /**
-     * NF-17 — Runtime activity dialog. Collects last-24h usage snapshot for
-     * the inspected package on a worker thread, then posts a scrollable
-     * dialog with screen time, last-use, times-opened, and mobile / Wi-Fi
-     * data totals.
-     */
     private void showRuntimeTelemetryDialog() {
-        if (mPackageName == null) return;
-        final String packageName = mPackageName;
-        final int userId = mUserId;
-        final android.content.Context appContext = requireContext().getApplicationContext();
-        ThreadUtils.postOnBackgroundThread(() -> {
-            RuntimeTelemetryHelper.Snapshot snapshot;
-            try {
-                snapshot = RuntimeTelemetryHelper.collectLast24h(packageName, userId);
-            } catch (Exception t) {
-                ThreadUtils.postOnMainThread(() -> {
-                    if (isAdded()) UIUtils.displayShortToast(R.string.runtime_telemetry_unavailable);
-                });
-                return;
-            }
-            String body = RuntimeTelemetryHelper.renderSummary(appContext, snapshot);
-            ThreadUtils.postOnMainThread(() -> {
-                if (!isAdded()) return;
-                new MaterialAlertDialogBuilder(mActivity)
-                        .setTitle(R.string.runtime_telemetry_dialog_title)
-                        .setMessage(body)
-                        .setPositiveButton(R.string.close, null)
-                        .show();
-            });
-        });
-    }
-
-    /** O(N) inverse lookup: find every installed app whose <queries> lists mPackageName. */
-    private void findAndShowVisibilityCallers(@NonNull String targetPackageName) {
-        Context appContext = requireContext().getApplicationContext();
-        displayShortToast(R.string.package_visibility_searching_callers);
-        ThreadUtils.postOnBackgroundThread(() -> {
-            List<String> callers = PackageVisibilityInfo.findAppsQueryingPackage(
-                    appContext.getPackageManager(), targetPackageName);
-            ThreadUtils.postOnMainThread(() -> {
-                if (!isAdded()) return;
-                StringBuilder body = new StringBuilder();
-                if (callers.isEmpty()) {
-                    body.append(getString(R.string.package_visibility_no_callers));
-                } else {
-                    body.append(getResources().getQuantityString(R.plurals.package_visibility_callers_header,
-                            callers.size(), callers.size()));
-                    for (String pkg : callers) {
-                        body.append("\n  • ").append(pkg);
-                    }
-                }
-                new MaterialAlertDialogBuilder(mActivity)
-                        .setTitle(R.string.package_visibility_callers_title)
-                        .setMessage(body.toString())
-                        .setPositiveButton(R.string.close, null)
-                        .show();
-            });
-        });
+        AppInfoPlatformDialogs.showRuntimeTelemetryDialog(this, mActivity, mPackageName, mUserId);
     }
 
     private void displayRunningServices(
@@ -4186,6 +3046,25 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     }
 
     @GuardedBy("mListItems")
+    private void addStartHistoryInfo(@NonNull Context appContext, @NonNull AppInfoViewModel.AppInfo appInfo) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM || mIsExternalApk) {
+            return;
+        }
+        List<ApplicationStartInfo> starts = appInfo.recentStarts;
+        if (starts.isEmpty()) {
+            return;
+        }
+        synchronized (mListItems) {
+            mListItems.add(ListItem.newGroupStart(appContext.getString(R.string.start_history)));
+            for (ApplicationStartInfo info : starts) {
+                String reasonLabel = ProcessStartReasonFormatter.reasonLabel(appContext, info.getReason());
+                String detail = ProcessStartReasonFormatter.formatDetail(appContext, info);
+                mListItems.add(ListItem.newSelectableRegularItem(reasonLabel, detail));
+            }
+        }
+    }
+
+    @GuardedBy("mListItems")
     private void addExitHistoryInfo(@NonNull Context appContext, @NonNull AppInfoViewModel.AppInfo appInfo) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || mIsExternalApk) {
             return;
@@ -4204,7 +3083,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                 String description = ExitHistoryDiagnostics.localizeDescription(appContext, info.getDescription());
                 String subtitle;
                 if (description != null && !description.isEmpty()) {
-                    subtitle = timestamp + " — " + description;
+                    subtitle = timestamp + ProcessStartReasonFormatter.SEPARATOR + description;
                 } else {
                     subtitle = timestamp;
                 }
@@ -4378,11 +3257,9 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
             return;
         }
         // Hide data usage if:
-        // 1. OS is Android 6.0 onwards, AND
-        // 2. The user is not the current user, AND
-        // 3. Remote UID is not system UID
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                && mUserId != UserHandleHidden.myUserId()
+        // 1. The user is not the current user, AND
+        // 2. Remote UID is not system UID
+        if (mUserId != UserHandleHidden.myUserId()
                 && !SelfPermissions.isSystem()) {
             return;
         }
@@ -4418,6 +3295,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                 addApkContents(appContext);
                 addMediaCapture(appContext);
                 addPendingJobInfo(appContext, appInfo);
+                addStartHistoryInfo(appContext, appInfo);
                 addExitHistoryInfo(appContext, appInfo);
                 postVerticalListUpdate(generation);
             }
@@ -4471,136 +3349,26 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
 
     @GuardedBy("mListItems")
     private void addApkContents(@NonNull Context appContext) {
-        AppInfoViewModel.ApkContents contents = mApkContents;
-        if (contents == null) {
-            return;
-        }
-        synchronized (mListItems) {
-            mListItems.add(ListItem.newGroupStart(appContext.getString(R.string.apk_contents)));
-            XposedModuleInfo xposedModule = contents.xposedModule;
-            if (xposedModule != null) {
-                mListItems.add(ListItem.newSelectableRegularItem(appContext.getString(R.string.xposed_module),
-                        xposedModule.legacy
-                                ? appContext.getString(R.string.xposed_module_legacy_summary, xposedModule.minVersion)
-                                : appContext.getString(R.string.xposed_module_modern_summary, xposedModule.minVersion,
-                                xposedModule.targetVersion)));
-            }
-            if (contents.glEsVersion != null) {
-                mListItems.add(ListItem.newSelectableRegularItem(appContext.getString(R.string.gles_version),
-                        contents.glEsVersion));
-            }
-            if (!contents.splits.isEmpty()) {
-                mListItems.add(ListItem.newSelectableRegularItem(appContext.getString(R.string.splits),
-                        ApkSplits.summarize(appContext, contents.splits)));
-            }
-            Integer apexStatus = contents.apexStatus;
-            if (apexStatus != null && apexStatus != ApexStatus.REGULAR) {
-                mListItems.add(ListItem.newSelectableRegularItem(appContext.getString(R.string.apex_and_mainline),
-                        appContext.getString(ApexStatus.labelRes(apexStatus))));
-            }
-            LicenseDetector.Result license = contents.license;
-            if (license == null || license.files.isEmpty()) {
-                mListItems.add(ListItem.newSelectableRegularItem(appContext.getString(R.string.license),
-                        appContext.getString(R.string.not_declared)));
-            } else {
-                CharSequence licenses = license.licenses.isEmpty()
-                        ? appContext.getString(R.string.license_not_recognized)
-                        : TextUtils.join(", ", license.licenses);
-                ListItem licenseItem = ListItem.newSelectableRegularItem(appContext.getString(R.string.license),
-                        licenses, v -> showLicenseFiles(license));
-                licenseItem.setActionIcon(io.github.muntashirakon.ui.R.drawable.ic_information);
-                licenseItem.setActionContentDescription(R.string.license_files);
-                mListItems.add(licenseItem);
-            }
-            Integer tvSupport = mTvSupport;
-            if (tvSupport != null) {
-                mListItems.add(ListItem.newSelectableRegularItem(appContext.getString(R.string.android_tv),
-                        appContext.getString(TvSupport.labelRes(tvSupport))));
-            }
-        }
+        AppInfoSectionsBuilder.addApkContents(appContext, mListItems, mApkContents, mTvSupport, this::showLicenseFiles);
     }
 
     private void showLicenseFiles(@NonNull LicenseDetector.Result license) {
-        List<String> files = new ArrayList<>(license.files.size());
-        for (Map.Entry<String, String> file : license.files.entrySet()) {
-            files.add(file.getValue() != null ? file.getKey() + " (" + file.getValue() + ")" : file.getKey());
-        }
-        new MaterialAlertDialogBuilder(requireActivity())
-                .setTitle(R.string.license_files)
-                .setItems(files.toArray(new String[0]), null)
-                .setPositiveButton(R.string.close, null)
-                .show();
+        AppInfoSectionsBuilder.showLicenseFiles(requireActivity(), license);
     }
 
     @GuardedBy("mListItems")
     private void addMediaCapture(@NonNull Context appContext) {
-        AppInfoViewModel.MediaCapture capture = mMediaCapture;
-        synchronized (mListItems) {
-            mListItems.add(ListItem.newGroupStart(appContext.getString(R.string.media_capture)));
-            if (capture == null) {
-                mListItems.add(ListItem.newRegularItem(appContext.getString(R.string.media_capture_screen),
-                        appContext.getString(R.string.media_capture_scanning)));
-                return;
-            }
-            // Screen
-            int screen;
-            if (Boolean.TRUE.equals(capture.secureWindowNow)) {
-                screen = R.string.media_capture_screen_blocked_now;
-            } else if (!capture.readable) {
-                screen = R.string.media_capture_unreadable;
-            } else if (MediaCaptureScanner.blocksScreenCapture(capture.flags)) {
-                screen = R.string.media_capture_screen_likely_blocked;
-            } else if ((capture.flags & MediaCaptureScanner.FLAG_HIDES_RECENTS) != 0) {
-                screen = R.string.media_capture_screen_hides_recents;
-            } else {
-                screen = R.string.media_capture_screen_no_evidence;
-            }
-            mListItems.add(ListItem.newSelectableRegularItem(appContext.getString(R.string.media_capture_screen),
-                    appContext.getString(screen)));
-            // Audio
-            String audio;
-            if (!capture.audioSupported) {
-                audio = appContext.getString(R.string.media_capture_audio_unsupported);
-            } else {
-                audio = appContext.getString(capture.audioAllowed ? R.string.media_capture_audio_allowed
-                        : R.string.media_capture_audio_blocked);
-                if ((capture.flags & MediaCaptureScanner.FLAG_AUDIO_CAPTURE_POLICY) != 0) {
-                    audio += "\n" + appContext.getString(R.string.media_capture_audio_policy_in_code);
-                }
-            }
-            mListItems.add(ListItem.newSelectableRegularItem(appContext.getString(R.string.media_capture_audio),
-                    audio));
-            // DRM
-            int drm = !capture.readable ? R.string.media_capture_unreadable
-                    : (capture.flags & MediaCaptureScanner.FLAG_DRM) != 0 ? R.string.media_capture_drm_found
-                    : R.string.media_capture_drm_none;
-            mListItems.add(ListItem.newSelectableRegularItem(appContext.getString(R.string.media_capture_drm),
-                    appContext.getString(drm)));
-        }
+        AppInfoSectionsBuilder.addMediaCapture(appContext, mListItems, mMediaCapture);
     }
 
     @Nullable
     private Path[] getSharedPrefs(@Nullable String sourceDir) {
-        if (sourceDir == null) return null;
-        try {
-            Path sharedPath = Paths.get(sourceDir).findFile("shared_prefs");
-            return sharedPath.listFiles();
-        } catch (FileNotFoundException e) {
-            return null;
-        }
-
+        return AppInfoSectionsBuilder.getSharedPrefs(sourceDir);
     }
 
     @Nullable
     private Path[] getDatabases(@Nullable String sourceDir) {
-        if (sourceDir == null) return null;
-        try {
-            Path sharedPath = Paths.get(sourceDir).findFile("databases");
-            return sharedPath.listFiles((dir, name) -> !(name.endsWith("-journal")
-                    || name.endsWith("-wal") || name.endsWith("-shm")));
-        } catch (FileNotFoundException e) {
-            return null;
-        }
+        return AppInfoSectionsBuilder.getDatabases(sourceDir);
     }
 
     @GuardedBy("mListItems")
@@ -4653,25 +3421,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         }
         PackageSizeInfo sizeInfo = appInfo.sizeInfo;
         if (sizeInfo == null) return;
-        synchronized (mListItems) {
-            mListItems.add(ListItem.newGroupStart(appContext.getString(R.string.storage_and_cache)));
-            mListItems.add(ListItem.newInlineItem(appContext.getString(R.string.app_size),
-                    getReadableSize(appContext, sizeInfo.codeSize)));
-            mListItems.add(ListItem.newInlineItem(appContext.getString(R.string.data_size),
-                    getReadableSize(appContext, sizeInfo.dataSize)));
-            mListItems.add(ListItem.newInlineItem(appContext.getString(R.string.cache_size),
-                    getReadableSize(appContext, sizeInfo.cacheSize)));
-            if (sizeInfo.obbSize != 0) {
-                mListItems.add(ListItem.newInlineItem(appContext.getString(R.string.obb_size),
-                        getReadableSize(appContext, sizeInfo.obbSize)));
-            }
-            if (sizeInfo.mediaSize != 0) {
-                mListItems.add(ListItem.newInlineItem(appContext.getString(R.string.media_size),
-                        getReadableSize(appContext, sizeInfo.mediaSize)));
-            }
-            mListItems.add(ListItem.newInlineItem(appContext.getString(R.string.total_size),
-                    getReadableSize(appContext, sizeInfo.getTotalSize())));
-        }
+        AppInfoSectionsBuilder.addStorageAndCacheItems(appContext, mListItems, sizeInfo);
     }
 
     @MainThread
@@ -4705,63 +3455,17 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     }
 
     @WorkerThread
-    private void recordFreezeHistory(boolean freeze, boolean success, @Nullable Throwable failure,
-                                     @NonNull String executionId) {
-        try {
-            Context context = mActivity != null ? mActivity : ContextUtils.getContext();
-            String operationLabel = context.getString(freeze ? R.string.freeze : R.string.unfreeze);
-            SingleAppActionHistoryItem item = new SingleAppActionHistoryItem(
-                    freeze ? SingleAppActionHistoryItem.ACTION_FREEZE : SingleAppActionHistoryItem.ACTION_UNFREEZE,
-                    operationLabel,
-                    mPackageName,
-                    mUserId,
-                    operationLabel,
-                    null);
-            OpHistoryManager.addHistoryItem(OpHistoryManager.HISTORY_TYPE_SINGLE_APP_ACTION, item, success,
-                    OperationJournalMetadata.forSingleAppAction(context, item, success,
-                            OperationJournalMetadata.RISK_MEDIUM, true, failure).withExecutionId(executionId));
-        } catch (Exception th) {
-            Log.e(TAG, "Could not record single-app operation history.", th);
-        }
-    }
-
-    @WorkerThread
     private void doFreeze(@FreezeUtils.FreezeMethod int freezeType, boolean remember) {
-        MutationRecorder recorder = MutationRecorder.forSystem(MutationRecorder.newExecutionId(),
-                MutationRecorder.singleOperation(SingleAppActionHistoryItem.ACTION_FREEZE));
-        MutationRecorder.Pending image = recorder.begin(mPackageName, mUserId, MutationState.KIND_FREEZE, "",
-                MutationState.requestedFreezeValue(freezeType));
-        try {
-            if (remember) {
-                FreezeUtils.storeFreezeMethod(mPackageName, freezeType);
-            } else {
-                FreezeUtils.deleteFreezeMethod(mPackageName);
-            }
-            FreezeUtils.freeze(mPackageName, mUserId, freezeType);
-            image.finish(true);
-            recordFreezeHistory(true, true, null, recorder.getExecutionId());
-        } catch (Exception th) {
-            Log.e(TAG, th);
-            image.finish(false);
-            recordFreezeHistory(true, false, th, recorder.getExecutionId());
+        Context context = mActivity != null ? mActivity : ContextUtils.getContext();
+        if (!AppInfoPackageActions.freeze(context, mPackageName, mUserId, freezeType, remember)) {
             ThreadUtils.postOnMainThread(() -> displayLongToast(R.string.failed_to_freeze, mAppLabel));
         }
     }
 
     @WorkerThread
     private void doUnfreeze() {
-        MutationRecorder recorder = MutationRecorder.forSystem(MutationRecorder.newExecutionId(),
-                MutationRecorder.singleOperation(SingleAppActionHistoryItem.ACTION_UNFREEZE));
-        MutationRecorder.Pending image = recorder.begin(mPackageName, mUserId, MutationState.KIND_FREEZE, "",
-                MutationState.UNFROZEN);
-        try {
-            FreezeUtils.unfreeze(mPackageName, mUserId);
-            image.finish(true);
-            recordFreezeHistory(false, true, null, recorder.getExecutionId());
-        } catch (Exception th) {
-            Log.e(TAG, th);
-            image.finish(false);
-            recordFreezeHistory(false, false, th, recorder.getExecutionId());
+        Context context = mActivity != null ? mActivity : ContextUtils.getContext();
+        if (!AppInfoPackageActions.unfreeze(context, mPackageName, mUserId)) {
             ThreadUtils.postOnMainThread(() -> displayLongToast(R.string.failed_to_unfreeze, mAppLabel));
         }
     }
@@ -4773,14 +3477,12 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
 
     @WorkerThread
     private void doHide(boolean hide) {
-        try {
-            PackageManagerCompat.hidePackage(mPackageName, mUserId, hide);
+        if (AppInfoPackageActions.hide(mPackageName, mUserId, hide)) {
             ThreadUtils.postOnMainThread(() -> {
                 UIUtils.displayShortToast(R.string.done);
                 refreshDetails();
             });
-        } catch (Throwable th) {
-            Log.e(TAG, th);
+        } else {
             ThreadUtils.postOnMainThread(() -> displayLongToast(hide
                     ? R.string.failed_to_hide
                     : R.string.failed_to_unhide, mAppLabel));
@@ -4844,100 +3546,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
     }
 
     private void displayInstallerDialog(@NonNull InstallSourceInfoCompat installSource) {
-        List<CharSequence> installerInfoList = new ArrayList<>(3);
-        List<String> packageNames = new ArrayList<>(3);
-        if (installSource.getInstallingPackageLabel() != null) {
-            CharSequence info = new SpannableStringBuilder(getSmallerText(getString(R.string.installer)))
-                    .append("\n")
-                    .append(getTitleText(requireContext(), installSource.getInstallingPackageLabel()))
-                    .append("\n")
-                    .append(installSource.getInstallingPackageName());
-            installerInfoList.add(info);
-            packageNames.add(installSource.getInstallingPackageName());
-        }
-        if (installSource.getInitiatingPackageLabel() != null) {
-            SpannableStringBuilder info = new SpannableStringBuilder(getSmallerText(getString(R.string.actual_installer)))
-                    .append("\n")
-                    .append(getTitleText(requireContext(), installSource.getInitiatingPackageLabel()))
-                    .append("\n")
-                    .append(installSource.getInitiatingPackageName());
-            // Append the initiating-package signing-cert SHA-256 (API 30+) so the
-            // user can match it against a known-good installer fingerprint without
-            // navigating to App Details for the installer itself. Defends the
-            // case where a malicious installer spoofs the label/name of a real
-            // store but signs with its own key.
-            String certDigest = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                    ? computeInitiatingCertSha256(installSource) : null;
-            if (certDigest != null) {
-                info.append("\n")
-                        .append(getSmallerText(getString(R.string.install_source_initiator_cert_sha256,
-                                certDigest)));
-            }
-            installerInfoList.add(info);
-            packageNames.add(installSource.getInitiatingPackageName());
-        }
-        if (installSource.getUpdateOwnerPackageLabel() != null) {
-            // Who may replace this app without asking again — not necessarily whoever installed it.
-            CharSequence info = new SpannableStringBuilder(getSmallerText(getString(R.string.update_owner)))
-                    .append("\n")
-                    .append(getTitleText(requireContext(), installSource.getUpdateOwnerPackageLabel()))
-                    .append("\n")
-                    .append(installSource.getUpdateOwnerPackageName());
-            installerInfoList.add(info);
-            packageNames.add(installSource.getUpdateOwnerPackageName());
-        }
-        if (installSource.getOriginatingPackageLabel() != null) {
-            CharSequence info = new SpannableStringBuilder(getSmallerText(getString(R.string.apk_source)))
-                    .append("\n")
-                    .append(getTitleText(requireContext(), installSource.getOriginatingPackageLabel()))
-                    .append("\n")
-                    .append(installSource.getOriginatingPackageName());
-            installerInfoList.add(info);
-            packageNames.add(installSource.getOriginatingPackageName());
-        }
-        new SearchableItemsDialogBuilder<>(requireContext(), installerInfoList)
-                .setTitle(R.string.installer)
-                .setOnItemClickListener((dialog, which, item) -> {
-                    String packageName = packageNames.get(which);
-                    Intent intent = AppDetailsActivity.getIntent(requireContext(), packageName, mUserId);
-                    startActivity(intent);
-                })
-                .setNegativeButton(R.string.close, null)
-                .show();
-    }
-
-    /**
-     * Compute a colon-separated SHA-256 hex digest of the initiating installer's
-     * first signing certificate, when available. Returns {@code null} when the
-     * signing info is absent (pre-API 30, side-loaded with no install session,
-     * or runtime failure) so the caller can omit the line entirely.
-     *
-     * <p>Match against a publisher's known-good fingerprint to detect a spoofed
-     * installer that wears a real store's label but signs with a different key.
-     */
-    @Nullable
-    @RequiresApi(Build.VERSION_CODES.P)
-    private static String computeInitiatingCertSha256(@NonNull InstallSourceInfoCompat installSource) {
-        android.content.pm.SigningInfo signingInfo = installSource.getInitiatingPackageSigningInfo();
-        if (signingInfo == null) return null;
-        try {
-            android.content.pm.Signature[] sigs = signingInfo.hasMultipleSigners()
-                    ? signingInfo.getApkContentsSigners()
-                    : signingInfo.getSigningCertificateHistory();
-            if (sigs == null || sigs.length == 0) return null;
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(sigs[0].toByteArray());
-            StringBuilder sb = new StringBuilder(digest.length * 3);
-            for (int i = 0; i < digest.length; ++i) {
-                if (i > 0) sb.append(':');
-                int v = digest[i] & 0xff;
-                sb.append(Character.forDigit(v >>> 4, 16));
-                sb.append(Character.forDigit(v & 0x0f, 16));
-            }
-            return sb.toString().toUpperCase(java.util.Locale.ROOT);
-        } catch (Exception t) {
-            return null;
-        }
+        AppInfoSectionsBuilder.displayInstallerDialog(requireContext(), installSource, mUserId);
     }
 
     /**

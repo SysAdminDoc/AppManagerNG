@@ -32,11 +32,11 @@ public class AppInfoFeatureDescriptionsTest {
         String intro = context.getString(R.string.sdk_sandbox_info) + "\n\n";
 
         assertEquals(intro + context.getString(R.string.sdk_sandbox_dialog_unsupported, 33),
-                AppInfoFragment.buildSdkSandboxMessage(context, SdkSandboxInfo.unsupported(33)));
+                AppInfoPlatformDialogs.buildSdkSandboxMessage(context, SdkSandboxInfo.unsupported(33)));
         assertEquals(intro + context.getString(R.string.sdk_sandbox_dialog_none),
-                AppInfoFragment.buildSdkSandboxMessage(context,
+                AppInfoPlatformDialogs.buildSdkSandboxMessage(context,
                         SdkSandboxInfo.fromRaw(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, Collections.emptyList())));
-        String declared = AppInfoFragment.buildSdkSandboxMessage(context,
+        String declared = AppInfoPlatformDialogs.buildSdkSandboxMessage(context,
                 SdkSandboxInfo.fromRaw(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, Collections.singletonList(
                         SdkSandboxInfo.SdkLibrary.fromRaw("com.example.ads", 42, null))));
         assertTrue(declared, declared.startsWith(intro + context.getString(R.string.sdk_sandbox_dialog_header)));
@@ -49,11 +49,11 @@ public class AppInfoFeatureDescriptionsTest {
         String intro = context.getString(R.string.health_connect_info) + "\n\n";
 
         assertEquals(intro + context.getString(R.string.health_connect_dialog_unsupported, 33),
-                AppInfoFragment.buildHealthConnectMessage(context, HealthConnectInfo.unsupported(33)));
+                AppInfoPlatformDialogs.buildHealthConnectMessage(context, HealthConnectInfo.unsupported(33)));
         assertEquals(intro + context.getString(R.string.health_connect_dialog_none),
-                AppInfoFragment.buildHealthConnectMessage(context,
+                AppInfoPlatformDialogs.buildHealthConnectMessage(context,
                         HealthConnectInfo.fromRaw(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, new String[0])));
-        String requested = AppInfoFragment.buildHealthConnectMessage(context,
+        String requested = AppInfoPlatformDialogs.buildHealthConnectMessage(context,
                 HealthConnectInfo.fromRaw(Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
                         new String[]{"android.permission.health.READ_STEPS"}));
         assertTrue(requested, requested.startsWith(intro

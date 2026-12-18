@@ -866,28 +866,28 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
                 detailsToggle = itemView.findViewById(R.id.details_toggle);
 
                 if (mRequestedProperty == ACTIVITIES) {
-                    textView1 = itemView.findViewById(R.id.taskAffinity);
-                    textView2 = itemView.findViewById(R.id.launchMode);
+                    textView1 = taskAffinityView;
+                    textView2 = launchModeView;
                     textView3 = itemView.findViewById(R.id.orientation);
                     textView4 = itemView.findViewById(R.id.softInput);
                 } else if (mRequestedProperty == SERVICES) {
                     textView1 = itemView.findViewById(R.id.orientation);
-                    itemView.findViewById(R.id.taskAffinity).setVisibility(View.GONE);
-                    itemView.findViewById(R.id.launchMode).setVisibility(View.GONE);
+                    taskAffinityView.setVisibility(View.GONE);
+                    launchModeView.setVisibility(View.GONE);
                     itemView.findViewById(R.id.softInput).setVisibility(View.GONE);
                     shortcutBtn.setVisibility(View.GONE);
                 } else if (mRequestedProperty == RECEIVERS) {
-                    textView1 = itemView.findViewById(R.id.taskAffinity);
-                    textView2 = itemView.findViewById(R.id.launchMode);
+                    textView1 = taskAffinityView;
+                    textView2 = launchModeView;
                     textView3 = itemView.findViewById(R.id.orientation);
                     textView4 = itemView.findViewById(R.id.softInput);
                     launchBtn.setVisibility(View.GONE);
                     shortcutBtn.setVisibility(View.GONE);
                 } else if (mRequestedProperty == PROVIDERS) {
-                    textView1 = itemView.findViewById(R.id.launchMode);
+                    textView1 = launchModeView;
                     textView2 = itemView.findViewById(R.id.orientation);
                     textView3 = itemView.findViewById(R.id.softInput);
-                    textView4 = itemView.findViewById(R.id.taskAffinity);
+                    textView4 = taskAffinityView;
                     launchBtn.setVisibility(View.GONE);
                     shortcutBtn.setVisibility(View.GONE);
                 }

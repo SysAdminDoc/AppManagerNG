@@ -26,15 +26,32 @@ public class CursorTableAdapter extends RecyclerView.Adapter<CursorTableAdapter.
     private List<List<String>> mRows = Collections.emptyList();
 
     public void submitResult(@NonNull ProviderQueryUtils.QueryResult result) {
+        int oldCount = getItemCount();
         mColumns = result.columns;
         mRows = result.rows;
-        notifyDataSetChanged();
+        int newCount = getItemCount();
+        notifyRangeChange(oldCount, newCount);
     }
 
     public void clear() {
+        int oldCount = getItemCount();
         mColumns = new String[0];
         mRows = Collections.emptyList();
-        notifyDataSetChanged();
+        if (oldCount > 0) {
+            notifyItemRangeRemoved(0, oldCount);
+        }
+    }
+
+    private void notifyRangeChange(int oldCount, int newCount) {
+        int common = Math.min(oldCount, newCount);
+        if (common > 0) {
+            notifyItemRangeChanged(0, common);
+        }
+        if (newCount > oldCount) {
+            notifyItemRangeInserted(oldCount, newCount - oldCount);
+        } else if (oldCount > newCount) {
+            notifyItemRangeRemoved(newCount, oldCount - newCount);
+        }
     }
 
     @NonNull

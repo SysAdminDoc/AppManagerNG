@@ -52,7 +52,7 @@ public final class SdkSandboxInfo {
         try {
             return fromManifest(Build.VERSION.SDK_INT, new ManifestParser(
                     ApkUtils.getManifestFromApk(new File(info.publicSourceDir))).parseUsesSdkLibraries());
-        } catch (Throwable ignore) { // ApkFileException extends Throwable, not Exception
+        } catch (Throwable ignore) { // Throwable: a broken APK can throw Errors too (out of memory, stack overflow)
             return fromRaw(Build.VERSION.SDK_INT, Collections.emptyList());
         }
     }

@@ -7,6 +7,7 @@ import android.annotation.UserIdInt;
 import android.app.ActivityManager;
 import android.app.Application;
 import android.app.ApplicationExitInfo;
+import android.app.ApplicationStartInfo;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -840,6 +841,13 @@ public class AppInfoViewModel extends AndroidViewModel {
                                     packageName, 0, 10, userId),
                             Collections.emptyList());
                 }
+                // recent process starts (Android 15+)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                    appInfo.recentStarts = ExUtils.requireNonNullElse(
+                            () -> ActivityManagerCompat.getHistoricalProcessStartReasons(
+                                    packageName, 10, userId),
+                            Collections.emptyList());
+                }
                 // pending job reasons (API 36)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
                     appInfo.pendingJobs = JobSchedulerCompat.getPendingJobs(
@@ -1020,6 +1028,8 @@ public class AppInfoViewModel extends AndroidViewModel {
         public int standbyBucket = -1;
         @NonNull
         public List<ApplicationExitInfo> recentExits = Collections.emptyList();
+        @NonNull
+        public List<ApplicationStartInfo> recentStarts = Collections.emptyList();
         @NonNull
         public List<JobSchedulerCompat.PendingJob> pendingJobs = Collections.emptyList();
         @NonNull

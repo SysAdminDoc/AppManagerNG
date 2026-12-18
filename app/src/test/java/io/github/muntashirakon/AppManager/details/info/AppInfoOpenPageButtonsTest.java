@@ -45,20 +45,20 @@ public class AppInfoOpenPageButtonsTest {
     public void anAppWithoutHealthPermissionsGetsNoButton() {
         registerPage(HEALTH_ACTION);
 
-        assertNull(AppInfoFragment.healthConnectPermissionsIntent(mContext,
+        assertNull(AppInfoPlatformDialogs.healthConnectPermissionsIntent(mContext,
                 HealthConnectInfo.fromRaw(U, new String[]{"android.permission.CAMERA"}), "com.example"));
     }
 
     @Test
     public void healthPermissionsWithoutAPageGetNoButton() {
-        assertNull(AppInfoFragment.healthConnectPermissionsIntent(mContext, healthApp(), "com.example"));
+        assertNull(AppInfoPlatformDialogs.healthConnectPermissionsIntent(mContext, healthApp(), "com.example"));
     }
 
     @Test
     public void healthPermissionsWithAPageOpenThatApp() {
         registerPage(HEALTH_ACTION);
 
-        Intent intent = AppInfoFragment.healthConnectPermissionsIntent(mContext, healthApp(), "com.example");
+        Intent intent = AppInfoPlatformDialogs.healthConnectPermissionsIntent(mContext, healthApp(), "com.example");
 
         assertNotNull(intent);
         assertEquals(HEALTH_ACTION, intent.getAction());
@@ -69,20 +69,20 @@ public class AppInfoOpenPageButtonsTest {
     public void anAppThatIsntAProviderGetsNoButton() {
         registerPage(CREDENTIAL_ACTION);
 
-        assertNull(AppInfoFragment.credentialProviderSettingsIntent(mContext,
+        assertNull(AppInfoPlatformDialogs.credentialProviderSettingsIntent(mContext,
                 CredentialProviderManifestInfo.fromRawRecords(U, Collections.emptyList())));
     }
 
     @Test
     public void aProviderWithoutASettingsPageGetsNoButton() {
-        assertNull(AppInfoFragment.credentialProviderSettingsIntent(mContext, provider()));
+        assertNull(AppInfoPlatformDialogs.credentialProviderSettingsIntent(mContext, provider()));
     }
 
     @Test
     public void aProviderWithASettingsPageOpensIt() {
         registerPage(CREDENTIAL_ACTION);
 
-        Intent intent = AppInfoFragment.credentialProviderSettingsIntent(mContext, provider());
+        Intent intent = AppInfoPlatformDialogs.credentialProviderSettingsIntent(mContext, provider());
 
         assertNotNull(intent);
         assertEquals(CREDENTIAL_ACTION, intent.getAction());

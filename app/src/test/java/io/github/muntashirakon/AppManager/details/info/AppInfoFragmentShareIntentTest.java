@@ -69,7 +69,7 @@ public class AppInfoFragmentShareIntentTest {
 
     @Test
     public void buildAppVerifierShareIntentUsesPackageThenColonSeparatedSha256() {
-        Intent intent = AppInfoFragment.buildAppVerifierShareIntent(" io.github.example.app ",
+        Intent intent = AppInfoPlatformDialogs.buildAppVerifierShareIntent(" io.github.example.app ",
                 "aa:bb:cc:dd");
 
         assertEquals(Intent.ACTION_SEND, intent.getAction());

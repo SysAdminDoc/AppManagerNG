@@ -52,7 +52,7 @@ public class AppInfoNewTagDialogTest {
     @Test
     public void anInvalidTagStaysForFixingAndAValidOneIsAdded() {
         List<String> added = new ArrayList<>();
-        AlertDialog dialog = AppInfoFragment.newTagDialog(mController.get(), added::add).create();
+        AlertDialog dialog = AppInfoTagAndNoteController.newTagDialog(mController.get(), added::add).create();
         dialog.show();
         idle();
         EditText input = dialog.findViewById(android.R.id.input);
