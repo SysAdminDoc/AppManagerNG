@@ -11,6 +11,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.muntashirakon.AppManager.logs.Log;
 
@@ -57,7 +59,40 @@ class NormalShell extends Runner {
         for (InputStream is : inputStreams) {
             job.add(is);
         }
-        Shell.Result result = job.exec();
+        Shell.Result result = execThroughInterrupts(job);
         return new Result(stdout, stderr, result.getCode());
+    }
+
+    /**
+     * Runs the job to the end even when this thread is interrupted, and keeps the interrupt for the caller.
+     *
+     * <p>libsu's {@code exec()} returns as soon as the waiting thread is interrupted (a screen cancelling its load
+     * with {@code Future.cancel(true)}), but leaves the job's output readers on the shell's shared streams. The next
+     * job then drops the rest of that output, end marker included, and a reader that never sees its marker blocks in
+     * {@code read()} holding the stream's lock. Every later command on this shell hangs behind it, and the Runner
+     * lock with it. The job runs on libsu's own task thread instead, which nothing here interrupts.
+     */
+    @WorkerThread
+    @NonNull
+    static Shell.Result execThroughInterrupts(@NonNull Shell.Job job) {
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<Shell.Result> result = new AtomicReference<>();
+        job.submit(Runnable::run, r -> {
+            result.set(r);
+            done.countDown();
+        });
+        boolean interrupted = false;
+        while (true) {
+            try {
+                done.await();
+                break;
+            } catch (InterruptedException e) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+        return result.get();
     }
 }

@@ -21,11 +21,17 @@ import org.robolectric.util.reflector.Direct;
 import org.robolectric.util.reflector.ForType;
 import org.robolectric.util.reflector.Static;
 
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Upstream App Manager #2048: libsu's default shell asks for root, so a no-root shell that went
@@ -116,6 +122,116 @@ public class NormalShellTest {
 
         assertTrue(shell.isRoot());
         assertEquals(Collections.singletonList("getShell"), sCalls);
+    }
+
+    @Test
+    public void aCallerInterruptedMidCommandWaitsForTheCommandAndKeepsItsInterrupt() throws Exception {
+        // A screen cancelling its load interrupts the thread while the shell still runs the command. Giving up
+        // there left the command's output readers on the shell and hung every later command (No-root mode).
+        LateJob job = new LateJob();
+        AtomicReference<Shell.Result> got = new AtomicReference<>();
+        AtomicBoolean keptInterrupt = new AtomicBoolean();
+        Thread caller = new Thread(() -> {
+            got.set(NormalShell.execThroughInterrupts(job));
+            keptInterrupt.set(Thread.currentThread().isInterrupted());
+        });
+        caller.start();
+        assertTrue(job.mSubmitted.await(5, TimeUnit.SECONDS));
+
+        caller.interrupt();
+        caller.join(300);
+        assertTrue("returned before the shell finished the command", caller.isAlive());
+
+        job.mFinish.countDown();
+        caller.join(5000);
+        assertFalse(caller.isAlive());
+        assertEquals(0, got.get().getCode());
+        assertEquals(Collections.singletonList("done"), got.get().getOut());
+        assertTrue(keptInterrupt.get());
+    }
+
+    @Test
+    public void aCallerInterruptedBeforeTheCommandStillRunsIt() {
+        LateJob job = new LateJob();
+        job.mFinish.countDown();
+        Thread.currentThread().interrupt();
+
+        Shell.Result result = NormalShell.execThroughInterrupts(job);
+
+        assertTrue(Thread.interrupted());
+        assertEquals(0, result.getCode());
+        assertEquals(Collections.singletonList("done"), result.getOut());
+    }
+
+    /** A job the shell finishes on its own thread once {@link #mFinish} opens, as libsu's task thread does. */
+    static final class LateJob extends Shell.Job {
+        final CountDownLatch mSubmitted = new CountDownLatch(1);
+        final CountDownLatch mFinish = new CountDownLatch(1);
+
+        @Override
+        public void submit(Executor executor, Shell.ResultCallback cb) {
+            mSubmitted.countDown();
+            new Thread(() -> {
+                try {
+                    mFinish.await();
+                } catch (InterruptedException e) {
+                    return;
+                }
+                Runnable deliver = () -> cb.onResult(new DoneResult());
+                if (executor != null) {
+                    executor.execute(deliver);
+                } else {
+                    deliver.run();
+                }
+            }).start();
+        }
+
+        @Override
+        public Shell.Result exec() {
+            throw new AssertionError("exec() gives up as soon as its thread is interrupted");
+        }
+
+        @Override
+        public Future<Shell.Result> enqueue() {
+            throw new AssertionError("enqueue() gives up as soon as its thread is interrupted");
+        }
+
+        @Override
+        public Shell.Job to(List<String> stdout) {
+            return this;
+        }
+
+        @Override
+        public Shell.Job to(List<String> stdout, List<String> stderr) {
+            return this;
+        }
+
+        @Override
+        public Shell.Job add(String... cmds) {
+            return this;
+        }
+
+        @Override
+        public Shell.Job add(InputStream in) {
+            return this;
+        }
+    }
+
+    static final class DoneResult extends Shell.Result {
+        @Override
+        public List<String> getOut() {
+            return Collections.singletonList("done");
+        }
+
+        @Override
+        public List<String> getErr() {
+            return Collections.emptyList();
+        }
+
+        @Override
+        public int getCode() {
+            return 0;
+        }
     }
 
     @Implements(Shell.class)
