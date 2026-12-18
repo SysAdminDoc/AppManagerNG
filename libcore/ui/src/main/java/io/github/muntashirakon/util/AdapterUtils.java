@@ -14,6 +14,7 @@ import androidx.collection.SimpleArrayMap;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -142,24 +143,29 @@ public final class AdapterUtils {
                                                 @NonNull List<T> baseList,
                                                 @Nullable List<T> newList,
                                                 @NonNull DiffUtil.ItemCallback<T> itemCallback) {
+        // The callback is read again while the result is dispatched (getChangePayload), after
+        // baseList has been refilled below, so it works on copies of both lists. A caller may
+        // also hand in baseList itself as newList.
+        final List<T> oldItems = new ArrayList<>(baseList);
+        final List<T> newItems = newList != null ? new ArrayList<>(newList) : null;
         DiffUtil.DiffResult result = DiffUtil.calculateDiff(new DiffUtil.Callback() {
             @Override
             public int getOldListSize() {
-                return baseList.size();
+                return oldItems.size();
             }
 
             @Override
             public int getNewListSize() {
-                return newList != null ? newList.size() : 0;
+                return newItems != null ? newItems.size() : 0;
             }
 
             @Override
             public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
-                if (newList == null) {
+                if (newItems == null) {
                     return false;
                 }
-                T oldItem = baseList.get(oldItemPosition);
-                T newItem = newList.get(newItemPosition);
+                T oldItem = oldItems.get(oldItemPosition);
+                T newItem = newItems.get(newItemPosition);
                 if (oldItem == newItem) {
                     return true;
                 }
@@ -171,11 +177,11 @@ public final class AdapterUtils {
 
             @Override
             public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
-                if (newList == null) {
+                if (newItems == null) {
                     return false;
                 }
-                T oldItem = baseList.get(oldItemPosition);
-                T newItem = newList.get(newItemPosition);
+                T oldItem = oldItems.get(oldItemPosition);
+                T newItem = newItems.get(newItemPosition);
                 if (oldItem == null || newItem == null) {
                     return oldItem == newItem;
                 }
@@ -185,11 +191,11 @@ public final class AdapterUtils {
             @Nullable
             @Override
             public Object getChangePayload(int oldItemPosition, int newItemPosition) {
-                if (newList == null) {
+                if (newItems == null) {
                     return STUB;
                 }
-                T oldItem = baseList.get(oldItemPosition);
-                T newItem = newList.get(newItemPosition);
+                T oldItem = oldItems.get(oldItemPosition);
+                T newItem = newItems.get(newItemPosition);
                 if (oldItem == null || newItem == null) {
                     return STUB;
                 }
@@ -198,8 +204,8 @@ public final class AdapterUtils {
             }
         });
         baseList.clear();
-        if (newList != null) {
-            baseList.addAll(newList);
+        if (newItems != null) {
+            baseList.addAll(newItems);
         }
         result.dispatchUpdatesTo(adapter);
     }
