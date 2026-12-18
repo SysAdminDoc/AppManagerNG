@@ -2,10 +2,10 @@
 
 ext {
     compile_sdk = 37
-    // Bumping min_sdk past 21 is a one-way door for users on API 21-22 devices and must follow
-    // docs/policy/minsdk-21-ceiling.md. Dependencies that have already dropped API 21-22 support
-    // are pinned to their last compatible release; see the ledger before raising any of them.
-    min_sdk = 21
+    // Floor lifted from 21 -> 23 on 2026-12-18 after forced-decision trigger fired
+    // (Guava CVE-2026-102554 / GHSA-xxph-c9ww-hj94 requires 33.7.2-android on minSdk 23).
+    // See docs/policy/minsdk-21-ceiling.md and docs/policy/2026-05-26-minsdk-23-decision.md.
+    min_sdk = 23
     target_sdk = 36
     build_tools = '36.1.0'
     ndk_version = '28.2.13676358'
@@ -15,16 +15,17 @@ ext {
     dependency_check_version = '13.0.0' // https://github.com/dependency-check/DependencyCheck - local dependency CVE audits; 13.0+ keeps grouped suppressions and unused-rule flags
 
     // Library dependencies
-    activity_version = "1.11.0" // API 21-22 support dropped in 1.12.x
-    androidx_core_version = "1.17.0" // 1.18+ requires compileSdk 36.1+; 1.19.0 raises core-ktx minSdk to 23 (blocked by minsdk-21 policy)
+    activity_version = "1.13.1"
+    androidx_collection_version = "1.5.0"
+    androidx_core_version = "1.19.1"
     annotation_version = "1.9.1"
     apksig_version = "4.4.0" // https://github.com/MuntashirAkon/apksig-android — v3.2 (hybrid PQC, Android 17) not yet supported; v3.2-signed APKs display as v3 (no crash). Bump when upstream adds isVerifiedUsingV32Scheme().
-    appcompat_version = "1.7.1" // https://developer.android.com/jetpack/androidx/releases/appcompat
+    appcompat_version = "1.8.0" // https://developer.android.com/jetpack/androidx/releases/appcompat
     arsclib_version = "V1.4.0" // https://github.com/REAndroid/ARSCLib/releases/tag/V1.4.0
     baksmali_version = "3.0.9" // https://github.com/google/smali/tags
-    biometric_version = "1.4.0-alpha04" // API 21-22 support dropped in 1.4.0-alpha05
+    biometric_version = "1.4.0-alpha07" // Last minSdk 23 release; 1.4.0-beta01+ raises minSdk to 24
     bouncycastle_version = "1.86" // https://www.bouncycastle.org/download/bouncy-castle-java — bcprov, bcpkix and bcutil share one release again; 1.86 fixes CVE-2026-17508.
-    dhizuku_api_version = "2.7.0" // https://github.com/iamr0s/Dhizuku-API (MIT). Declares minSdk 23: calls stay behind SDK_INT >= M, see docs/policy/minsdk-21-ceiling.md
+    dhizuku_api_version = "2.7.0" // https://github.com/iamr0s/Dhizuku-API (MIT)
     desugar_jdk_version = "2.1.5" // https://github.com/google/desugar_jdk_libs
     documentfile_version = "1.1.0" // AppCompat still includes the buggy implementation of documentfile library (1.0.0)
     duration_picker = "c3c89adf3d" // https://github.com/MuntashirAkon/time-duration-picker
@@ -32,37 +33,34 @@ ext {
     gson_version = "2.14.0" // https://github.com/google/gson — built-in java.time adapters (drops `--add-opens` requirement on JDK17), strict duplicate-JSON-key handling (malformed profile / debloat-list / backup manifest with `{"foo": null, "foo": …}` now throws instead of silently overwriting)
     hiddenapibypass_version = "6.1" // https://github.com/LSPosed/AndroidHiddenApiBypass
     json_version = "20251224" // JVM org.json implementation for local unit tests; Android supplies org.json at runtime
-    guava_version = "32.1.3-android" // WorkManager exposes ListenableFuture; compile against Guava because runtime already packages it via smali/editor deps. Also constrains the smali-supplied runtime copy up from 31.1-android (GHSA-7g45-4rm6-3mm3, GHSA-5mg8-w23w-74h3)
-    // Guava held at 32.1.3 against GHSA-xxph-c9ww-hj94 (CVE-2026-102554): CompactHashMap, CompactHashSet and MapMakerInternalMap
-    // allocate without a bound while Java-deserializing, so a crafted stream ends in OutOfMemoryError (availability only). The fix
-    // is 33.7.2, but guava-android needs API 23 from 33.5.0. CompactHashMap ships, renamed by R8. NG never deserializes outside data
-    // itself, but on Android 12 and older an Intent's extras Bundle is unparceled whole on first access, so another app could crash
-    // NG with a crafted Serializable extra. NVD still had the CVE awaiting analysis with no CPE on 2026-11-14, so the CVE gate can't
-    // report it yet; give it a "held" disposition in config/dependency-cve-dispositions.json with this text once the gate lists it.
+    guava_version = "33.7.2-android" // Fixes GHSA-xxph-c9ww-hj94 (CVE-2026-102554) unlocked by minSdk 23; also constrains smali-dexlib2's runtime copy (GHSA-7g45-4rm6-3mm3, GHSA-5mg8-w23w-74h3)
     protobuf_version = "3.25.5" // Constrains the jadx/aapt2-proto-supplied runtime copy up from 3.22.3 (GHSA-735f-pc8j-v9w8); not a direct dependency
     jadx_version = "1.4.7" // https://github.com/MuntashirAkon/jadx-android — CVE-2024-32653 affects jadx-gui's ADB launch action; AppManagerNG ships only jadx-core/dex-input
     jb_annotation_version = "26.1.0" // https://github.com/JetBrains/java-annotations (Compile-only)
     libadb_version = "3.1.1" // https://github.com/MuntashirAkon/libadb-android
     libsu_version = "6.0.0" // https://github.com/topjohnwu/libsu
-    material_version = "1.13.0" // https://github.com/material-components/material-components-android — 1.14.0+ raises minSdkVersion to 23; the ceiling dep that, if unblocked, lets activity/biometric/room/webkit lines move in lockstep. See docs/policy/minsdk-21-ceiling.md
+    material_version = "1.14.0" // https://github.com/material-components/material-components-android — unlocked by minSdk 23
     preferences_version = "1.2.1"
-    refine_version = "4.0.0" // https://github.com/RikkaApps/HiddenApiRefinePlugin
-    room_version = "2.7.2" // API 21-22 support dropped in 2.8.x
+    profileinstaller_version = "1.4.1" // Installs ART baseline profiles for sideloaded / F-Droid builds
+    refine_version = "4.0.0" // https://github.com/RikkaApps/HiddenApiRefinePlugin — 4.4.0 ASM-transforms signed Conscrypt jars on unitTest classpath, breaking Robolectric JarVerifier
+    room_version = "2.8.5"
     shizuku_version = "13.1.5" // https://github.com/RikkaApps/Shizuku-API — UserService binder path for rootless privileged mode
     simplemagic_version = "1.17" // https://github.com/j256/simplemagic
-    sora_editor_version = "0.24.6" // Last API 21-compatible release before upstream raises minSdk to 23
+    sora_editor_version = "0.24.6" // Pinned at 0.24.6 (0.24.7 intentionally deferred per RESEARCH.md)
     speed_dial_version = "3.3.0" // https://github.com/leinardi/FloatingActionButtonSpeedDial
     splashscreen_version = "1.2.0"
     sun_security_version = "1.1" // https://github.com/MuntashirAkon/sun-security-android
     swipe_refresh_version = "1.2.0"
     unapkm_version = "v1.4" // https://github.com/MuntashirAkon/unapkm-android
-    webkit_version = "1.14.0" // API 21-22 support dropped in 1.15.x
-    window_version = "1.4.0" // https://developer.android.com/jetpack/androidx/releases/window — latest Activity Embedding stable line compatible with minSdk 21
-    work_version = "2.10.5" // https://developer.android.com/jetpack/androidx/releases/work — 2.11.x raises minSdk to 23; keep 2.10.x for API 21-22. 2.11.1 and 2.11.2 fixed the network constraint passing while the app's network is blocked (b/465016918, b/445324855), which AutoBackupWorker.hasUsableNetwork checks for itself on every version; 2.11.2 also fixed a SecurityException reading the network state (b/480123154) and periodic work that throws never running again (b/443879071)
+    webkit_version = "1.15.0" // Last minSdk 23 release; 1.16.0+ raises minSdk to 24
+    window_version = "1.4.0" // https://developer.android.com/jetpack/androidx/releases/window — Activity Embedding stable line
+    work_version = "2.11.2" // Fixes network-blocked constraint (b/465016918, b/445324855), network-state SecurityException (b/480123154), and throwing periodic work stopping (b/443879071)
     zstd_version = "1.5.7-11" // https://github.com/luben/zstd-jni
 
     // Test dependencies
     androidx_test_core_version = "1.6.1"
+    androidx_test_ext_junit_version = "1.2.1"
+    androidx_test_runner_version = "1.6.2"
     benchmark_version = "1.4.1"
     jazzer_version = "0.30.0" // https://github.com/CodeIntelligenceTesting/jazzer — Apache-2.0, deterministic local import-parser fuzzing
     junit_version = "4.13.2" // https://github.com/junit-team/junit4

@@ -11,13 +11,12 @@ android {
 
     defaultConfig {
         minSdk = min_sdk
-        targetSdk = target_sdk
     }
 
     compileOptions {
         encoding = "UTF-8"
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
         aidl = true
@@ -28,4 +27,6 @@ dependencies {
     compileOnly project(path: ':hiddenapi')
 
     implementation "androidx.annotation:annotation:${annotation_version}"
+
+    testImplementation "junit:junit:${junit_version}"
 }

@@ -35,14 +35,14 @@ Run narrower module checks when touching only a library module. For docs-only
 changes, run:
 
 ```bash
-./gradlew :docs:buildDocs
+./gradlew :docs:buildDebugDocs
 ```
 
 ## Patch Standards
 
 - Use the existing Android Views + Material Components architecture. This project
   is not a Compose app.
-- Keep `minSdk = 21` unless a coordinated roadmap decision raises the floor.
+- Keep `minSdk = 23` unless a coordinated roadmap decision raises the floor.
 - Do not change `applicationId`, signing, release keys, package names, or fork
   attribution as drive-by cleanup.
 - Do not add network behavior to the `floss` flavor. Optional online features

@@ -9,7 +9,7 @@ Requirements
 
 * **Hardware:** Any computer with 8 GB RAM and 20 GB storage
 * **Operating system:** Windows, Linux, macOS, or WSL
-* **Software:** Android Studio/IntelliJ IDEA, Gradle, Latex, pandoc, JDK 21+
+* **Software:** Android Studio/IntelliJ IDEA, Gradle, JDK 21+
 * **Active network connection:** Depending on your development environment,
   you may need at least 20 GB data package.
 
@@ -89,12 +89,9 @@ Create Bundled App
 
 To create a bundled app in APKS format, run the following command::
 
-  ./scripts/aab_to_apks.sh type
+  ./scripts/build_accrescent_apks.sh
 
-Replace ``type`` with ``release`` or ``debug`` based on your requirements.
-It will ask for KeyStore credentials interactively.
-
-The script above will also generate a universal APK.
+See ``scripts/build_accrescent_apks.sh`` for flavor and signing environment variables.
 
 .. _bundletool-all.jar: https://github.com/google/bundletool
 
@@ -103,7 +100,7 @@ Build documentation
 ===================
 Run::
 
-  ./gradlew :docs:buildDocs
+  ./gradlew :docs:buildDebugDocs
 
 The packaged manual is generated from ``docs/raw`` into the ``docs`` Android
 library module during the normal app build.

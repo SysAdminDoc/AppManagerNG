@@ -38,18 +38,18 @@ android {
 
     compileOptions {
         encoding = 'UTF-8'
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
 dependencies {
     implementation project(':libcore:compat')
-    implementation "androidx.collection:collection:1.5.0"
+    implementation "androidx.collection:collection:${androidx_collection_version}"
     implementation "androidx.benchmark:benchmark-junit4:${benchmark_version}"
     implementation "androidx.benchmark:benchmark-macro-junit4:${benchmark_version}"
-    implementation "androidx.test:runner:1.6.2"
-    implementation "androidx.test.ext:junit:1.2.1"
+    implementation "androidx.test:runner:${androidx_test_runner_version}"
+    implementation "androidx.test.ext:junit:${androidx_test_ext_junit_version}"
     implementation "androidx.test.uiautomator:uiautomator:${uiautomator_version}"
     implementation "junit:junit:${junit_version}"
 }

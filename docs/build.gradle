@@ -11,83 +11,79 @@ android {
 
     defaultConfig {
         minSdk = min_sdk
-        targetSdk = target_sdk
     }
 
     compileOptions {
         encoding = "UTF-8"
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
-tasks.register('buildDocs') {
-    doLast {
-        println("=== docs: start ===")
-        File resFolder = file("${projectDir}/src/main/res")
-        File assetsFolder = file("${projectDir}/src/main/assets")
-        File docsFolder = file("${projectDir}/raw")
-        List<String> supportedLanguages = ['de', 'es', 'ja', 'ru', 'zh-rCN']
+abstract class BuildDocsResourcesTask extends DefaultTask {
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getRawDocsDir()
 
-        mkdir resFolder
-        mkdir assetsFolder
-        delete file("${assetsFolder}/docs")
+    @Input
+    abstract ListProperty<String> getSupportedLanguages()
 
-        Closure<String> rewriteDocsPaths = { String line ->
-            line.replace('src="../images/', 'src="')
-                    .replace('href="../css/', 'href="')
-                    .replace('data="../images/', 'data="')
-        }
+    @OutputDirectory
+    abstract DirectoryProperty getOutputResDir()
 
-        File rawFolder = file("${resFolder}/raw")
-        mkdir rawFolder
-        copy {
-            from "${docsFolder}/css"
-            into rawFolder
-        }
-        copy {
-            from "${docsFolder}/images"
-            into rawFolder
-        }
-        copy {
-            from "${docsFolder}/en/index.html"
-            into rawFolder
-            filter { String line -> rewriteDocsPaths(line) }
-        }
+    @TaskAction
+    void generate() {
+        File docsFolder = rawDocsDir.get().asFile
+        File resFolder = outputResDir.get().asFile
+        resFolder.deleteDir()
+        File rawFolder = new File(resFolder, 'raw')
+        rawFolder.mkdirs()
 
-        supportedLanguages.each { lang ->
-            File localizedRawFolder = file("${resFolder}/raw-${lang}")
-            mkdir localizedRawFolder
-            copy {
-                from "${docsFolder}/${lang}/index.html"
-                into localizedRawFolder
-                filter { String line -> rewriteDocsPaths(line) }
+        def copyDir = { File src, File dst ->
+            if (!src.isDirectory()) return
+            src.listFiles()?.sort { it.name }?.each { File f ->
+                if (f.isFile()) {
+                    new File(dst, f.name).bytes = f.bytes
+                }
             }
         }
-        println("=== docs: finish ===")
+        copyDir(new File(docsFolder, 'css'), rawFolder)
+        copyDir(new File(docsFolder, 'images'), rawFolder)
+
+        def rewriteAndCopyHtml = { File src, File dstDir ->
+            dstDir.mkdirs()
+            String text = src.getText('UTF-8')
+                    .replace('src="../images/', 'src="')
+                    .replace('href="../css/', 'href="')
+                    .replace('data="../images/', 'data="')
+            new File(dstDir, 'index.html').setText(text, 'UTF-8')
+        }
+        rewriteAndCopyHtml(new File(docsFolder, 'en/index.html'), rawFolder)
+        supportedLanguages.get().each { String lang ->
+            rewriteAndCopyHtml(new File(docsFolder, "${lang}/index.html"), new File(resFolder, "raw-${lang}"))
+        }
     }
 }
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def docsTask = tasks.register("build${variant.name.capitalize()}Docs", BuildDocsResourcesTask) {
+            rawDocsDir.set(layout.projectDirectory.dir('raw'))
+            supportedLanguages.set(['de', 'es', 'ja', 'ru', 'zh-rCN'])
+            outputResDir.set(layout.buildDirectory.dir("generated/docs-res/${variant.name}"))
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(docsTask, { it.outputResDir })
+    }
+}
+
+def legacyResDir = layout.projectDirectory.dir('src/main/res').asFile
 
 tasks.register('cleanupDocs') {
     doLast {
-        File file = new File("${rootProject.projectDir.absolutePath}/docs/src/main/res")
-        if (file.exists()) {
-            deleteDir(file)
+        if (legacyResDir.exists()) {
+            legacyResDir.deleteDir()
         }
     }
 }
 
-def deleteDir(File dir) {
-    if (dir != null && dir.isDirectory()) {
-        String[] children = dir.list()
-        if (children == null) return false
-        for (String child : children) {
-            boolean success = deleteDir(new File(dir, child))
-            if (!success) return false
-        }
-        return dir.delete()
-    } else if (dir != null && dir.isFile()) {
-        return dir.delete()
-    } else return false
-}
-
-preBuild.dependsOn buildDocs
 clean.dependsOn cleanupDocs

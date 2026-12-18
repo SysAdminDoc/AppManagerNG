@@ -1,7 +1,3 @@
-# Specify compression level
--optimizationpasses 5
-# Algorithm for confusion
--optimizations !code/simplification/arithmetic,!field/*,!class/merging/*
 # Allow access to and modification of classes and class members with modifiers during optimization
 -allowaccessmodification
 # Rename file source to "Sourcefile" string
@@ -69,8 +65,6 @@
     void onLowMemory();
     void onConfigurationChanged(android.content.res.Configuration);
 }
-# Don't minify debug-sepcific resource file
--keep public class io.github.muntashirakon.AppManager.debug.R$raw {*;}
 # Don't minify OpenPGP API
 -keep public class org.openintents.openpgp.IOpenPgpService { *; }
 -keep public class org.openintents.openpgp.IOpenPgpService2 { *; }

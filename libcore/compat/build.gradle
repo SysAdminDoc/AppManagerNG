@@ -11,16 +11,17 @@ android {
 
     defaultConfig {
         minSdk = min_sdk
-        targetSdk = target_sdk
     }
 
     compileOptions {
         encoding = "UTF-8"
+        // Compiles against :hiddenapi (android.system stubs); stay on Java 8 for JPMS compatibility.
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
     }
 
     testOptions {
+        targetSdk = target_sdk
         unitTests {
             includeAndroidResources = true
         }

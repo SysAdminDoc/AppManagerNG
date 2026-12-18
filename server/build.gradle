@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-
 import javax.inject.Inject
 import java.nio.file.Files
 import java.util.stream.Collectors
@@ -16,11 +15,11 @@ android {
 
     defaultConfig {
         minSdk = min_sdk
-        targetSdk = target_sdk
     }
 
     compileOptions {
         encoding = "UTF-8"
+        // Compiles against :hiddenapi (android.system stubs); stay on Java 8 for JPMS compatibility.
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
     }
@@ -36,22 +35,112 @@ dependencies {
     testImplementation "junit:junit:${junit_version}"
 }
 
-// https://docs.gradle.org/current/userguide/service_injection.html#execoperations
-interface InjectedExecOps {
+abstract class CreateServerJarsTask extends DefaultTask {
     @Inject
-    ExecOperations getExecOps()
-}
+    abstract ExecOperations getExecOps()
 
-def sortedClassFiles(File directory, Closure include) {
-    def names
-    try (def entries = Files.list(directory.toPath())) {
-        names = entries
-                .filter { path -> include.call(path) }
-                .map { path -> path.fileName.toString() }
-                .sorted()
-                .collect(Collectors.toList())
+    @Input
+    abstract Property<String> getBuildTypeName()
+
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getServerClassDir()
+
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getLibserverClassDir()
+
+    @Input
+    abstract Property<String> getSdkDirPath()
+
+    @Input
+    abstract Property<String> getBuildToolsVer()
+
+    @Input
+    abstract Property<Integer> getTargetSdkVer()
+
+    @Internal
+    abstract DirectoryProperty getD8ArgsDir()
+
+    @Internal
+    abstract DirectoryProperty getWorkingDirectory()
+
+    @OutputFile
+    abstract RegularFileProperty getAmJarFile()
+
+    @OutputFile
+    abstract RegularFileProperty getMainJarFile()
+
+    private static List<String> sortedClassFiles(File directory, Closure<Boolean> include) {
+        List<String> names
+        try (def entries = Files.list(directory.toPath())) {
+            names = entries
+                    .filter { path -> include.call(path) }
+                    .map { path -> path.fileName.toString() }
+                    .sorted()
+                    .collect(Collectors.toList())
+        }
+        return names.collect { name -> directory.toPath().resolve(name).toString() }
     }
-    return names.collect { name -> directory.toPath().resolve(name).toString() }
+
+    @TaskAction
+    void buildJars() {
+        String sdkPath = sdkDirPath.get()
+        String bt = buildToolsVer.get()
+        String androidJar = "${sdkPath}/platforms/android-${targetSdkVer.get()}/android.jar"
+        File amJar = amJarFile.get().asFile
+        File mainJar = mainJarFile.get().asFile
+        amJar.parentFile.mkdirs()
+        mainJar.parentFile.mkdirs()
+
+        File d8Executable = new File("${sdkPath}/build-tools/${bt}/d8")
+        if (!d8Executable.exists()) {
+            d8Executable = new File("${sdkPath}/build-tools/${bt}/d8.bat")
+        }
+        File javaExecutable = new File("${System.getProperty('java.home')}/bin/java")
+        if (!javaExecutable.exists()) {
+            javaExecutable = new File("${System.getProperty('java.home')}/bin/java.exe")
+        }
+        File d8Jar = new File(d8Executable.parentFile, "lib/d8.jar")
+        File argsDir = d8ArgsDir.get().asFile
+        File workDir = workingDirectory.get().asFile
+
+        def runD8 = { String name, List<String> arguments ->
+            File argumentFile = new File(argsDir, "${name}.args")
+            argumentFile.parentFile.mkdirs()
+            argumentFile.setText(arguments.join(System.lineSeparator()) + System.lineSeparator(), "UTF-8")
+            try {
+                execOps.exec {
+                    workingDir = workDir
+                    if (d8Executable.name.toLowerCase().endsWith('.bat') && d8Jar.exists()) {
+                        executable = javaExecutable
+                        args = ['-Xmx1024M', '-Xss1m', '-cp', d8Jar.absolutePath,
+                                'com.android.tools.r8.D8', "@${argumentFile.absolutePath}"]
+                    } else {
+                        executable = d8Executable
+                        args = ["@${argumentFile.absolutePath}"]
+                    }
+                }
+            } finally {
+                argumentFile.delete()
+            }
+        }
+
+        File srvDir = serverClassDir.get().asFile
+        File libDir = libserverClassDir.get().asFile
+
+        def amArgs = ['--release', '--output', amJar.absolutePath, '--classpath', androidJar]
+        amArgs.addAll(sortedClassFiles(libDir) { !it.fileName.toString().startsWith("IRootServiceManager") })
+        amArgs.addAll(sortedClassFiles(srvDir) { !it.fileName.toString().startsWith("RootServiceMain") })
+        runD8("am-${buildTypeName.get()}", amArgs)
+
+        def mainArgs = ['--release', '--output', mainJar.absolutePath, '--classpath', androidJar]
+        mainArgs.addAll(sortedClassFiles(libDir) {
+            it.fileName.toString().startsWith("IRootServiceManager") || it.fileName.toString().startsWith("ServerUtils")
+        })
+        mainArgs.addAll(sortedClassFiles(srvDir) { it.fileName.toString().startsWith("RootServiceMain") })
+        runD8("main-${buildTypeName.get()}", mainArgs)
+    }
 }
 
 androidComponents {
@@ -61,77 +150,21 @@ androidComponents {
         String variantName = variant.name
         String variantTaskName = variantName.capitalize()
         String buildTypeTaskName = buildType.capitalize()
-        File projectRoot = project.rootDir
-        String rootDir = projectRoot.absolutePath
-        // Resolved here: a task action that reads Task.project fails in Gradle 10
-        File d8ArgsDir = project.layout.buildDirectory.dir("tmp/d8").get().asFile
+        String serverPkg = "io/github/muntashirakon/AppManager/server"
+        String intermediatePath = "build/intermediates/javac/${variantName}/compile${variantTaskName}JavaWithJavac/classes"
 
-        def injected = project.objects.newInstance(InjectedExecOps)
-        def jarTask = tasks.register("create${buildTypeTaskName}ServerJars") {
-            doLast {
-                println("Build type: ${buildType}")
-
-                String serverPkg = "io/github/muntashirakon/AppManager/server"
-                String intermediatePath = "build/intermediates/javac/${variantName}/compile${variantTaskName}JavaWithJavac/classes"
-                String serverClassDir = "${rootDir}/server/${intermediatePath}/${serverPkg}/"
-                String libserverClassDir = "${rootDir}/libserver/${intermediatePath}/${serverPkg}/common"
-                String sdkPath = sdkDirectory.get().asFile.absolutePath
-                String androidJar = "${sdkPath}/platforms/android-${target_sdk}/android.jar"
-                String amJar = "${rootDir}/app/src/main/assets/am.jar"
-                String mainJar = "${rootDir}/app/src/main/assets/main.jar"
-                File d8Executable = file("${sdkPath}/build-tools/${build_tools}/d8")
-                if (!d8Executable.exists()) {
-                    d8Executable = file("${sdkPath}/build-tools/${build_tools}/d8.bat")
-                }
-                File javaExecutable = file("${System.getProperty('java.home')}/bin/java")
-                if (!javaExecutable.exists()) {
-                    javaExecutable = file("${System.getProperty('java.home')}/bin/java.exe")
-                }
-                File d8Jar = file("${d8Executable.parentFile}/lib/d8.jar")
-
-                def runD8 = { String name, List<String> arguments ->
-                    File argumentFile = new File(d8ArgsDir, "${name}.args")
-                    argumentFile.parentFile.mkdirs()
-                    argumentFile.setText(arguments.join(System.lineSeparator()) + System.lineSeparator(), "UTF-8")
-                    try {
-                        injected.execOps.exec {
-                            workingDir = projectRoot
-                            if (d8Executable.name.toLowerCase().endsWith('.bat') && d8Jar.exists()) {
-                                executable = javaExecutable
-                                args = ['-Xmx1024M', '-Xss1m', '-cp', d8Jar.absolutePath,
-                                        'com.android.tools.r8.D8', "@${argumentFile.absolutePath}"]
-                            } else {
-                                executable = d8Executable
-                                args = ["@${argumentFile.absolutePath}"]
-                            }
-                        }
-                    } finally {
-                        argumentFile.delete()
-                    }
-                }
-
-                println("Creating am.jar...")
-                def buildArgs = ['--release', '--output', amJar, '--classpath', androidJar]
-                buildArgs.addAll(sortedClassFiles(new File(libserverClassDir)) {
-                    !it.fileName.toString().startsWith("IRootServiceManager")
-                })
-                buildArgs.addAll(sortedClassFiles(new File(serverClassDir)) {
-                    !it.fileName.toString().startsWith("RootServiceMain")
-                })
-                runD8("am", buildArgs)
-                println("Created ${amJar}")
-
-                println("Creating main.jar...")
-                buildArgs = ['--release', '--output', mainJar, '--classpath', androidJar]
-                buildArgs.addAll(sortedClassFiles(new File(libserverClassDir)) {
-                    it.fileName.toString().startsWith("IRootServiceManager") || it.fileName.toString().startsWith("ServerUtils")
-                })
-                buildArgs.addAll(sortedClassFiles(new File(serverClassDir)) {
-                    it.fileName.toString().startsWith("RootServiceMain")
-                })
-                runD8("main", buildArgs)
-                println("Created ${mainJar}")
-            }
+        def jarTask = tasks.register("create${buildTypeTaskName}ServerJars", CreateServerJarsTask) {
+            dependsOn("compile${variantTaskName}JavaWithJavac", ":libserver:compile${variantTaskName}JavaWithJavac")
+            buildTypeName.set(buildType)
+            serverClassDir.set(layout.projectDirectory.dir("${intermediatePath}/${serverPkg}"))
+            libserverClassDir.set(rootProject.layout.projectDirectory.dir("libserver/${intermediatePath}/${serverPkg}/common"))
+            sdkDirPath.set(sdkDirectory.map { it.asFile.absolutePath })
+            buildToolsVer.set(build_tools.toString())
+            targetSdkVer.set(target_sdk as Integer)
+            d8ArgsDir.set(layout.buildDirectory.dir("tmp/d8"))
+            workingDirectory.set(rootProject.layout.projectDirectory)
+            amJarFile.set(rootProject.layout.projectDirectory.file("app/src/main/assets/am.jar"))
+            mainJarFile.set(rootProject.layout.projectDirectory.file("app/src/main/assets/main.jar"))
         }
         tasks.matching { task -> task.name == "compile${variantTaskName}JavaWithJavac" }.configureEach {
             finalizedBy(jarTask)

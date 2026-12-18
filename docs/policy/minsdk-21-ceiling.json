@@ -1,54 +1,60 @@
 {
   "schema_version": 1,
-  "min_sdk": 21,
+  "min_sdk": 23,
   "pins": [
     {
       "variable": "material_version",
       "dependency": "Material Components",
-      "max_version": "1.13.0",
-      "first_incompatible_version": "1.14.0"
+      "max_version": "1.14.0",
+      "first_incompatible_version": "99.0.0"
     },
     {
       "variable": "activity_version",
       "dependency": "AndroidX Activity",
-      "max_version": "1.11.0",
-      "first_incompatible_version": "1.12.0"
+      "max_version": "1.13.1",
+      "first_incompatible_version": "99.0.0"
     },
     {
       "variable": "biometric_version",
       "dependency": "AndroidX Biometric",
-      "max_version": "1.4.0-alpha04",
-      "first_incompatible_version": "1.4.0-alpha05"
+      "max_version": "1.4.0-alpha07",
+      "first_incompatible_version": "1.4.0-beta01"
     },
     {
       "variable": "room_version",
       "dependency": "AndroidX Room",
-      "max_version": "2.7.2",
-      "first_incompatible_version": "2.8.0"
+      "max_version": "2.8.5",
+      "first_incompatible_version": "99.0.0"
     },
     {
       "variable": "webkit_version",
       "dependency": "AndroidX WebKit",
-      "max_version": "1.14.0",
-      "first_incompatible_version": "1.15.0"
+      "max_version": "1.15.0",
+      "first_incompatible_version": "1.16.0"
     },
     {
       "variable": "sora_editor_version",
       "dependency": "Sora Editor",
       "max_version": "0.24.6",
-      "first_incompatible_version": "0.25.0"
+      "first_incompatible_version": "99.0.0"
     },
     {
       "variable": "work_version",
       "dependency": "AndroidX WorkManager",
-      "max_version": "2.10.5",
-      "first_incompatible_version": "2.11.0"
+      "max_version": "2.11.2",
+      "first_incompatible_version": "99.0.0"
     },
     {
       "variable": "androidx_core_version",
       "dependency": "AndroidX Core",
-      "max_version": "1.17.0",
-      "first_incompatible_version": "1.19.0"
+      "max_version": "1.19.1",
+      "first_incompatible_version": "99.0.0"
+    },
+    {
+      "variable": "guava_version",
+      "dependency": "Guava",
+      "max_version": "33.7.2-android",
+      "first_incompatible_version": "99.0.0"
     }
   ]
 }

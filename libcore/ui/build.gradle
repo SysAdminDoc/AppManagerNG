@@ -11,15 +11,14 @@ android {
 
     defaultConfig {
         minSdk = min_sdk
-        targetSdk = target_sdk
 
         consumerProguardFiles 'consumer-rules.pro'
     }
 
     compileOptions {
         encoding = "UTF-8"
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 }
 

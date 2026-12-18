@@ -11,10 +11,11 @@ android {
 
     defaultConfig {
         minSdk = min_sdk
-        targetSdk = target_sdk
     }
 
     compileOptions {
+        // Must stay on Java 8 source/target: Android's core-for-system-modules.jar places
+        // android.system inside java.base, so Java 9+ rejects stubs in package android.system.
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
     }

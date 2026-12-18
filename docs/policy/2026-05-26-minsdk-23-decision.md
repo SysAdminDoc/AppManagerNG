@@ -2,11 +2,11 @@
 
 # minSdk 21 -> 23 Decision Memo
 
-Date: 2026-05-26 (original); 2026-06-16 (v0.7 reaffirmation).
+Date: 2026-05-26 (original); 2026-06-16 (v0.7 reaffirmation); 2026-12-18 (executed).
 Owners: project maintainers.
-Status: **recommend deferring the floor lift through v0.7.x; reopen when a
-forced-decision trigger fires (defined below) or at the next scheduled
-review on 2026-09-01**.
+Status: **executed on 2026-12-18. `min_sdk` went from 21 to 23.** This replaces the
+v0.7.x deferral below. [`minsdk-21-ceiling.md`](minsdk-21-ceiling.md) has the ledger for
+the `minSdk = 23` floor and the `minSdk 24+` pins.
 
 ## Why this memo exists
 
@@ -136,9 +136,8 @@ true:
 - A future Android platform change makes API 21-22 untestable in CI (e.g.
   Google stops publishing the API-21 emulator system image, breaks AGP
   support, or removes the SDK component from the Maven distribution). The
-  Android 17 emulator gate
-  ([`.github/workflows/android17-emulator.yml`](../../.github/workflows/android17-emulator.yml))
-  is the canary for this trigger.
+  Android 17 emulator gate (`.github/workflows/android17-emulator.yml`, since removed
+  with the other build workflows) was the canary for this trigger.
 - An external integrator on the broadcast-intent automation API reports a
   real-world dependency on minSdk 23 features and provides a usage trail.
 
@@ -176,8 +175,8 @@ A floor lift is **not** the right call when:
 
 - [`docs/policy/minsdk-21-ceiling.md`](minsdk-21-ceiling.md) - dependency
   ledger and cascade analysis.
-- [`.github/workflows/android17-emulator.yml`](../../.github/workflows/android17-emulator.yml)
-  - Android 17 emulator gate; doubles as the API-floor canary.
+- `.github/workflows/android17-emulator.yml` (removed with the other build workflows)
+  was the Android 17 emulator gate and the API-floor canary.
 - ROADMAP rows "Material Components 1.14 / minSdk 23 decision" and "T21-K
   Material 3 Expressive migration".
 - [`CONTRIBUTING.md`](../../CONTRIBUTING.md) - project constraints.

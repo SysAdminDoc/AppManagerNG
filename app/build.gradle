@@ -89,6 +89,12 @@ android {
             // before real translations land. ROADMAP iter-22 T10 [S268]. Off on release builds.
             pseudoLocalesEnabled = true
         }
+        benchmark {
+            initWith release
+            signingConfig = file('dev_keystore.jks').exists() ? signingConfigs.debug : signingConfigs.release
+            matchingFallbacks = ['release']
+            debuggable = false
+        }
     }
     flavorDimensions "distribution"
     productFlavors {
@@ -117,6 +123,8 @@ android {
         encoding = "UTF-8"
         // Flag to enable support for the new language APIs
         coreLibraryDesugaringEnabled = true
+        // Modules compiling against :hiddenapi (android.system stubs) stay on Java 8 source/target
+        // because Android's core-for-system-modules.jar assigns android.system to java.base on Java 9+.
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
     }
@@ -132,9 +140,8 @@ android {
             universalApk = true
         }
     }
-    aaptOptions {
-        noCompress 'jar', 'sh'
-        cruncherEnabled = false
+    androidResources {
+        noCompress += ['jar', 'sh']
     }
     testOptions {
         unitTests {
@@ -149,7 +156,7 @@ android {
         includeInApk = false
         includeInBundle = false
     }
-    packagingOptions {
+    packaging {
         jniLibs {
             useLegacyPackaging = true
         }
@@ -162,6 +169,7 @@ android {
         aidl = true
         buildConfig = true
         resValues = true
+        viewBinding = true
     }
 }
 
@@ -178,27 +186,24 @@ tasks.withType(Test).configureEach {
     }
 }
 
-def editorLanguageRoot = file("src/main/assets/languages")
-def editorLanguages = editorLanguageRoot.listFiles()?.findAll { it.isDirectory() }?.collect { it.name }?.sort() ?: []
-def editorLanguageAssetFiles = editorLanguages.collectMany { language ->
-    [
-            file("src/main/assets/languages/${language}/tmLanguage.json"),
-            file("src/main/assets/languages/${language}/language-configuration.json")
-    ]
-}
+abstract class VerifyEditorLanguageAssetsTask extends DefaultTask {
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract ConfigurableFileCollection getAssetFiles()
 
-tasks.register('verifyEditorLanguageAssets') {
-    group = 'verification'
-    description = 'Checks that every supported editor language ships valid grammar assets.'
-    inputs.files(editorLanguageAssetFiles)
-    doLast {
-        def missing = editorLanguageAssetFiles.findAll { !it.isFile() || it.length() == 0 }
+    @OutputFile
+    abstract RegularFileProperty getMarkerFile()
+
+    @TaskAction
+    void verify() {
+        def files = assetFiles.files.sort { it.path }
+        def missing = files.findAll { !it.isFile() || it.length() == 0 }
         if (!missing.isEmpty()) {
             throw new GradleException('Missing editor language assets: '
                     + missing.collect { it.path }.join(', '))
         }
         def invalid = []
-        editorLanguageAssetFiles.each { asset ->
+        files.each { asset ->
             try {
                 new groovy.json.JsonSlurper().parse(asset)
             } catch (Exception e) {
@@ -208,7 +213,26 @@ tasks.register('verifyEditorLanguageAssets') {
         if (!invalid.isEmpty()) {
             throw new GradleException('Invalid editor language assets:\n' + invalid.join('\n'))
         }
+        def marker = markerFile.get().asFile
+        marker.parentFile.mkdirs()
+        marker.setText("verified=${files.size()}\n", 'UTF-8')
     }
+}
+
+def editorLanguageRoot = file("src/main/assets/languages")
+def editorLanguages = editorLanguageRoot.listFiles()?.findAll { it.isDirectory() }?.collect { it.name }?.sort() ?: []
+def editorLanguageAssetFiles = editorLanguages.collectMany { language ->
+    [
+            file("src/main/assets/languages/${language}/tmLanguage.json"),
+            file("src/main/assets/languages/${language}/language-configuration.json")
+    ]
+}
+
+tasks.register('verifyEditorLanguageAssets', VerifyEditorLanguageAssetsTask) {
+    group = 'verification'
+    description = 'Checks that every supported editor language ships valid grammar assets.'
+    assetFiles.from(editorLanguageAssetFiles)
+    markerFile.set(layout.buildDirectory.file('verification/editor-language-assets.ok'))
 }
 
 tasks.named('preBuild').configure { dependsOn('verifyEditorLanguageAssets') }
@@ -299,19 +323,11 @@ dependencies {
     implementation "org.bouncycastle:bcutil-jdk15to18:${bouncycastle_version}"
     implementation "com.android.tools.smali:smali-baksmali:${baksmali_version}"
     implementation "com.android.tools.smali:smali:${baksmali_version}"
-    implementation "com.github.MuntashirAkon.jadx:jadx-core:${jadx_version}"
-    // Replace SLF4J with a placeholder
-    configurations {
-        configureEach {
-            exclude group: 'org.slf4j', module: 'slf4j-api'
-        }
+    implementation("com.github.MuntashirAkon.jadx:jadx-core:${jadx_version}") {
+        exclude group: 'org.slf4j', module: 'slf4j-api'
     }
-    implementation "com.github.MuntashirAkon.jadx:jadx-dex-input:${jadx_version}"
-    // Replace SLF4J with a placeholder
-    configurations {
-        configureEach {
-            exclude group: 'org.slf4j', module: 'slf4j-api'
-        }
+    implementation("com.github.MuntashirAkon.jadx:jadx-dex-input:${jadx_version}") {
+        exclude group: 'org.slf4j', module: 'slf4j-api'
     }
 
     // DB
@@ -347,6 +363,7 @@ dependencies {
     implementation "androidx.webkit:webkit:${webkit_version}"
     implementation "androidx.window:window:${window_version}"
     implementation "androidx.work:work-runtime:${work_version}"
+    implementation "androidx.profileinstaller:profileinstaller:${profileinstaller_version}"
     compileOnly "com.google.guava:guava:${guava_version}"
     implementation "io.github.rosemoe:editor:${sora_editor_version}"
     implementation "io.github.rosemoe:language-textmate:${sora_editor_version}"
@@ -369,10 +386,10 @@ dependencies {
     }
     jazzer "com.code-intelligence:jazzer:${jazzer_version}"
 
-    // Room v7 -> v8 migration test (see app/src/androidTest/.../AppsDbMigrationTest)
+    // Room migration tests (see app/src/androidTest/.../AppsDbMigrationTest)
     androidTestImplementation "androidx.room:room-testing:${room_version}"
-    androidTestImplementation "androidx.test:runner:1.6.2"
-    androidTestImplementation "androidx.test.ext:junit:1.2.1"
+    androidTestImplementation "androidx.test:runner:${androidx_test_runner_version}"
+    androidTestImplementation "androidx.test.ext:junit:${androidx_test_ext_junit_version}"
     androidTestImplementation "androidx.test.uiautomator:uiautomator:${uiautomator_version}"
     androidTestImplementation "junit:junit:${junit_version}"
 }
@@ -441,7 +458,14 @@ tasks.register("fuzzUntrustedImports") {
     dependsOn fuzzTasks
 }
 
-preBuild.dependsOn ":server:build"
+    // Only build the server JARs matching the requested variant (never :server:build, which runs
+    // both variants' lint and tests on every :app compile).
+    tasks.matching { it.name ==~ /merge.*DebugAssets/ || it.name ==~ /generate.*DebugAssets/ }.configureEach {
+        dependsOn ":server:createDebugServerJars"
+    }
+    tasks.matching { it.name ==~ /merge.*(Release|Benchmark)Assets/ || it.name ==~ /generate.*(Release|Benchmark)Assets/ }.configureEach {
+        dependsOn ":server:createReleaseServerJars"
+    }
 
 gradle.taskGraph.whenReady { taskGraph ->
     boolean includesReleaseAppTask = taskGraph.allTasks.any { task ->

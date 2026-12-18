@@ -17,8 +17,8 @@
 <p align="center">
   <img alt="Version 0.10.0" src="https://img.shields.io/badge/version-0.10.0-7c6ff2.svg" />
   <img alt="GPL 3.0 or later license" src="https://img.shields.io/badge/license-GPL--3.0--or--later-31c48d.svg" />
-  <img alt="Android 5.0 and later" src="https://img.shields.io/badge/Android-5.0%2B-3ddc84.svg" />
-  <img alt="Minimum SDK 21" src="https://img.shields.io/badge/minSdk-21-f2994a.svg" />
+  <img alt="Android 6.0 and later" src="https://img.shields.io/badge/Android-6.0%2B-3ddc84.svg" />
+  <img alt="Minimum SDK 23" src="https://img.shields.io/badge/minSdk-23-f2994a.svg" />
   <img alt="Target SDK 36" src="https://img.shields.io/badge/targetSdk-36-f2994a.svg" />
   <img alt="GitHub stars" src="https://img.shields.io/github/stars/SysAdminDoc/AppManagerNG?style=flat&color=f5c451" />
   <img alt="GitHub release downloads" src="https://img.shields.io/github/downloads/SysAdminDoc/AppManagerNG/total?style=flat&color=4ea1ff" />
@@ -111,7 +111,7 @@ AppManagerNG also includes a file manager, code editor, shared-preferences edito
 
 ## Install
 
-Every release includes two signed universal APKs. Both support `armeabi-v7a`, `arm64-v8a`, `x86`, and `x86_64` on Android 5.0 and later.
+Every release includes two signed universal APKs. Both support `armeabi-v7a`, `arm64-v8a`, `x86`, and `x86_64` on Android 6.0 and later.
 
 | Build | Choose it when | Network posture |
 |---|---|---|

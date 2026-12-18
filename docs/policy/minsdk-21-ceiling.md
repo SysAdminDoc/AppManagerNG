@@ -97,15 +97,14 @@ publishes beside the AAR and its Gradle module file.
 
 ## Trigger status
 
-As of 2026-06-13, **no forced-decision trigger has fired**:
+As of 2026-12-18, **the security-advisory forced-decision trigger fired and the floor was lifted to `minSdk = 23`**:
 
-- [ ] Security advisory in a pinned-cluster dep requiring an unpinnable bump
+- [x] Security advisory in a pinned-cluster dep requiring an unpinnable bump (`Guava CVE-2026-102554` / `GHSA-xxph-c9ww-hj94`, fixed in `33.7.2-android`, which requires API 23 from `33.5.0`)
 - [ ] NG feature hard-blocked on a 1.14.0+ Material component with no polyfill
 - [ ] API 21-22 emulator images dropped from CI (Android SDK / AGP)
 - [ ] External integrator reports real-world minSdk 23 dependency
 
-The recommendation remains: **hold minSdk 21 through v0.7.x**. Next
-scheduled review: **2026-09-01** (see decision memo).
+With `min_sdk = 23`, the pinned cluster moved to: Material `1.14.0`, Activity `1.13.1`, Biometric `1.4.0-alpha07` (`1.4.0-beta01+` raises minSdk to 24), Room `2.8.5`, WebKit `1.15.0` (`1.16.0+` raises minSdk to 24), WorkManager `2.11.2`, AndroidX Core `1.19.1`, and Guava `33.7.2-android` (Sora Editor remains at `0.24.6` intentionally). `minsdk-21-ceiling.json` now enforces the `minSdk = 23` pin baseline.
 
 ## How to use this ledger
 
