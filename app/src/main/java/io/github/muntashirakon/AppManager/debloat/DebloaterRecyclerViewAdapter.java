@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Locale;
 
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.databinding.ItemDebloaterBinding;
 import io.github.muntashirakon.AppManager.utils.appearance.ColorCodes;
 import io.github.muntashirakon.util.AccessibilityUtils;
 import io.github.muntashirakon.util.AdapterUtils;
@@ -87,11 +88,53 @@ public class DebloaterRecyclerViewAdapter extends MultiSelectionView.Adapter<Deb
         }
     }
 
+    @Nullable
+    private DebloatObject getItemAt(int position) {
+        synchronized (mLock) {
+            if (position < 0 || position >= mAdapterList.size()) {
+                return null;
+            }
+            return mAdapterList.get(position);
+        }
+    }
+
     @NonNull
     @Override
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        View v = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_debloater, parent, false);
-        return new ViewHolder(v);
+        ItemDebloaterBinding binding = ItemDebloaterBinding.inflate(
+                LayoutInflater.from(parent.getContext()), parent, false);
+        ViewHolder holder = new ViewHolder(binding);
+        holder.itemView.setOnLongClickListener(v -> {
+            int pos = holder.getBindingAdapterPosition();
+            if (pos >= 0 && pos < getItemCount()) {
+                toggleSelection(pos);
+                AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
+                return true;
+            }
+            return false;
+        });
+        holder.iconView.setOnClickListener(v -> {
+            int pos = holder.getBindingAdapterPosition();
+            if (pos >= 0 && pos < getItemCount()) {
+                toggleSelection(pos);
+                AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
+            }
+        });
+        holder.itemView.setOnClickListener(v -> {
+            int pos = holder.getBindingAdapterPosition();
+            DebloatObject debloatObject = getItemAt(pos);
+            if (debloatObject == null) {
+                return;
+            }
+            if (isInSelectionMode()) {
+                toggleSelection(pos);
+                AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
+            } else {
+                BloatwareDetailsDialog dialog = BloatwareDetailsDialog.getInstance(debloatObject.packageName);
+                dialog.show(mActivity.getSupportFragmentManager(), BloatwareDetailsDialog.TAG);
+            }
+        });
+        return holder;
     }
 
     @Override
@@ -158,24 +201,6 @@ public class DebloaterRecyclerViewAdapter extends MultiSelectionView.Adapter<Deb
         String description = context.getString(R.string.debloater_item_content_description,
                 label, debloatObject.packageName, context.getString(removalRes), typeLabel);
         holder.itemView.setContentDescription(state == null ? description : description + ", " + state);
-        holder.itemView.setOnLongClickListener(v -> {
-            toggleSelection(position);
-            AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
-            return true;
-        });
-        holder.iconView.setOnClickListener(v -> {
-            toggleSelection(position);
-            AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
-        });
-        holder.itemView.setOnClickListener(v -> {
-            if (isInSelectionMode()) {
-                toggleSelection(position);
-                AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
-            } else {
-                BloatwareDetailsDialog dialog = BloatwareDetailsDialog.getInstance(debloatObject.packageName);
-                dialog.show(mActivity.getSupportFragmentManager(), BloatwareDetailsDialog.TAG);
-            }
-        });
         super.onBindViewHolder(holder, position);
     }
 
@@ -261,14 +286,18 @@ public class DebloaterRecyclerViewAdapter extends MultiSelectionView.Adapter<Deb
         public final MaterialTextView stateView;
 
         public ViewHolder(@NonNull View itemView) {
-            super(itemView);
-            this.itemView = (MaterialCardView) itemView;
-            iconView = itemView.findViewById(R.id.icon);
-            listTypeView = itemView.findViewById(R.id.list_type);
-            stateView = itemView.findViewById(R.id.state_badge);
-            labelView = itemView.findViewById(R.id.label);
-            packageNameView = itemView.findViewById(R.id.package_name);
-            descriptionView = itemView.findViewById(R.id.apk_description);
+            this(ItemDebloaterBinding.bind(itemView));
+        }
+
+        public ViewHolder(@NonNull ItemDebloaterBinding binding) {
+            super(binding.getRoot());
+            this.itemView = binding.getRoot();
+            iconView = binding.icon;
+            listTypeView = binding.listType;
+            stateView = binding.stateBadge;
+            labelView = binding.label;
+            packageNameView = binding.packageName;
+            descriptionView = binding.apkDescription;
         }
     }
 }

@@ -90,7 +90,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="middle"
-                    android:maxLines="1"
+                    android:singleLine="true"
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     tools:text="io.github.muntashirakon.AppManager" />
 
@@ -195,7 +195,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="middle"
-                    android:maxLines="1"
+                    android:singleLine="true"
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     tools:text="CN=Android,OU=Android"
                     tools:ignore="SmallSp" />

@@ -229,7 +229,6 @@ final class SpecialAccessSnapshot {
 
     @Nullable
     private static INotificationManager notificationPolicy() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null;
         if (!SelfPermissions.isSystemOrRoot()
                 && !SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.STATUS_BAR_SERVICE)) {
             return null;

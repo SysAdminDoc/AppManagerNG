@@ -33,8 +33,9 @@ import java.util.List;
 public class ReleaseDependencyDispositionTest {
     /** module coordinate prefix -> version that must not appear on a release runtime classpath. */
     private static final List<String[]> BANNED_ON_RELEASE_RUNTIME = Arrays.asList(
-            // GHSA-7g45-4rm6-3mm3, GHSA-5mg8-w23w-74h3 — fixed in 32.1.3-android.
+            // GHSA-7g45-4rm6-3mm3, GHSA-5mg8-w23w-74h3 — fixed in 32.1.3-android; CVE-2026-102554 — fixed in 33.7.2-android.
             new String[]{"com.google.guava:guava", "31.1-android"},
+            new String[]{"com.google.guava:guava", "32.1.3-android"},
             // GHSA-735f-pc8j-v9w8 — fixed in 3.25.5.
             new String[]{"com.google.protobuf:protobuf-java", "3.22.3"});
 
@@ -62,7 +63,7 @@ public class ReleaseDependencyDispositionTest {
     @Test
     public void theFixedVersionsAreTheOnesOnTheReleaseRuntimeClasspaths() throws IOException {
         List<String> lines = Files.readAllLines(lockfile(), StandardCharsets.UTF_8);
-        assertResolvedOnReleaseRuntime(lines, "com.google.guava:guava", "32.1.3-android");
+        assertResolvedOnReleaseRuntime(lines, "com.google.guava:guava", "33.7.2-android");
         assertResolvedOnReleaseRuntime(lines, "com.google.protobuf:protobuf-java", "3.25.5");
     }
 

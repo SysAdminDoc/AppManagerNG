@@ -58,7 +58,6 @@
         app:icon="@drawable/ic_stop"
         app:iconTint="?attr/colorOnError"
         app:layout_behavior="com.google.android.material.behavior.HideBottomViewOnScrollBehavior"
-        tools:targetApi="22"
         tools:visibility="visible" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

@@ -27,10 +27,20 @@ public class HexLineAdapter extends RecyclerView.Adapter<HexLineAdapter.ViewHold
     private long mHighlightOffset = HexViewerUtils.NO_HIGHLIGHT;
 
     public void submitLines(@NonNull List<HexViewerUtils.HexLine> lines, long highlightOffset) {
+        int oldCount = getItemCount();
         mLines.clear();
         mLines.addAll(lines);
         mHighlightOffset = highlightOffset;
-        notifyDataSetChanged();
+        int newCount = getItemCount();
+        int common = Math.min(oldCount, newCount);
+        if (common > 0) {
+            notifyItemRangeChanged(0, common);
+        }
+        if (newCount > oldCount) {
+            notifyItemRangeInserted(oldCount, newCount - oldCount);
+        } else if (oldCount > newCount) {
+            notifyItemRangeRemoved(newCount, oldCount - newCount);
+        }
     }
 
     @NonNull
@@ -67,25 +77,41 @@ public class HexLineAdapter extends RecyclerView.Adapter<HexLineAdapter.ViewHold
 
     static class ViewHolder extends RecyclerView.ViewHolder {
         @NonNull
-        private final LinearLayoutCompat mRow;
+        private final MaterialTextView mOffsetView;
+        @NonNull
+        private final MaterialTextView mHexView;
+        @NonNull
+        private final MaterialTextView mAsciiView;
 
         ViewHolder(@NonNull LinearLayoutCompat itemView) {
             super(itemView);
-            mRow = itemView;
+            mOffsetView = createCell(itemView.getContext(), OFFSET_WIDTH_DP);
+            mHexView = createCell(itemView.getContext(), HEX_WIDTH_DP);
+            mAsciiView = createCell(itemView.getContext(), ASCII_WIDTH_DP);
+            itemView.addView(mOffsetView);
+            itemView.addView(mHexView);
+            itemView.addView(mAsciiView);
         }
 
         void bind(@NonNull String offset, @NonNull String hex, @NonNull String ascii, boolean header,
                   boolean highlighted) {
-            mRow.removeAllViews();
-            mRow.addView(createCell(offset, OFFSET_WIDTH_DP, header, highlighted));
-            mRow.addView(createCell(hex, HEX_WIDTH_DP, header, highlighted));
-            mRow.addView(createCell(ascii, ASCII_WIDTH_DP, header, highlighted));
+            bindCell(mOffsetView, offset, header, highlighted);
+            bindCell(mHexView, hex, header, highlighted);
+            bindCell(mAsciiView, ascii, header, highlighted);
+        }
+
+        private static void bindCell(@NonNull MaterialTextView textView, @NonNull String value,
+                                     boolean header, boolean highlighted) {
+            textView.setText(value);
+            if (header) {
+                textView.setTypeface(Typeface.DEFAULT_BOLD);
+            } else {
+                textView.setTypeface(Typeface.MONOSPACE, highlighted ? Typeface.BOLD : Typeface.NORMAL);
+            }
         }
 
         @NonNull
-        private MaterialTextView createCell(@NonNull String value, int widthDp, boolean header,
-                                            boolean highlighted) {
-            Context context = mRow.getContext();
+        private static MaterialTextView createCell(@NonNull Context context, int widthDp) {
             MaterialTextView textView = new MaterialTextView(context);
             textView.setLayoutParams(new LinearLayoutCompat.LayoutParams(dp(context, widthDp),
                     ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -94,12 +120,6 @@ public class HexLineAdapter extends RecyclerView.Adapter<HexLineAdapter.ViewHold
             textView.setPadding(paddingHorizontal, paddingVertical, paddingHorizontal, paddingVertical);
             textView.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
             textView.setTextIsSelectable(true);
-            textView.setText(value);
-            if (header) {
-                textView.setTypeface(Typeface.DEFAULT_BOLD);
-            } else {
-                textView.setTypeface(Typeface.MONOSPACE, highlighted ? Typeface.BOLD : Typeface.NORMAL);
-            }
             return textView;
         }
     }

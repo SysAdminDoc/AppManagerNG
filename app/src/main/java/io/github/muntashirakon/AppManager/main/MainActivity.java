@@ -408,7 +408,10 @@ public class MainActivity extends BaseActivity implements AdvancedSearchView.OnQ
                 return;
             }
             if (mAdapter != null) {
-                mAdapter.notifyDataSetChanged();
+                int itemCount = mAdapter.getItemCount();
+                if (itemCount > 0) {
+                    mAdapter.notifyItemRangeChanged(0, itemCount, io.github.muntashirakon.util.AdapterUtils.STUB);
+                }
             }
             if (mMultiSelectionView != null) {
                 mMultiSelectionView.updateCounter(status.selectedCount == 0);

@@ -293,7 +293,6 @@ public class PermissionAppsViewModel extends AndroidViewModel {
         }
         mLoading.postValue(true);
         mExecutor.submit(() -> {
-            int successCount = 0;
             int failedCount = 0;
             try {
                 int userId = UserHandleHidden.myUserId();
@@ -303,17 +302,14 @@ public class PermissionAppsViewModel extends AndroidViewModel {
                             row.packageName, userId, permName, mAppOpsManager);
                     if (s == null || !s.modifiable) continue;
                     if (s.effectiveGranted == targetGrant) {
-                        successCount++;
                         continue;
                     }
                     Boolean newState = PermissionToggleHelper.toggle(
                             row.packageName, userId, permName, mAppOpsManager);
-                    if (newState != null) successCount++;
-                    else failedCount++;
+                    if (newState == null) failedCount++;
                 }
-                if (successCount > 0) {
-                    row.anyGranted = targetGrant;
-                }
+                // Don't flip row.anyGranted here: the adapter diffs the row it holds against the
+                // reloaded one, and an in-place change makes them look equal, so the row never rebinds.
             } finally {
                 // Reload to refresh other rows / counts and clear the busy state.
                 loadInternal();

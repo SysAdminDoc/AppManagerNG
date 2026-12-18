@@ -1160,7 +1160,7 @@
     <string name="item_select">Elegir</string>
     <string name="pref_vt_prompt_before_uploading">Mostrar aviso antes de iniciar la subida del archivo.</string>
     <string name="app_explorer">Explorador de apps</string>
-    <string name="netpolicy_cannot_be_modified_for_core_apps">La politica de Net no puede ser modificada para las aplicaciones core de Android.</string>
+    <string name="netpolicy_cannot_be_modified_for_core_apps">La política de Net no puede ser modificada para las aplicaciones core de Android.</string>
     <string name="frozen">Congelada</string>
     <string name="freeze">Congelar</string>
     <string name="unfreeze">Descongelar</string>
@@ -1241,12 +1241,12 @@
     <string name="confirm_file_deletion">Sí, eliminar</string>
     <string name="on_open_application_no_recents">No mostrar aplicaciones en recientes</string>
     <string name="file_open_with_custom_activity">Personalizar</string>
-    <string name="on_unfreeze_open_application">Abrir aplicaciones despues de descongelar</string>
+    <string name="on_unfreeze_open_application">Abrir aplicaciones después de descongelar</string>
     <string name="file_open_with_os_default_dialog">Abrir con dialogo por defecto del Sistema Operativo</string>
     <string name="freeze_on_phone_locked">Congelar automáticamente la aplicación cuando el teléfono está bloqueado</string>
     <string name="tap_to_freeze_app">Tocar para congelar</string>
     <string name="waiting_for_the_phone_to_be_locked">Esperando a que el teléfono se bloquee…</string>
-    <string name="app_can_write_and_execute_in_same_place">La aplicación infringe la <a href="https://es.wikipedia.org/wiki/W%5EX"> Politica W^X</a> y es capaz de escribir y ejecutar en el mismo directorio o en la misma parte de memoria. Esto permite la ejecución de ejecutables arbitrarios, ya sea modificando los ejecutables integrados en la aplicación o descargándolos de Internet. A menos que este sea el comportamiento previsto de la aplicación (p. ej., emuladores de terminal), se recomienda buscar una versión más reciente de la aplicación que apunte al SDK 29 (Android 10) y versiones posteriores, o buscar alternativas.</string>
+    <string name="app_can_write_and_execute_in_same_place">La aplicación infringe la <a href="https://es.wikipedia.org/wiki/W%5EX"> Política W^X</a> y es capaz de escribir y ejecutar en el mismo directorio o en la misma parte de memoria. Esto permite la ejecución de ejecutables arbitrarios, ya sea modificando los ejecutables integrados en la aplicación o descargándolos de Internet. A menos que este sea el comportamiento previsto de la aplicación (p. ej., emuladores de terminal), se recomienda buscar una versión más reciente de la aplicación que apunte al SDK 29 (Android 10) y versiones posteriores, o buscar alternativas.</string>
     <string name="sort_by_filename">Nombre</string>
     <string name="file_owner_id">Propio (UID)</string>
     <string name="calculating_file_size">Calculando…</string>

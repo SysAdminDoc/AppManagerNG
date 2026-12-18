@@ -44,7 +44,6 @@
                 android:layout_height="wrap_content"
                 android:layout_below="@android:id/title"
                 android:layout_alignStart="@android:id/title"
-                android:layout_alignLeft="@android:id/title"
                 android:layout_gravity="start"
                 android:layout_marginTop="@dimen/padding_very_small"
                 android:textAlignment="viewStart"

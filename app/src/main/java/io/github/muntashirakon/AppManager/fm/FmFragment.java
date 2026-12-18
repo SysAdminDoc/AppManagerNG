@@ -3,18 +3,15 @@
 package io.github.muntashirakon.AppManager.fm;
 
 import static io.github.muntashirakon.AppManager.fm.FmTasks.FmTask.TYPE_CUT;
-import static io.github.muntashirakon.AppManager.utils.UIUtils.getSmallerText;
 
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
-import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 import android.text.format.Formatter;
 import android.view.LayoutInflater;
@@ -34,7 +31,6 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.StringRes;
 import androidx.annotation.UiThread;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
@@ -44,7 +40,6 @@ import androidx.appcompat.widget.SearchView;
 import androidx.core.content.ContextCompat;
 import androidx.core.os.BundleCompat;
 import androidx.core.provider.DocumentsContractCompat;
-import androidx.core.util.Pair;
 import androidx.core.view.MenuProvider;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
@@ -58,7 +53,6 @@ import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.leinardi.android.speeddial.SpeedDialActionItem;
 import com.leinardi.android.speeddial.SpeedDialView;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.lang.ref.WeakReference;
@@ -74,15 +68,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.muntashirakon.AppManager.R;
-import io.github.muntashirakon.AppManager.crypto.auth.ActionAuthGate;
 import io.github.muntashirakon.AppManager.fm.dialogs.FilePropertiesDialogFragment;
 import io.github.muntashirakon.AppManager.fm.dialogs.NewFileDialogFragment;
 import io.github.muntashirakon.AppManager.fm.dialogs.NewFolderDialogFragment;
 import io.github.muntashirakon.AppManager.fm.dialogs.NewSymbolicLinkDialogFragment;
 import io.github.muntashirakon.AppManager.fm.dialogs.RenameDialogFragment;
 import io.github.muntashirakon.AppManager.i18n.LanguagePackCompat;
-import io.github.muntashirakon.AppManager.oneclickops.ApkDuplicateOperations;
-import io.github.muntashirakon.AppManager.oneclickops.ApkDuplicateSelector;
 import io.github.muntashirakon.AppManager.settings.Prefs;
 import io.github.muntashirakon.AppManager.settings.SettingsActivity;
 import io.github.muntashirakon.AppManager.shortcut.CreateShortcutDialogFragment;
@@ -91,7 +82,6 @@ import io.github.muntashirakon.AppManager.utils.FileUtils;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.AppManager.utils.Utils;
-import io.github.muntashirakon.dialog.SearchableMultiChoiceDialogBuilder;
 import io.github.muntashirakon.dialog.TextInputDialogBuilder;
 import io.github.muntashirakon.io.Path;
 import io.github.muntashirakon.io.Paths;
@@ -623,7 +613,7 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
         } else if (id == R.id.action_add_to_favorites) {
             Uri uri = mPathListAdapter.getCurrentUri();
             if (uri != null) {
-                mModel.addToFavorite(Paths.get(uri), mModel.getOptions());
+                mModel.addToFavorite(uri, mModel.getOptions());
             }
             return true;
         } else if (id == R.id.action_settings) {
@@ -648,13 +638,20 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
             if (uri == null) {
                 return false;
             }
-            Path path = Paths.get(uri);
-            if (path.getFile() == null) {
-                UIUtils.displayLongToast(R.string.symbolic_link_not_supported);
-                return false;
-            }
-            NewSymbolicLinkDialogFragment dialog = NewSymbolicLinkDialogFragment.getInstance(this::createNewSymbolicLink);
-            dialog.show(getChildFragmentManager(), NewSymbolicLinkDialogFragment.TAG);
+            ThreadUtils.postOnBackgroundThread(() -> {
+                boolean supported = Paths.get(uri).getFile() != null;
+                ThreadUtils.postOnMainThread(() -> {
+                    if (!isAdded()) {
+                        return;
+                    }
+                    if (!supported) {
+                        UIUtils.displayLongToast(R.string.symbolic_link_not_supported);
+                        return;
+                    }
+                    NewSymbolicLinkDialogFragment dialog = NewSymbolicLinkDialogFragment.getInstance(this::createNewSymbolicLink);
+                    dialog.show(getChildFragmentManager(), NewSymbolicLinkDialogFragment.TAG);
+                });
+            });
         }
         return false;
     }
@@ -727,143 +724,16 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
     }
 
     private void startSelectedApkDuplicateScan(@NonNull List<Path> selectedFiles) {
-        if (!FmDuplicateApkSelectionUtils.canOfferDuplicateScan(selectedFiles)) {
-            UIUtils.displayShortToast(R.string.no_duplicate_apk_files_selected);
-            return;
-        }
-        List<File> apkFiles = FmDuplicateApkSelectionUtils.toLocalFiles(selectedFiles);
-        if (mMultiSelectionView != null) {
-            mMultiSelectionView.cancel();
-        }
-        PackageManager packageManager = requireContext().getPackageManager();
-        File cacheDir = requireContext().getCacheDir();
-        AtomicReference<Future<?>> scanThread = new AtomicReference<>();
-        AlertDialog progressDialog = new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.find_duplicate_apks)
-                .setMessage(R.string.scan_selected_duplicate_apks)
-                .setPositiveButton(R.string.action_stop_service, (dialog, which) -> {
-                    Future<?> future = scanThread.get();
-                    if (future != null) {
-                        future.cancel(true);
+        FmApkDuplicateController.startSelectedApkDuplicateScan(
+                this,
+                mActivity,
+                selectedFiles,
+                () -> {
+                    if (mMultiSelectionView != null) {
+                        mMultiSelectionView.cancel();
                     }
-                })
-                .setCancelable(false)
-                .show();
-        scanThread.set(ThreadUtils.postOnBackgroundThread(() -> {
-            List<ApkDuplicateSelector.DuplicateGroup> groups = Collections.emptyList();
-            boolean cancelled = false;
-            try {
-                List<ApkDuplicateSelector.Candidate> candidates = new ArrayList<>(apkFiles.size());
-                for (File apkFile : apkFiles) {
-                    if (ThreadUtils.isInterrupted()) {
-                        cancelled = true;
-                        break;
-                    }
-                    ApkDuplicateSelector.Candidate candidate = ApkDuplicateOperations.buildCandidate(
-                            packageManager, cacheDir, apkFile);
-                    if (candidate != null) {
-                        candidates.add(candidate);
-                    }
-                }
-                if (!cancelled && !ThreadUtils.isInterrupted()) {
-                    groups = ApkDuplicateSelector.selectDuplicates(candidates,
-                            ApkDuplicateSelector.KeepStrategy.LARGEST);
-                } else {
-                    cancelled = true;
-                }
-            } finally {
-                List<ApkDuplicateSelector.DuplicateGroup> finalGroups = groups;
-                boolean finalCancelled = cancelled || ThreadUtils.isInterrupted();
-                ThreadUtils.postOnMainThread(() -> {
-                    progressDialog.dismiss();
-                    if (!isAdded()) {
-                        return;
-                    }
-                    if (!finalCancelled) {
-                        reviewSelectedApkDuplicates(finalGroups);
-                    }
-                });
-            }
-        }));
-    }
-
-    private void reviewSelectedApkDuplicates(@Nullable List<ApkDuplicateSelector.DuplicateGroup> groups) {
-        if (groups == null || groups.isEmpty()) {
-            showSelectedApkDuplicateInfo(R.string.find_duplicate_apks, R.string.no_duplicate_apks_found_message);
-            return;
-        }
-        final ArrayList<ApkDuplicateSelector.Candidate> drops = new ArrayList<>();
-        final ArrayList<Integer> indices = new ArrayList<>();
-        final List<CharSequence> labels = new ArrayList<>();
-        for (ApkDuplicateSelector.DuplicateGroup group : groups) {
-            for (ApkDuplicateSelector.Candidate drop : group.drop) {
-                indices.add(drops.size());
-                drops.add(drop);
-                String dropName = FmUtils.getFileDisplayName(drop.path);
-                String keeperName = FmUtils.getFileDisplayName(group.keeper.path);
-                labels.add(new SpannableStringBuilder(dropName)
-                        .append("\n").append(getSmallerText(drop.packageName + " v" + drop.versionCode
-                                + " · " + Formatter.formatShortFileSize(requireContext(), drop.sizeBytes)
-                                + " · " + getString(R.string.apk_duplicate_keeping, keeperName))));
-            }
-        }
-        new SearchableMultiChoiceDialogBuilder<>(requireContext(), indices, labels)
-                .addSelections(indices)
-                .setTitle(R.string.duplicate_apks_review_title)
-                .setPositiveButton(R.string.delete, (dialog, which, selectedIndices) -> {
-                    if (selectedIndices.isEmpty()) {
-                        UIUtils.displayShortToast(R.string.no_duplicate_apk_delete_selection);
-                        return;
-                    }
-                    List<ApkDuplicateSelector.Candidate> selected = new ArrayList<>(selectedIndices.size());
-                    for (Integer index : selectedIndices) {
-                        selected.add(drops.get(index));
-                    }
-                    confirmDeleteSelectedApkDuplicates(selected);
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
-    }
-
-    private void confirmDeleteSelectedApkDuplicates(@NonNull List<ApkDuplicateSelector.Candidate> dropFiles) {
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.find_duplicate_apks)
-                .setMessage(R.string.delete_duplicate_apks_confirm)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.delete, (dialog, which) ->
-                        ActionAuthGate.authenticate(mActivity, R.string.authenticate_to_clear_data,
-                                () -> deleteSelectedApkDuplicates(dropFiles)))
-                .show();
-    }
-
-    private void deleteSelectedApkDuplicates(@NonNull List<ApkDuplicateSelector.Candidate> dropFiles) {
-        AlertDialog progressDialog = new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.find_duplicate_apks)
-                .setMessage(R.string.loading)
-                .setCancelable(false)
-                .show();
-        ThreadUtils.postOnBackgroundThread(() -> {
-            Pair<Integer, Long> result = ApkDuplicateOperations.deleteCandidates(dropFiles);
-            ThreadUtils.postOnMainThread(() -> {
-                progressDialog.dismiss();
-                if (!isAdded()) {
-                    return;
-                }
-                UIUtils.displayLongToast(getResources().getQuantityString(R.plurals.duplicate_apks_deleted,
-                        result.first, result.first,
-                        Formatter.formatShortFileSize(requireContext(), result.second)));
-                mModel.reload();
-            });
-        });
-    }
-
-    private void showSelectedApkDuplicateInfo(@StringRes int titleRes, @StringRes int messageRes) {
-        new MaterialAlertDialogBuilder(requireContext())
-                .setIcon(R.drawable.ic_information_circle)
-                .setTitle(titleRes)
-                .setMessage(messageRes)
-                .setPositiveButton(R.string.ok, null)
-                .show();
+                },
+                () -> mModel.reload());
     }
 
     @Override
@@ -1086,16 +956,23 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
         if (uri == null) {
             return;
         }
-        Path path = Paths.get(uri);
-        String displayName = findNextBestDisplayName(path, name, null);
-        try {
-            Path newDir = path.createNewDirectory(displayName);
-            UIUtils.displayShortToast(R.string.done);
-            mModel.reload(newDir.getName());
-        } catch (IOException e) {
-            Log.w(TAG, e);
-            UIUtils.displayShortToast(R.string.failed);
-        }
+        ThreadUtils.postOnBackgroundThread(() -> {
+            Path path = Paths.get(uri);
+            String displayName = findNextBestDisplayName(path, name, null);
+            try {
+                Path newDir = path.createNewDirectory(displayName);
+                String createdName = newDir.getName();
+                ThreadUtils.postOnMainThread(() -> {
+                    UIUtils.displayShortToast(R.string.done);
+                    if (mModel != null) {
+                        mModel.reload(createdName);
+                    }
+                });
+            } catch (IOException e) {
+                Log.w(TAG, e);
+                ThreadUtils.postOnMainThread(() -> UIUtils.displayShortToast(R.string.failed));
+            }
+        });
     }
 
     private void createNewFile(String prefix, @Nullable String extension, String template) {
@@ -1103,17 +980,25 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
         if (uri == null) {
             return;
         }
-        Path path = Paths.get(uri);
-        String displayName = findNextBestDisplayName(path, prefix, extension);
-        try {
-            Path newFile = path.createNewFile(displayName, null);
-            FileUtils.copyFromAsset(requireContext(), "blanks/" + template, newFile);
-            UIUtils.displayShortToast(R.string.done);
-            mModel.reload(newFile.getName());
-        } catch (IOException e) {
-            Log.w(TAG, e);
-            UIUtils.displayShortToast(R.string.failed);
-        }
+        Context appContext = requireContext().getApplicationContext();
+        ThreadUtils.postOnBackgroundThread(() -> {
+            Path path = Paths.get(uri);
+            String displayName = findNextBestDisplayName(path, prefix, extension);
+            try {
+                Path newFile = path.createNewFile(displayName, null);
+                FileUtils.copyFromAsset(appContext, "blanks/" + template, newFile);
+                String createdName = newFile.getName();
+                ThreadUtils.postOnMainThread(() -> {
+                    UIUtils.displayShortToast(R.string.done);
+                    if (mModel != null) {
+                        mModel.reload(createdName);
+                    }
+                });
+            } catch (IOException e) {
+                Log.w(TAG, e);
+                ThreadUtils.postOnMainThread(() -> UIUtils.displayShortToast(R.string.failed));
+            }
+        });
     }
 
     private void createNewSymbolicLink(String prefix, @Nullable String extension, String targetPath) {
@@ -1121,15 +1006,23 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
         if (uri == null) {
             return;
         }
-        Path basePath = Paths.get(uri);
-        String displayName = findNextBestDisplayName(basePath, prefix, extension);
-        Path sourcePath = Paths.build(basePath, displayName);
-        if (sourcePath != null && sourcePath.createNewSymbolicLink(targetPath)) {
-            UIUtils.displayShortToast(R.string.done);
-            mModel.reload(sourcePath.getName());
-        } else {
-            UIUtils.displayShortToast(R.string.failed);
-        }
+        ThreadUtils.postOnBackgroundThread(() -> {
+            Path basePath = Paths.get(uri);
+            String displayName = findNextBestDisplayName(basePath, prefix, extension);
+            Path sourcePath = Paths.build(basePath, displayName);
+            boolean created = sourcePath != null && sourcePath.createNewSymbolicLink(targetPath);
+            String createdName = created ? sourcePath.getName() : null;
+            ThreadUtils.postOnMainThread(() -> {
+                if (created) {
+                    UIUtils.displayShortToast(R.string.done);
+                    if (mModel != null) {
+                        mModel.reload(createdName);
+                    }
+                } else {
+                    UIUtils.displayShortToast(R.string.failed);
+                }
+            });
+        });
     }
 
     private void promptCreateArchive(@NonNull List<Path> selectedFiles) {
@@ -1137,22 +1030,32 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
         if (uri == null) {
             return;
         }
-        Path basePath = Paths.get(uri);
         String defaultName = getDefaultArchiveName(selectedFiles);
         new TextInputDialogBuilder(mActivity, null)
                 .setTitle(R.string.create_zip_archive)
                 .setInputText(defaultName)
                 .setPositiveButton(R.string.create, (dialog, which, inputText, isChecked) -> {
                     String displayName = getZipDisplayName(inputText, defaultName);
-                    String archiveName = findNextBestDisplayName(basePath, Paths.trimPathExtension(displayName),
-                            Paths.getPathExtension(displayName));
-                    try {
-                        Path archivePath = basePath.createNewFile(archiveName, null);
-                        startArchiveCreation(selectedFiles, archivePath);
-                    } catch (IOException e) {
-                        Log.w(TAG, e);
-                        showArchiveErrorDialog(R.string.failed_to_create_archive, e);
-                    }
+                    ThreadUtils.postOnBackgroundThread(() -> {
+                        Path basePath = Paths.get(uri);
+                        String archiveName = findNextBestDisplayName(basePath, Paths.trimPathExtension(displayName),
+                                Paths.getPathExtension(displayName));
+                        try {
+                            Path archivePath = basePath.createNewFile(archiveName, null);
+                            ThreadUtils.postOnMainThread(() -> {
+                                if (isAdded()) {
+                                    startArchiveCreation(selectedFiles, archivePath);
+                                }
+                            });
+                        } catch (IOException e) {
+                            Log.w(TAG, e);
+                            ThreadUtils.postOnMainThread(() -> {
+                                if (isAdded()) {
+                                    showArchiveErrorDialog(R.string.failed_to_create_archive, e);
+                                }
+                            });
+                        }
+                    });
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .show();
@@ -1663,7 +1566,8 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
                         break;
                     }
                 }
-                UIUtils.displayShortToast(task.type == TYPE_CUT ? R.string.moved_successfully : R.string.copied_successfully);
+                ThreadUtils.postOnMainThread(() -> UIUtils.displayShortToast(
+                        task.type == TYPE_CUT ? R.string.moved_successfully : R.string.copied_successfully));
             } finally {
                 AlertDialog d = dialogRef.get();
                 if (d != null) {

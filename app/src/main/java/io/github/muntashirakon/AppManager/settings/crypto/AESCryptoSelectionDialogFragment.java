@@ -151,6 +151,7 @@ public class AESCryptoSelectionDialogFragment extends DialogFragment {
     @Override
     public void onDismiss(@NonNull DialogInterface dialog) {
         if (mKeyChars != null) Utils.clearChars(mKeyChars);
+        super.onDismiss(dialog);
     }
 
     @Override

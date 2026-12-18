@@ -16,7 +16,7 @@ public enum DebloatPreset {
     PRIVACY(
             R.string.debloat_preset_privacy,
             R.string.debloat_preset_privacy_summary,
-            1
+            RecommendedAction.ACTION_FREEZE
     ) {
         @Override
         public boolean matches(@NonNull DebloatObject object) {
@@ -30,7 +30,7 @@ public enum DebloatPreset {
     GAMING(
             R.string.debloat_preset_gaming,
             R.string.debloat_preset_gaming_summary,
-            1
+            RecommendedAction.ACTION_FREEZE
     ) {
         @Override
         public boolean matches(@NonNull DebloatObject object) {
@@ -42,7 +42,7 @@ public enum DebloatPreset {
     MINIMAL_OEM(
             R.string.debloat_preset_minimal_oem,
             R.string.debloat_preset_minimal_oem_summary,
-            2
+            RecommendedAction.ACTION_REMOVE
     ) {
         @Override
         public boolean matches(@NonNull DebloatObject object) {
@@ -55,13 +55,15 @@ public enum DebloatPreset {
         }
     };
 
-    @IntDef({ACTION_FREEZE, ACTION_REMOVE})
+    @IntDef({RecommendedAction.ACTION_FREEZE, RecommendedAction.ACTION_REMOVE})
     @Retention(RetentionPolicy.SOURCE)
     public @interface RecommendedAction {
+        int ACTION_FREEZE = 1;
+        int ACTION_REMOVE = 2;
     }
 
-    public static final int ACTION_FREEZE = 1;
-    public static final int ACTION_REMOVE = 2;
+    public static final int ACTION_FREEZE = RecommendedAction.ACTION_FREEZE;
+    public static final int ACTION_REMOVE = RecommendedAction.ACTION_REMOVE;
 
     @StringRes
     private final int mTitleRes;

@@ -1204,7 +1204,7 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
 
     private void saveFile(Content content, @Nullable Uri uri) {
         if (mViewModel == null) return;
-        mViewModel.saveFile(content, uri == null ? null : Paths.get(uri));
+        mViewModel.saveFileToUri(content, uri);
     }
 
     @NonNull

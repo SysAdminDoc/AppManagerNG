@@ -8,12 +8,12 @@
         android:icon="@drawable/ic_search"
         android:title="@string/search"
         app:actionViewClass="io.github.muntashirakon.AppManager.misc.AdvancedSearchView"
-        app:showAsAction="collapseActionView|always" />
+        app:showAsAction="collapseActionView|ifRoom" />
 
     <item
         android:id="@+id/action_sort"
         android:icon="@drawable/ic_sort"
         android:title="@string/sort"
-        app:showAsAction="always" />
+        app:showAsAction="ifRoom" />
 
 </menu>

@@ -24,7 +24,6 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -44,6 +43,8 @@ import java.util.zip.CRC32;
 
 import aosp.libcore.util.HexEncoding;
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.databinding.DialogChecksumsBinding;
+import io.github.muntashirakon.AppManager.databinding.ItemTextInputLayoutMonospaceBinding;
 import io.github.muntashirakon.AppManager.fm.FmUtils;
 import io.github.muntashirakon.AppManager.utils.ClipboardUtils;
 import io.github.muntashirakon.AppManager.utils.DigestUtils;
@@ -55,7 +56,6 @@ import io.github.muntashirakon.io.Path;
 import io.github.muntashirakon.io.Paths;
 import io.github.muntashirakon.util.AccessibilityUtils;
 import io.github.muntashirakon.view.TextInputLayoutCompat;
-import io.github.muntashirakon.widget.MaterialSpinner;
 import io.github.muntashirakon.widget.TextInputTextView;
 import io.github.muntashirakon.AppManager.logs.Log;
 
@@ -74,11 +74,7 @@ public class ChecksumsDialogFragment extends DialogFragment {
     }
 
     private Path mPath;
-    private View mDialogView;
-    private RecyclerView mRecyclerView;
-    private MaterialSpinner mSpinner;
-    private MaterialButton mButton;
-    private TextInputTextView mTextView;
+    private DialogChecksumsBinding mBinding;
     private ChecksumsViewModel mViewModel;
     private ChecksumsRecyclerViewAdapter mAdapter;
 
@@ -88,36 +84,31 @@ public class ChecksumsDialogFragment extends DialogFragment {
         mViewModel = new ViewModelProvider(this).get(ChecksumsViewModel.class);
         mPath = Paths.get(Objects.requireNonNull(BundleCompat.getParcelable(requireArguments(), ARG_PATH, Uri.class)));
         mAdapter = new ChecksumsRecyclerViewAdapter();
-        mDialogView = View.inflate(requireActivity(), R.layout.dialog_checksums, null);
-        mRecyclerView = mDialogView.findViewById(R.id.recycler_view);
-        mRecyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
-        mRecyclerView.setAdapter(mAdapter);
-        mSpinner = mDialogView.findViewById(R.id.spinner);
+        mBinding = DialogChecksumsBinding.inflate(requireActivity().getLayoutInflater());
+        mBinding.recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
+        mBinding.recyclerView.setAdapter(mAdapter);
         SelectedArrayAdapter<String> algorithmsAdapter = new SelectedArrayAdapter<>(requireContext(),
                 io.github.muntashirakon.ui.R.layout.auto_complete_dropdown_item_small, getAlgorithms());
-        mSpinner.setAdapter(algorithmsAdapter);
-        mButton = mDialogView.findViewById(R.id.action);
-        mButton.setOnClickListener(v -> {
-            String algorithm = mSpinner.getEditText().getText().toString().trim();
+        mBinding.spinner.setAdapter(algorithmsAdapter);
+        mBinding.action.setOnClickListener(v -> {
+            String algorithm = mBinding.spinner.getEditText().getText().toString().trim();
             mViewModel.loadChecksum(algorithm, mPath);
         });
-        mTextView = mDialogView.findViewById(R.id.text);
-        mTextView.setVisibility(View.GONE);
+        mBinding.text.setVisibility(View.GONE);
         DialogTitleBuilder titleBuilder = new DialogTitleBuilder(requireActivity())
                 .setTitle(R.string.checksums)
                 .setSubtitle(FmUtils.getPathDisplayName(mPath))
                 .setEndIcon(R.drawable.ic_content_paste, v -> {
                     String data = ClipboardUtils.readHashValueFromClipboard(v.getContext());
                     if (data != null) {
-                        for (Map.Entry<String, String> digest : mAdapter.mNameChecksumMap) {
-                            if (digest.getValue().equals(data)) {
-                                if (digest.getValue().equals(DigestUtils.MD5) || digest.getValue().equals(DigestUtils.SHA_1)) {
-                                    displayLongToast(R.string.verified_using_unreliable_hash);
-                                } else {
-                                    displayLongToast(R.string.verified);
-                                }
-                                return;
+                        String matchedAlgo = mAdapter.findMatchingAlgorithm(data);
+                        if (matchedAlgo != null) {
+                            if (isUnreliableAlgorithmLabel(matchedAlgo)) {
+                                displayLongToast(R.string.verified_using_unreliable_hash);
+                            } else {
+                                displayLongToast(R.string.verified);
                             }
+                            return;
                         }
                         displayLongToast(R.string.not_verified);
                     }
@@ -125,7 +116,7 @@ public class ChecksumsDialogFragment extends DialogFragment {
                 .setEndIconContentDescription(R.string.paste);
         return new MaterialAlertDialogBuilder(requireActivity())
                 .setCustomTitle(titleBuilder.build())
-                .setView(mDialogView)
+                .setView(mBinding.getRoot())
                 .setNegativeButton(R.string.close, null)
                 .create();
     }
@@ -133,7 +124,7 @@ public class ChecksumsDialogFragment extends DialogFragment {
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        return mDialogView;
+        return mBinding.getRoot();
     }
 
     @Override
@@ -141,18 +132,31 @@ public class ChecksumsDialogFragment extends DialogFragment {
         if (mViewModel != null) {
             mViewModel.getChecksumsLiveData().observe(getViewLifecycleOwner(), map -> mAdapter.setDefaultList(map));
             mViewModel.getChecksumLiveData().observe(getViewLifecycleOwner(), algoHashPair -> {
-                mTextView.setVisibility(View.VISIBLE);
-                mTextView.setText(algoHashPair.second);
-                TextInputLayoutCompat.fromTextInputEditText(mTextView).setHint(algoHashPair.first);
-                AccessibilityUtils.requestAccessibilityFocus(mTextView);
+                if (algoHashPair == null || algoHashPair.second == null) {
+                    mBinding.text.setVisibility(View.GONE);
+                    return;
+                }
+                mBinding.text.setVisibility(View.VISIBLE);
+                mBinding.text.setText(algoHashPair.second);
+                TextInputLayoutCompat.fromTextInputEditText(mBinding.text).setHint(algoHashPair.first);
+                AccessibilityUtils.requestAccessibilityFocus(mBinding.text);
             });
             mViewModel.loadChecksums(mPath);
         }
     }
 
+    static boolean isUnreliableAlgorithmLabel(@NonNull String algorithmLabel) {
+        return algorithmLabel.startsWith(DigestUtils.CRC32)
+                || algorithmLabel.startsWith(DigestUtils.MD5)
+                || algorithmLabel.startsWith(DigestUtils.SHA_1);
+    }
+
     private List<String> getAlgorithms() {
         Provider provider = Security.getProvider(BouncyCastleProvider.PROVIDER_NAME);
         List<String> algorithms = new ArrayList<>();
+        if (provider == null) {
+            return algorithms;
+        }
         for (Provider.Service service : provider.getServices()) {
             if ("MessageDigest".equals(service.getType())) {
                 algorithms.add(service.getAlgorithm());
@@ -165,19 +169,45 @@ public class ChecksumsDialogFragment extends DialogFragment {
         @NonNull
         private final List<Map.Entry<String, String>> mNameChecksumMap = new ArrayList<>();
 
+        @Nullable
+        String findMatchingAlgorithm(@NonNull String candidateHash) {
+            synchronized (mNameChecksumMap) {
+                for (Map.Entry<String, String> digest : mNameChecksumMap) {
+                    if (digest.getValue().equalsIgnoreCase(candidateHash)) {
+                        return digest.getKey();
+                    }
+                }
+            }
+            return null;
+        }
+
         public void setDefaultList(@NonNull Map<String, String> map) {
             synchronized (mNameChecksumMap) {
-                mNameChecksumMap.clear();
-                mNameChecksumMap.addAll(map.entrySet());
-                notifyDataSetChanged();
+                io.github.muntashirakon.util.AdapterUtils.notifyDataSetChanged(this, mNameChecksumMap,
+                        new ArrayList<>(map.entrySet()),
+                        new androidx.recyclerview.widget.DiffUtil.ItemCallback<Map.Entry<String, String>>() {
+                            @Override
+                            public boolean areItemsTheSame(@NonNull Map.Entry<String, String> oldItem,
+                                                           @NonNull Map.Entry<String, String> newItem) {
+                                return Objects.equals(oldItem.getKey(), newItem.getKey());
+                            }
+
+                            @Override
+                            public boolean areContentsTheSame(@NonNull Map.Entry<String, String> oldItem,
+                                                              @NonNull Map.Entry<String, String> newItem) {
+                                return Objects.equals(oldItem.getKey(), newItem.getKey())
+                                        && Objects.equals(oldItem.getValue(), newItem.getValue());
+                            }
+                        });
             }
         }
 
         @NonNull
         @Override
         public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_text_input_layout_monospace, parent, false);
-            return new ViewHolder(view);
+            ItemTextInputLayoutMonospaceBinding binding = ItemTextInputLayoutMonospaceBinding.inflate(
+                    LayoutInflater.from(parent.getContext()), parent, false);
+            return new ViewHolder(binding);
         }
 
         @Override
@@ -198,12 +228,12 @@ public class ChecksumsDialogFragment extends DialogFragment {
         }
 
         static class ViewHolder extends RecyclerView.ViewHolder {
-            TextInputLayout input;
-            TextInputTextView textView;
+            final TextInputLayout input;
+            final TextInputTextView textView;
 
-            public ViewHolder(@NonNull View itemView) {
-                super(itemView);
-                input = (TextInputLayout) itemView;
+            public ViewHolder(@NonNull ItemTextInputLayoutMonospaceBinding binding) {
+                super(binding.getRoot());
+                input = binding.getRoot();
                 textView = (TextInputTextView) Objects.requireNonNull(input.getEditText());
             }
         }

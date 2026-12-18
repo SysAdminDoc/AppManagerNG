@@ -996,7 +996,7 @@
     <string name="v3_scheme">طرح نسخه 3 (از اندروید 9)</string>
     <string name="uri">لینک</string>
     <string name="on">روشن</string>
-    <string name="backup_extras_description">از مجوزهای برنامه گزینه‌ های صرفه‌ جویی در باتری و وضعیت استفاده از داده و پنهان کردن magisk و SSAID و ... نسخه پشتیبان تهیه کنید <font fgcolor="#ff0000">بسته به مجوز ها همه موارد اضافی قابل بازیابی نیستند</font></string>
+    <string name="backup_extras_description">از مجوزهای برنامه گزینه‌ های صرفه‌ جویی در باتری و وضعیت استفاده از داده و پنهان کردن magisk و SSAID و … نسخه پشتیبان تهیه کنید <font fgcolor="#ff0000">بسته به مجوز ها همه موارد اضافی قابل بازیابی نیستند</font></string>
     <string name="backup_skip_signature_checks_description">پشتیبان‌گیری‌هایی را بازیابی کنید که یا در تأیید جمع‌بندی ناموفق هستند یا دارای امضاهای برنامه متفاوتی نسبت به نسخه‌های پشتیبان قبلی هستند.</string>
     <string name="verify_and_redo_backups_msg">یکپارچگی پشتیبان‌گیری‌های قبلی را بررسی کنید و پشتیبان‌گیری‌هایی را که بررسی یکپارچگی انجام نداده‌اند، دوباره انجام دهید.</string>
     <string name="restore_not_installed_msg">پشتیبان‌گیری پایه را برای برنامه‌هایی که در حال حاضر نصب نشده‌اند بازیابی کنید.</string>

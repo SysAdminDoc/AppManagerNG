@@ -25,6 +25,8 @@ import java.util.Objects;
 
 import io.github.muntashirakon.AppManager.BuildConfig;
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.databinding.ItemAppUsageBinding;
+import io.github.muntashirakon.AppManager.databinding.ItemAppUsageHeaderBinding;
 import io.github.muntashirakon.AppManager.self.imagecache.ImageLoader;
 import io.github.muntashirakon.AppManager.utils.DateUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
@@ -47,46 +49,46 @@ class AppUsageAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         final MaterialButton nextButton;
         final BarChartView barChartView;
 
-        public ListHeaderViewHolder(@NonNull View itemView) {
-            super(itemView);
-            screenTimeView = itemView.findViewById(R.id.screen_time);
-            usageIntervalView = itemView.findViewById(R.id.time);
-            comparisonSummaryView = itemView.findViewById(R.id.comparison_summary);
-            previousButton = itemView.findViewById(R.id.action_previous);
-            nextButton = itemView.findViewById(R.id.action_next);
-            barChartView = itemView.findViewById(R.id.bar_chart);
+        public ListHeaderViewHolder(@NonNull ItemAppUsageHeaderBinding binding) {
+            super(binding.getRoot());
+            screenTimeView = binding.screenTime;
+            usageIntervalView = binding.time;
+            comparisonSummaryView = binding.comparisonSummary;
+            previousButton = binding.actionPrevious;
+            nextButton = binding.actionNext;
+            barChartView = binding.barChart;
         }
     }
 
     static class ListItemViewHolder extends RecyclerView.ViewHolder {
-        ImageView appIcon;
-        MaterialTextView appLabel;
-        MaterialTextView badge;
-        MaterialTextView packageName;
-        MaterialTextView lastUsageDate;
-        MaterialTextView mobileDataUsage;
-        MaterialTextView wifiDataUsage;
-        MaterialTextView screenTime;
-        MaterialTextView comparison;
-        MaterialTextView percentUsage;
-        LinearProgressIndicator usageIndicator;
+        final ImageView appIcon;
+        final MaterialTextView appLabel;
+        final MaterialTextView badge;
+        final MaterialTextView packageName;
+        final MaterialTextView lastUsageDate;
+        final MaterialTextView mobileDataUsage;
+        final MaterialTextView wifiDataUsage;
+        final MaterialTextView screenTime;
+        final MaterialTextView comparison;
+        final MaterialTextView percentUsage;
+        final LinearProgressIndicator usageIndicator;
 
-        public ListItemViewHolder(@NonNull View itemView) {
-            super(itemView);
-            appIcon = itemView.findViewById(R.id.icon);
+        public ListItemViewHolder(@NonNull ItemAppUsageBinding binding) {
+            super(binding.getRoot());
+            appIcon = binding.icon;
             appIcon.setClipToOutline(true);
             appIcon.setContentDescription(null);
             appIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            badge = itemView.findViewById(R.id.badge);
-            appLabel = itemView.findViewById(R.id.label);
-            packageName = itemView.findViewById(R.id.package_name);
-            lastUsageDate = itemView.findViewById(R.id.date);
-            mobileDataUsage = itemView.findViewById(R.id.data_usage);
-            wifiDataUsage = itemView.findViewById(R.id.wifi_usage);
-            screenTime = itemView.findViewById(R.id.screen_time);
-            comparison = itemView.findViewById(R.id.comparison);
-            percentUsage = itemView.findViewById(R.id.percent_usage);
-            usageIndicator = itemView.findViewById(R.id.progress_linear);
+            badge = binding.badge;
+            appLabel = binding.label;
+            packageName = binding.packageName;
+            lastUsageDate = binding.date;
+            mobileDataUsage = binding.dataUsage;
+            wifiDataUsage = binding.wifiUsage;
+            screenTime = binding.screenTime;
+            comparison = binding.comparison;
+            percentUsage = binding.percentUsage;
+            usageIndicator = binding.progressLinear;
         }
     }
 
@@ -135,15 +137,33 @@ class AppUsageAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     @NonNull
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        View view;
+        LayoutInflater inflater = LayoutInflater.from(parent.getContext());
         switch (viewType) {
-            case VIEW_TYPE_HEADER:
-                view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_app_usage_header, parent, false);
-                return new ListHeaderViewHolder(view);
+            case VIEW_TYPE_HEADER: {
+                ListHeaderViewHolder holder = new ListHeaderViewHolder(
+                        ItemAppUsageHeaderBinding.inflate(inflater, parent, false));
+                holder.nextButton.setOnClickListener(v -> mActivity.viewModel.loadNext());
+                holder.previousButton.setOnClickListener(v -> mActivity.viewModel.loadPrevious());
+                return holder;
+            }
             case VIEW_TYPE_LIST_ITEM:
-            default:
-                view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_app_usage, parent, false);
-                return new ListItemViewHolder(view);
+            default: {
+                ListItemViewHolder holder = new ListItemViewHolder(
+                        ItemAppUsageBinding.inflate(inflater, parent, false));
+                holder.itemView.setOnClickListener(v -> {
+                    int pos = holder.getBindingAdapterPosition();
+                    PackageUsageInfo usageInfo = null;
+                    synchronized (mAdapterList) {
+                        if (pos > 0 && pos < mAdapterList.size()) {
+                            usageInfo = mAdapterList.get(pos);
+                        }
+                    }
+                    if (usageInfo != null) {
+                        mActivity.viewModel.loadPackageUsageInfo(usageInfo);
+                    }
+                });
+                return holder;
+            }
         }
     }
 
@@ -178,8 +198,6 @@ class AppUsageAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             holder.comparisonSummaryView.setVisibility(View.GONE);
         }
         holder.nextButton.setVisibility(UsageUtils.hasNextDay(date) ? View.VISIBLE : View.INVISIBLE);
-        holder.nextButton.setOnClickListener(v -> mActivity.viewModel.loadNext());
-        holder.previousButton.setOnClickListener(v -> mActivity.viewModel.loadPrevious());
         UsageDataProcessor.updateChartWithAppUsage(holder.barChartView, mActivity.viewModel.getPackageUsageEntries(), intervalType, date);
     }
 
@@ -276,8 +294,6 @@ class AppUsageAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             contentDescription += ". " + comparisonDescription;
         }
         holder.itemView.setContentDescription(contentDescription);
-        // On Click Listener
-        holder.itemView.setOnClickListener(v -> mActivity.viewModel.loadPackageUsageInfo(usageInfo));
     }
 
     int getUsagePercent(long screenTime) {

@@ -514,9 +514,7 @@ public final class SpecialAccessCatalog {
         @Override
         List<Intent> settings(@NonNull PackageInfo pi, @NonNull SpecialAccessSnapshot s) {
             List<Intent> intents = new ArrayList<>(2);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                intents.add(IntentUtils.getBatteryOptSettings(pi.packageName));
-            }
+            intents.add(IntentUtils.getBatteryOptSettings(pi.packageName));
             intents.add(IntentUtils.getSettings("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS", null));
             return intents;
         }
@@ -621,7 +619,7 @@ public final class SpecialAccessCatalog {
         int status(@NonNull PackageInfo pi, @NonNull SpecialAccessSnapshot s) throws Exception {
             // Notification access comes with Do Not Disturb access
             if (s.enabledListeners.contains(pi.packageName)) return SpecialAccess.GRANTED;
-            if (s.notificationPolicy != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (s.notificationPolicy != null) {
                 return s.notificationPolicy.isNotificationPolicyAccessGrantedForPackage(pi.packageName)
                         ? SpecialAccess.GRANTED : SpecialAccess.DENIED;
             }
@@ -638,7 +636,7 @@ public final class SpecialAccessCatalog {
         @WorkerThread
         @Override
         boolean set(@NonNull PackageInfo pi, boolean allow, @NonNull SpecialAccessSnapshot s) throws Exception {
-            if (s.notificationPolicy == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false;
+            if (s.notificationPolicy == null) return false;
             s.notificationPolicy.setNotificationPolicyAccessGranted(pi.packageName, allow);
             return true;
         }

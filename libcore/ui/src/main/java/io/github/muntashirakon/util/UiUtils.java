@@ -313,7 +313,7 @@ public final class UiUtils {
             window.getDecorView().setSystemUiVisibility(window.getDecorView().getSystemUiVisibility()
                     | WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && needLightStatusBar) {
+            if (needLightStatusBar) {
                 window.getDecorView().setSystemUiVisibility(window.getDecorView().getSystemUiVisibility()
                         | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
             }

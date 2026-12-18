@@ -96,8 +96,7 @@
         android:fitsSystemWindows="true"
         android:focusable="true"
         android:src="@drawable/ic_filter_menu"
-        app:layout_behavior="com.google.android.material.behavior.HideBottomViewOnScrollBehavior"
-        tools:targetApi="22" />
+        app:layout_behavior="com.google.android.material.behavior.HideBottomViewOnScrollBehavior" />
 
     <io.github.muntashirakon.widget.MultiSelectionView
         android:id="@+id/selection_view"

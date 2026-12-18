@@ -3,7 +3,6 @@
 package io.github.muntashirakon.AppManager.settings;
 
 import android.annotation.SuppressLint;
-import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -54,9 +53,7 @@ public class ChangeLanguageFragment extends Fragment {
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(io.github.muntashirakon.ui.R.layout.dialog_searchable_single_choice, container, false);
         mRecyclerView = view.findViewById(android.R.id.list);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            mRecyclerView.setScrollIndicators(0);
-        }
+        mRecyclerView.setScrollIndicators(0);
         mRecyclerView.setLayoutManager(new LinearLayoutManager(view.getContext(), LinearLayoutManager.VERTICAL, false));
         mViewContainer = view.findViewById(io.github.muntashirakon.ui.R.id.container);
         mSearchView = view.findViewById(io.github.muntashirakon.ui.R.id.action_search);

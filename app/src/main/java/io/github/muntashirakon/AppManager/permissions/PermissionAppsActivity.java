@@ -172,6 +172,7 @@ public class PermissionAppsActivity extends BaseActivity {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
+        super.onCreateOptionsMenu(menu);
         getMenuInflater().inflate(R.menu.activity_permission_apps_actions, menu);
         mRevokeAllMenu = menu.findItem(R.id.action_revoke_all);
         mGrantAllMenu = menu.findItem(R.id.action_grant_all);

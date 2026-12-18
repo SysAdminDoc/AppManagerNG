@@ -121,6 +121,7 @@ public class PermissionInspectorActivity extends BaseActivity {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
+        super.onCreateOptionsMenu(menu);
         getMenuInflater().inflate(R.menu.activity_permission_inspector_actions, menu);
         mRestoreCriticalMenu = menu.findItem(R.id.action_restore_critical);
         updateMenuState();

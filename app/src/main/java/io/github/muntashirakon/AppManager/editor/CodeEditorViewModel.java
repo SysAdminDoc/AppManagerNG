@@ -298,21 +298,32 @@ public class CodeEditorViewModel extends AndroidViewModel {
         String text = content.toString();
         int xmlType = mXmlType;
         Path sourceFile = mSourceFile;
-        ThreadUtils.postOnBackgroundThread(() -> {
-            if (sourceFile == null && alternativeFile == null) {
-                mSaveFileLiveData.postValue(SaveResult.failed("there is no file to save to", true));
-                return;
-            }
-            // Important: Alternative file gets the top priority
-            Path savingPath = alternativeFile != null ? alternativeFile : sourceFile;
-            try {
-                EditorSaver.save(() -> encode(text, xmlType), new EditorSaver.PathTarget(savingPath), MAX_FILE_BYTES);
-                mSaveFileLiveData.postValue(SaveResult.saved(text, savingPath.getUri()));
-            } catch (EditorSaver.SaveException e) {
-                Log.e(TAG, "Could not save %s (original intact: %b)", e, savingPath, e.originalIntact);
-                mSaveFileLiveData.postValue(SaveResult.failed(String.valueOf(e.getMessage()), e.originalIntact));
-            }
-        });
+        ThreadUtils.postOnBackgroundThread(() -> saveFileOnWorker(text, xmlType, sourceFile, alternativeFile));
+    }
+
+    public void saveFileToUri(@NonNull Content content, @Nullable Uri alternativeUri) {
+        String text = content.toString();
+        int xmlType = mXmlType;
+        Path sourceFile = mSourceFile;
+        ThreadUtils.postOnBackgroundThread(() -> saveFileOnWorker(
+                text, xmlType, sourceFile, alternativeUri == null ? null : Paths.get(alternativeUri)));
+    }
+
+    private void saveFileOnWorker(@NonNull String text, int xmlType, @Nullable Path sourceFile,
+                                  @Nullable Path alternativeFile) {
+        if (sourceFile == null && alternativeFile == null) {
+            mSaveFileLiveData.postValue(SaveResult.failed("there is no file to save to", true));
+            return;
+        }
+        // Important: Alternative file gets the top priority
+        Path savingPath = alternativeFile != null ? alternativeFile : sourceFile;
+        try {
+            EditorSaver.save(() -> encode(text, xmlType), new EditorSaver.PathTarget(savingPath), MAX_FILE_BYTES);
+            mSaveFileLiveData.postValue(SaveResult.saved(text, savingPath.getUri()));
+        } catch (EditorSaver.SaveException e) {
+            Log.e(TAG, "Could not save %s (original intact: %b)", e, savingPath, e.originalIntact);
+            mSaveFileLiveData.postValue(SaveResult.failed(String.valueOf(e.getMessage()), e.originalIntact));
+        }
     }
 
     /**

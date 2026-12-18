@@ -8,7 +8,6 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -31,6 +30,7 @@ import java.util.Queue;
 
 import io.github.muntashirakon.AppManager.BaseActivity;
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.databinding.ViewProfileApplyReviewBinding;
 import io.github.muntashirakon.AppManager.history.ops.DestructiveActionConfirmation;
 import io.github.muntashirakon.AppManager.history.ops.OperationJournalMetadata;
 import io.github.muntashirakon.AppManager.logs.Log;
@@ -266,26 +266,24 @@ public class ProfileApplierActivity extends BaseActivity {
     @NonNull
     private View createApplyReviewView(@NonNull ProfileApplierInfo info,
                                        @NonNull List<Integer> unsupportedOperations) {
-        View view = LayoutInflater.from(this).inflate(R.layout.view_profile_apply_review, null, false);
-        ((TextView) view.findViewById(R.id.profile_apply_review_summary))
-                .setText(getProfileApplyReviewSummary(info.profile));
-        TextView warning = view.findViewById(R.id.profile_apply_review_warning);
+        ViewProfileApplyReviewBinding binding = ViewProfileApplyReviewBinding.inflate(LayoutInflater.from(this));
+        binding.profileApplyReviewSummary.setText(getProfileApplyReviewSummary(info.profile));
         if (unsupportedOperations.isEmpty()) {
-            warning.setVisibility(View.GONE);
+            binding.profileApplyReviewWarning.setVisibility(View.GONE);
         } else {
-            warning.setText(DestructiveActionConfirmation.withSafetyNote(this,
+            binding.profileApplyReviewWarning.setText(DestructiveActionConfirmation.withSafetyNote(this,
                     getString(R.string.profile_apply_privilege_warning_message,
                             formatProfileOperations(this, unsupportedOperations)),
                     getProfileApplyRisk(info.profile), isProfileApplyReversible(info.profile)));
-            warning.setVisibility(View.VISIBLE);
+            binding.profileApplyReviewWarning.setVisibility(View.VISIBLE);
         }
-        ((TextView) view.findViewById(R.id.profile_apply_review_meta)).setText(getString(
+        binding.profileApplyReviewMeta.setText(getString(
                 R.string.profile_apply_review_meta,
                 getProfileTypeLabel(info.profile.type),
                 getProfileStateLabel(info.state)));
-        ((TextView) view.findViewById(R.id.profile_apply_review_id)).setText(getString(
+        binding.profileApplyReviewId.setText(getString(
                 R.string.profile_apply_review_id, info.profile.profileId));
-        return view;
+        return binding.getRoot();
     }
 
     @NonNull

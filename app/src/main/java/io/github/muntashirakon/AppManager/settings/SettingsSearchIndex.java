@@ -24,6 +24,7 @@ import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -121,7 +122,7 @@ public final class SettingsSearchIndex {
      */
     private static final AtomicInteger sGeneration = new AtomicInteger();
     @Nullable
-    private static Context sWatchedContext;
+    private static WeakReference<Context> sWatchedContextRef;
     private static final ComponentCallbacks CONFIGURATION_WATCHER = new ComponentCallbacks() {
         @Override
         public void onConfigurationChanged(@NonNull Configuration newConfig) {
@@ -187,9 +188,10 @@ public final class SettingsSearchIndex {
     }
 
     private static synchronized void watchConfiguration(@NonNull Context appContext) {
-        if (sWatchedContext != appContext) {
+        Context watched = sWatchedContextRef != null ? sWatchedContextRef.get() : null;
+        if (watched != appContext) {
             appContext.registerComponentCallbacks(CONFIGURATION_WATCHER);
-            sWatchedContext = appContext;
+            sWatchedContextRef = new WeakReference<>(appContext);
         }
     }
 

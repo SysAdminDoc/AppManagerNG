@@ -41,6 +41,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.recyclerview.widget.SimpleItemAnimator;
 
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
@@ -49,6 +50,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.apk.ApkSource;
@@ -114,15 +116,15 @@ public class MainRecyclerAdapter extends MultiSelectionView.Adapter<MainRecycler
         mActivity = activity;
         mColorGreen = ContextCompat.getColor(activity, io.github.muntashirakon.ui.R.color.stopped);
         mColorOrange = ContextCompat.getColor(activity, io.github.muntashirakon.ui.R.color.orange);
-        mColorPrimary = getThemeColor(activity, "colorOnSurface",
+        mColorPrimary = MaterialColors.getColor(activity, com.google.android.material.R.attr.colorOnSurface,
                 ContextCompat.getColor(activity, io.github.muntashirakon.ui.R.color.textColorPrimary));
-        mColorSecondary = getThemeColor(activity, "colorOnSurfaceVariant",
+        mColorSecondary = MaterialColors.getColor(activity, com.google.android.material.R.attr.colorOnSurfaceVariant,
                 ContextCompat.getColor(activity, io.github.muntashirakon.ui.R.color.textColorSecondary));
-        mColorError = getThemeColor(activity, "colorError", Color.RED);
-        mColorTertiary = getThemeColor(activity, "colorTertiary", mColorOrange);
-        mColorSelectedStroke = getThemeColor(activity, "colorPrimary", mColorOrange);
-        mColorSurface = getThemeColor(activity, "colorSurface", Color.BLACK);
-        mColorSelectedSurface = getThemeColor(activity, "colorSecondaryContainer", mColorSurface);
+        mColorError = MaterialColors.getColor(activity, androidx.appcompat.R.attr.colorError, Color.RED);
+        mColorTertiary = MaterialColors.getColor(activity, com.google.android.material.R.attr.colorTertiary, mColorOrange);
+        mColorSelectedStroke = MaterialColors.getColor(activity, androidx.appcompat.R.attr.colorPrimary, mColorOrange);
+        mColorSurface = MaterialColors.getColor(activity, com.google.android.material.R.attr.colorSurface, Color.BLACK);
+        mColorSelectedSurface = MaterialColors.getColor(activity, com.google.android.material.R.attr.colorSecondaryContainer, mColorSurface);
         mQueryStringHighlight = ColorCodes.getQueryStringHighlightColor(activity);
     }
 
@@ -134,11 +136,6 @@ public class MainRecyclerAdapter extends MultiSelectionView.Adapter<MainRecycler
         }
         int[] span = AdvancedSearchView.findMatch(mSearchQuery, text, mSearchType);
         return span != null ? UIUtils.getHighlightedText(text, span[0], span[1], mQueryStringHighlight) : text;
-    }
-
-    private static int getThemeColor(@NonNull Context context, @NonNull String attrName, int fallbackColor) {
-        int attrId = context.getResources().getIdentifier(attrName, "attr", context.getPackageName());
-        return attrId != 0 ? MaterialColors.getColor(context, attrId, fallbackColor) : fallbackColor;
     }
 
     @GuardedBy("mAdapterList")
@@ -156,7 +153,23 @@ public class MainRecyclerAdapter extends MultiSelectionView.Adapter<MainRecycler
         }
         boolean wasAtTop = isAtTop(layoutManager);
         synchronized (mAdapterList) {
-            AdapterUtils.notifyDataSetChanged(this, mAdapterList, list);
+            AdapterUtils.notifyDataSetChanged(this, mAdapterList, list,
+                    new androidx.recyclerview.widget.DiffUtil.ItemCallback<ApplicationItem>() {
+                        @Override
+                        public boolean areItemsTheSame(@NonNull ApplicationItem oldItem, @NonNull ApplicationItem newItem) {
+                            return Objects.equals(oldItem.packageName, newItem.packageName);
+                        }
+
+                        @Override
+                        public boolean areContentsTheSame(@NonNull ApplicationItem oldItem, @NonNull ApplicationItem newItem) {
+                            // Always rebind a kept row. A row draws dozens of ApplicationItem fields (badges,
+                            // users, signing, backup state), and a hand-kept list of them goes stale the moment
+                            // a field is added, leaving old badges on screen. DiffUtil still matches rows by
+                            // package, so moves, selection and scroll position survive, and change animations
+                            // are off (see onAttachedToRecyclerView), so a rebind looks like the old full refresh.
+                            return false;
+                        }
+                    });
             notifySelectionChange();
         }
         restoreScrollAfterFilter(layoutManager, wasAtTop, restoreState);
@@ -166,6 +179,11 @@ public class MainRecyclerAdapter extends MultiSelectionView.Adapter<MainRecycler
     public void onAttachedToRecyclerView(@NonNull RecyclerView recyclerView) {
         super.onAttachedToRecyclerView(recyclerView);
         mRecyclerView = recyclerView;
+        // Every refresh rebinds the kept rows in place; a change crossfade on each one would flicker.
+        RecyclerView.ItemAnimator animator = recyclerView.getItemAnimator();
+        if (animator instanceof SimpleItemAnimator) {
+            ((SimpleItemAnimator) animator).setSupportsChangeAnimations(false);
+        }
     }
 
     @Override
@@ -251,26 +269,14 @@ public class MainRecyclerAdapter extends MultiSelectionView.Adapter<MainRecycler
     @Override
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         final View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_main_v2, parent, false);
-        return new ViewHolder(view);
-    }
-
-    @GuardedBy("mAdapterList")
-    @Override
-    public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-        final ApplicationItem item;
-        synchronized (mAdapterList) {
-            item = mAdapterList.get(position);
-        }
+        final ViewHolder holder = new ViewHolder(view);
         MaterialCardView cardView = holder.itemView;
-        Context context = cardView.getContext();
-        // Add click listeners
         cardView.setOnClickListener(v -> {
             int currentPosition = holder.getBindingAdapterPosition();
             ApplicationItem currentItem = getItemAtPosition(currentPosition);
             if (currentItem == null) {
                 return;
             }
-            // If selection mode is on, select/deselect the current item instead of the default behaviour
             if (isInSelectionMode()) {
                 toggleSelection(currentPosition);
                 AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
@@ -283,14 +289,10 @@ public class MainRecyclerAdapter extends MultiSelectionView.Adapter<MainRecycler
             if (currentPosition == RecyclerView.NO_POSITION) {
                 return false;
             }
-            // Long click listener: Select/deselect an app.
-            // 1) Turn selection mode on if this is the first item in the selection list
-            // 2) Select between last selection position and this position (inclusive) if selection mode is on
             synchronized (mAdapterList) {
                 ApplicationItem lastSelectedItem = mActivity.viewModel.getLastSelectedPackage();
                 int lastSelectedItemPosition = lastSelectedItem == null ? -1 : mAdapterList.indexOf(lastSelectedItem);
                 if (lastSelectedItemPosition >= 0) {
-                    // Select from last selection to this selection
                     selectRange(lastSelectedItemPosition, currentPosition);
                 } else {
                     toggleSelection(currentPosition);
@@ -299,12 +301,6 @@ public class MainRecyclerAdapter extends MultiSelectionView.Adapter<MainRecycler
             }
             return true;
         });
-        // Icon tap:
-        //   - in selection mode: toggle selection (preserves the learned multi-select gesture)
-        //   - out of selection mode: launch the app if it has a launcher activity, otherwise
-        //     fall back to selection (so the gesture still does *something* useful for
-        //     services-only/no-launcher packages instead of looking broken).
-        // Long-pressing the card body still enters selection mode regardless.
         holder.icon.setOnClickListener(v -> {
             int currentPosition = holder.getBindingAdapterPosition();
             if (currentPosition == RecyclerView.NO_POSITION) return;
@@ -332,13 +328,9 @@ public class MainRecyclerAdapter extends MultiSelectionView.Adapter<MainRecycler
                     }
                 }
             }
-            // No launcher activity (or app is disabled/uninstalled): fall back to selection
             toggleSelection(currentPosition);
             AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
         });
-        // Long-pressing the icon shows a per-app quick-actions popup (App info / Open /
-        // App Manager details / Uninstall / Block trackers). Bypasses selection mode
-        // for users who want to act on a single app fast.
         holder.icon.setOnLongClickListener(v -> {
             int currentPosition = holder.getBindingAdapterPosition();
             if (currentPosition == RecyclerView.NO_POSITION) return false;
@@ -347,6 +339,18 @@ public class MainRecyclerAdapter extends MultiSelectionView.Adapter<MainRecycler
             showQuickActionsPopup(holder.icon, currentItem);
             return true;
         });
+        return holder;
+    }
+
+    @GuardedBy("mAdapterList")
+    @Override
+    public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
+        final ApplicationItem item;
+        synchronized (mAdapterList) {
+            item = mAdapterList.get(position);
+        }
+        MaterialCardView cardView = holder.itemView;
+        Context context = cardView.getContext();
         // Selection remains explicit without turning the selected app into an outlined card.
         if (item.isSelected) {
             cardView.setCardBackgroundColor(mColorSelectedSurface);

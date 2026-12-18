@@ -532,7 +532,10 @@ public class DebloaterActivity extends BaseActivity implements MultiSelectionVie
         if (selected == 0) {
             return false;
         }
-        mAdapter.notifyDataSetChanged();
+        int itemCount = mAdapter.getItemCount();
+        if (itemCount > 0) {
+            mAdapter.notifyItemRangeChanged(0, itemCount, io.github.muntashirakon.util.AdapterUtils.STUB);
+        }
         mMultiSelectionView.show();
         mMultiSelectionView.updateCounter(false);
         return true;

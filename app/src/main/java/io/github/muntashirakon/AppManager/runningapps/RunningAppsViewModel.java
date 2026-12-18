@@ -103,15 +103,21 @@ public class RunningAppsViewModel extends AndroidViewModel {
 
     @AnyThread
     public void scanWithVt(@NonNull ProcessItem processItem) {
-        String file;
-        if (processItem instanceof AppProcessItem) {
-            file = ((AppProcessItem) processItem).packageInfo.applicationInfo.publicSourceDir;
-        } else file = getReadableCommandlineFile(processItem.getCommandlineArgs());
-        if (mVt == null || file == null) {
+        if (mVt == null) {
             mVtFileReport.postValue(new Pair<>(processItem, null));
             return;
         }
         mExecutor.submit(() -> {
+            String file;
+            if (processItem instanceof AppProcessItem) {
+                file = ((AppProcessItem) processItem).packageInfo.applicationInfo.publicSourceDir;
+            } else {
+                file = getReadableCommandlineFile(processItem.getCommandlineArgs());
+            }
+            if (file == null) {
+                mVtFileReport.postValue(new Pair<>(processItem, null));
+                return;
+            }
             Path proxyFile = Paths.get(file);
             if (!proxyFile.canRead()) {
                 mVtFileReport.postValue(new Pair<>(processItem, null));
@@ -154,7 +160,6 @@ public class RunningAppsViewModel extends AndroidViewModel {
     }
 
     @Nullable
-    @VisibleForTesting
     static String getReadableCommandlineFile(@NonNull String[] commandlineArgs) {
         for (String arg : commandlineArgs) {
             if (TextUtils.isEmpty(arg)) {

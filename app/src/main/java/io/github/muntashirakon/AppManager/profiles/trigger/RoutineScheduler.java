@@ -386,7 +386,6 @@ public final class RoutineScheduler {
         return false;
     }
 
-    @VisibleForTesting
     static boolean isPackageEventTrigger(@ProfileTrigger.Type int triggerType) {
         return triggerType == ProfileTrigger.TYPE_ON_APP_INSTALL
                 || triggerType == ProfileTrigger.TYPE_ON_APP_UPDATE

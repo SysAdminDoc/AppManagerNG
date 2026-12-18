@@ -353,9 +353,7 @@ public class BottomSheetBehavior<V extends View> extends CoordinatorLayout.Behav
         createMaterialShapeDrawableIfNeeded(context);
         createShapeValueAnimator();
 
-        if (VERSION.SDK_INT >= VERSION_CODES.LOLLIPOP) {
-            this.elevation = a.getDimension(R.styleable.BottomSheetBehavior_Layout_android_elevation, -1);
-        }
+        this.elevation = a.getDimension(R.styleable.BottomSheetBehavior_Layout_android_elevation, -1);
 
         if (a.hasValue(R.styleable.BottomSheetBehavior_Layout_android_maxWidth)) {
             setMaxWidth(
@@ -1196,7 +1194,7 @@ public class BottomSheetBehavior<V extends View> extends CoordinatorLayout.Behav
         return draggable;
     }
 
-    /*
+    /**
      * Sets the velocity threshold considered significant enough to trigger a slide
      * to the next stable state.
      *
@@ -1208,7 +1206,7 @@ public class BottomSheetBehavior<V extends View> extends CoordinatorLayout.Behav
         this.significantVelocityThreshold = significantVelocityThreshold;
     }
 
-    /*
+    /**
      * Returns the significant velocity threshold.
      *
      * @see #setSignificantVelocityThreshold(int)
@@ -2232,7 +2230,7 @@ public class BottomSheetBehavior<V extends View> extends CoordinatorLayout.Behav
 
         CoordinatorLayout parent = (CoordinatorLayout) viewParent;
         final int childCount = parent.getChildCount();
-        if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) && expanded) {
+        if (expanded) {
             if (importantForAccessibilityMap == null) {
                 importantForAccessibilityMap = new HashMap<>(childCount);
             } else {
@@ -2249,9 +2247,7 @@ public class BottomSheetBehavior<V extends View> extends CoordinatorLayout.Behav
 
             if (expanded) {
                 // Saves the important for accessibility value of the child view.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
-                    importantForAccessibilityMap.put(child, child.getImportantForAccessibility());
-                }
+                importantForAccessibilityMap.put(child, child.getImportantForAccessibility());
                 if (updateImportantForAccessibilityOnSiblings) {
                     ViewCompat.setImportantForAccessibility(
                             child, ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);

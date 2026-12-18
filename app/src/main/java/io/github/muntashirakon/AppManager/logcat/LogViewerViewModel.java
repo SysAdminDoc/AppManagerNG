@@ -478,22 +478,29 @@ public class LogViewerViewModel extends AndroidViewModel {
     }
 
     @AnyThread
+    public void saveLogs(@NonNull Uri uri, @NonNull SendLogDetails sendLogDetails) {
+        mExecutor.submit(() -> saveLogsOnWorker(Paths.get(uri), sendLogDetails));
+    }
+
+    @AnyThread
     public void saveLogs(@NonNull Path path, @NonNull SendLogDetails sendLogDetails) {
-        mExecutor.submit(() -> {
-            if (sendLogDetails.getAttachmentType() == null || sendLogDetails.getAttachment() == null) {
-                mLogSavedLiveData.postValue(null);
-                return;
+        mExecutor.submit(() -> saveLogsOnWorker(path, sendLogDetails));
+    }
+
+    private void saveLogsOnWorker(@NonNull Path path, @NonNull SendLogDetails sendLogDetails) {
+        if (sendLogDetails.getAttachmentType() == null || sendLogDetails.getAttachment() == null) {
+            mLogSavedLiveData.postValue(null);
+            return;
+        }
+        try (OutputStream output = path.openOutputStream()) {
+            try (InputStream input = sendLogDetails.getAttachment().openInputStream()) {
+                IoUtils.copy(input, output);
             }
-            try (OutputStream output = path.openOutputStream()) {
-                try (InputStream input = sendLogDetails.getAttachment().openInputStream()) {
-                    IoUtils.copy(input, output);
-                }
-                mLogSavedLiveData.postValue(path);
-            } catch (IOException e) {
-                mLogSavedLiveData.postValue(null);
-                Log.w(TAG, e);
-            }
-        });
+            mLogSavedLiveData.postValue(path);
+        } catch (IOException e) {
+            mLogSavedLiveData.postValue(null);
+            Log.w(TAG, e);
+        }
     }
 
     @AnyThread

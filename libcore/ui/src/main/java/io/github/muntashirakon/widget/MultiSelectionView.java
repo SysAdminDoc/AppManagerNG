@@ -557,7 +557,6 @@ public class MultiSelectionView extends MaterialCardView implements OnApplyWindo
         }
 
         @UiThread
-        @CallSuper
         public void selectAll() {
             int selStart = -1;
             int selEnd = -1;

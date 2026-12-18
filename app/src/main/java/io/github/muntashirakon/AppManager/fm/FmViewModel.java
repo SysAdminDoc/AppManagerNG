@@ -515,15 +515,23 @@ public class FmViewModel extends AndroidViewModel implements ListOptions.ListOpt
         });
     }
 
-    public void createShortcut(@NonNull FmItem fmItem) {
+    public void addToFavorite(@NonNull Uri uri, @NonNull FmActivity.Options options) {
         ThreadUtils.postOnBackgroundThread(() -> {
-            Bitmap bitmap = ImageLoader.getInstance().getCachedImage(fmItem.getTag());
-            if (bitmap == null) {
-                ImageLoader.ImageFetcherResult result = new FmIconFetcher(fmItem).fetchImage(fmItem.getTag());
-                bitmap = result.bitmap != null ? result.bitmap : result.defaultImage.getImage();
-            }
-            mShortcutCreatorLiveData.postValue(new Pair<>(fmItem.path, bitmap));
+            FmFavoritesManager.addToFavorite(Paths.get(uri), options);
         });
+    }
+
+    public void createShortcut(@NonNull FmItem fmItem) {
+        ThreadUtils.postOnBackgroundThread(() -> createShortcutOnWorker(fmItem));
+    }
+
+    private void createShortcutOnWorker(@NonNull FmItem fmItem) {
+        Bitmap bitmap = ImageLoader.getInstance().getCachedImage(fmItem.getTag());
+        if (bitmap == null) {
+            ImageLoader.ImageFetcherResult result = new FmIconFetcher(fmItem).fetchImage(fmItem.getTag());
+            bitmap = result.bitmap != null ? result.bitmap : result.defaultImage.getImage();
+        }
+        mShortcutCreatorLiveData.postValue(new Pair<>(fmItem.path, bitmap));
     }
 
     public void shareFiles(@NonNull List<Path> pathList) {
@@ -538,7 +546,7 @@ public class FmViewModel extends AndroidViewModel implements ListOptions.ListOpt
     }
 
     public void createShortcut(@NonNull Uri uri) {
-        createShortcut(new FmItem(Paths.get(uri)));
+        ThreadUtils.postOnBackgroundThread(() -> createShortcutOnWorker(new FmItem(Paths.get(uri))));
     }
 
     public LiveData<List<FmItem>> getFmItemsLiveData() {

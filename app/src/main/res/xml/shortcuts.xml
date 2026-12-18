@@ -21,7 +21,9 @@
     ShortcutManagerCompat in CreateShortcutDialogFragment and the FreezeUnfreeze service path.
     This file only carries the static launcher anchor.
 -->
-<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:targetApi="n_mr1">
     <shortcut
         android:enabled="true"
         android:icon="@drawable/ic_cursor_default_click"

@@ -5,21 +5,21 @@ package io.github.muntashirakon.AppManager.permissions;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.StringRes;
 import androidx.appcompat.widget.TooltipCompat;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.button.MaterialButton;
-import com.google.android.material.materialswitch.MaterialSwitch;
-import com.google.android.material.textview.MaterialTextView;
-
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.databinding.ItemPermissionAppBinding;
+import io.github.muntashirakon.util.AdapterUtils;
 
 class PermissionAppsAdapter extends RecyclerView.Adapter<PermissionAppsAdapter.VH> {
     interface OnAppToggle {
@@ -52,9 +52,27 @@ class PermissionAppsAdapter extends RecyclerView.Adapter<PermissionAppsAdapter.V
     }
 
     void submit(List<PermissionAppsViewModel.AppRow> rows) {
-        mRows.clear();
-        if (rows != null) mRows.addAll(rows);
-        notifyDataSetChanged();
+        List<PermissionAppsViewModel.AppRow> newRows = rows != null ? rows : Collections.emptyList();
+        AdapterUtils.notifyDataSetChanged(this, mRows, newRows,
+                new DiffUtil.ItemCallback<PermissionAppsViewModel.AppRow>() {
+                    @Override
+                    public boolean areItemsTheSame(@NonNull PermissionAppsViewModel.AppRow oldItem,
+                                                   @NonNull PermissionAppsViewModel.AppRow newItem) {
+                        return Objects.equals(oldItem.packageName, newItem.packageName);
+                    }
+
+                    @Override
+                    public boolean areContentsTheSame(@NonNull PermissionAppsViewModel.AppRow oldItem,
+                                                      @NonNull PermissionAppsViewModel.AppRow newItem) {
+                        return oldItem.anyGranted == newItem.anyGranted
+                                && oldItem.anyModifiable == newItem.anyModifiable
+                                && oldItem.stateKnown == newItem.stateKnown
+                                && oldItem.hasReference == newItem.hasReference
+                                && oldItem.referenceDrifted == newItem.referenceDrifted
+                                && Objects.equals(oldItem.label, newItem.label)
+                                && Objects.equals(oldItem.packageName, newItem.packageName);
+                    }
+                });
     }
 
     /** What the badge says for an app that has, or doesn't have, the access. */
@@ -75,26 +93,27 @@ class PermissionAppsAdapter extends RecyclerView.Adapter<PermissionAppsAdapter.V
     void setInteractionsEnabled(boolean enabled) {
         if (mInteractionsEnabled == enabled) return;
         mInteractionsEnabled = enabled;
-        notifyDataSetChanged();
+        notifyItemRangeChanged(0, mRows.size());
     }
 
     @NonNull
     @Override
     public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        View v = LayoutInflater.from(parent.getContext())
-                .inflate(R.layout.item_permission_app, parent, false);
-        return new VH(v);
+        ItemPermissionAppBinding binding = ItemPermissionAppBinding.inflate(
+                LayoutInflater.from(parent.getContext()), parent, false);
+        return new VH(binding);
     }
 
     @Override
     public void onBindViewHolder(@NonNull VH h, int position) {
         PermissionAppsViewModel.AppRow r = mRows.get(position);
-        if (r.icon != null) h.icon.setImageDrawable(r.icon);
-        else h.icon.setImageResource(R.drawable.ic_package);
-        h.label.setText(r.label);
-        h.pkg.setText(r.packageName);
-        h.toggle.setOnCheckedChangeListener(null);
-        h.toggle.setChecked(r.anyGranted);
+        ItemPermissionAppBinding b = h.binding;
+        if (r.icon != null) b.appIcon.setImageDrawable(r.icon);
+        else b.appIcon.setImageResource(R.drawable.ic_package);
+        b.appLabel.setText(r.label);
+        b.appPackage.setText(r.packageName);
+        b.permissionSwitch.setOnCheckedChangeListener(null);
+        b.permissionSwitch.setChecked(r.anyGranted);
         // The badge always says what the app has. A pinned reference shows on the flag, and a
         // permission App Manager can't change (or can't read) gets a Settings button instead of
         // the switch.
@@ -103,21 +122,21 @@ class PermissionAppsAdapter extends RecyclerView.Adapter<PermissionAppsAdapter.V
                 : r.referenceDrifted
                         ? R.string.perm_app_status_reference_drift
                         : r.anyGranted ? mGrantedLabel : mDeniedLabel);
-        h.status.setText(status);
+        b.permissionStatus.setText(status);
         h.itemView.setContentDescription(h.itemView.getResources().getString(
                 R.string.perm_app_row_a11y, r.label, r.packageName, status));
         boolean modifiable = r.anyModifiable && r.stateKnown;
         h.itemView.setEnabled(mInteractionsEnabled);
-        h.toggle.setVisibility(modifiable ? View.VISIBLE : View.GONE);
-        h.toggle.setEnabled(mInteractionsEnabled && modifiable);
-        h.settingsAction.setVisibility(modifiable ? View.GONE : View.VISIBLE);
-        h.settingsAction.setEnabled(mInteractionsEnabled);
-        TooltipCompat.setTooltipText(h.settingsAction, h.settingsAction.getContentDescription());
-        h.referenceAction.setVisibility(mReferencesEnabled ? View.VISIBLE : View.GONE);
-        ReferenceAction.bind(h.referenceAction,
+        b.permissionSwitch.setVisibility(modifiable ? View.VISIBLE : View.GONE);
+        b.permissionSwitch.setEnabled(mInteractionsEnabled && modifiable);
+        b.permissionSettingsAction.setVisibility(modifiable ? View.GONE : View.VISIBLE);
+        b.permissionSettingsAction.setEnabled(mInteractionsEnabled);
+        TooltipCompat.setTooltipText(b.permissionSettingsAction, b.permissionSettingsAction.getContentDescription());
+        b.permissionReferenceAction.setVisibility(mReferencesEnabled ? View.VISIBLE : View.GONE);
+        ReferenceAction.bind(b.permissionReferenceAction,
                 ReferenceAction.next(r.hasReference, r.referenceDrifted, r.anyModifiable), r.hasReference);
-        h.referenceAction.setEnabled(mInteractionsEnabled);
-        h.referenceAction.setOnClickListener(v -> {
+        b.permissionReferenceAction.setEnabled(mInteractionsEnabled);
+        b.permissionReferenceAction.setOnClickListener(v -> {
             if (!mInteractionsEnabled || mReferenceAction == null) return;
             mReferenceAction.onReferenceAction(r);
         });
@@ -130,8 +149,8 @@ class PermissionAppsAdapter extends RecyclerView.Adapter<PermissionAppsAdapter.V
             }
         };
         h.itemView.setOnClickListener(click);
-        h.toggle.setOnClickListener(modifiable ? click : null);
-        h.settingsAction.setOnClickListener(click);
+        b.permissionSwitch.setOnClickListener(modifiable ? click : null);
+        b.permissionSettingsAction.setOnClickListener(click);
     }
 
     @Override
@@ -140,23 +159,11 @@ class PermissionAppsAdapter extends RecyclerView.Adapter<PermissionAppsAdapter.V
     }
 
     static class VH extends RecyclerView.ViewHolder {
-        final ImageView icon;
-        final MaterialTextView label;
-        final MaterialTextView pkg;
-        final MaterialTextView status;
-        final MaterialButton referenceAction;
-        final MaterialSwitch toggle;
-        final MaterialButton settingsAction;
+        final ItemPermissionAppBinding binding;
 
-        VH(@NonNull View v) {
-            super(v);
-            icon = v.findViewById(R.id.app_icon);
-            label = v.findViewById(R.id.app_label);
-            pkg = v.findViewById(R.id.app_package);
-            status = v.findViewById(R.id.permission_status);
-            referenceAction = v.findViewById(R.id.permission_reference_action);
-            toggle = v.findViewById(R.id.permission_switch);
-            settingsAction = v.findViewById(R.id.permission_settings_action);
+        VH(@NonNull ItemPermissionAppBinding binding) {
+            super(binding.getRoot());
+            this.binding = binding;
         }
     }
 }

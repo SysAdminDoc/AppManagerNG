@@ -34,18 +34,26 @@ import io.github.muntashirakon.AppManager.utils.ThreadUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 
 public class ImageLoader implements Closeable {
+    private static final Map<ImageView, Object> sStaticLatestRequests =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
     @AnyThread
     public static void displayImage(@Nullable PackageItemInfo info, @Nullable ImageView imageView) {
+        if (imageView == null) {
+            return;
+        }
+        final Object token = new Object();
+        sStaticLatestRequests.put(imageView, token);
         WeakReference<ImageView> ivRef = new WeakReference<>(imageView);
         ThreadUtils.postOnBackgroundThread(() -> {
             ImageView iv = ivRef.get();
-            if (info == null || iv == null) {
+            if (info == null || iv == null || sStaticLatestRequests.get(iv) != token) {
                 return;
             }
             Drawable drawable = info.loadIcon(iv.getContext().getPackageManager());
             ThreadUtils.postOnMainThread(() -> {
                 ImageView iv2 = ivRef.get();
-                if (iv2 != null) {
+                if (iv2 != null && sStaticLatestRequests.get(iv2) == token) {
                     iv2.setImageDrawable(drawable);
                 }
             });
@@ -76,7 +84,18 @@ public class ImageLoader implements Closeable {
 
     private static final String TAG = ImageLoader.class.getSimpleName();
 
-    private final LruCache<String, Bitmap> mMemoryCache = new LruCache<>(300);
+    private static int computeMemoryCacheBudgetKb() {
+        long maxMemoryKb = Runtime.getRuntime().maxMemory() / 1024L;
+        long budgetKb = maxMemoryKb / 16L;
+        return (int) Math.max(4 * 1024L, Math.min(32 * 1024L, budgetKb));
+    }
+
+    private final LruCache<String, Bitmap> mMemoryCache = new LruCache<String, Bitmap>(computeMemoryCacheBudgetKb()) {
+        @Override
+        protected int sizeOf(@NonNull String key, @NonNull Bitmap value) {
+            return Math.max(1, value.getAllocationByteCount() / 1024);
+        }
+    };
     private final ImageFileCache mImageFileCache = new ImageFileCache();
     @Nullable
     private final Executor mCacheExecutor;
@@ -148,18 +167,16 @@ public class ImageLoader implements Closeable {
         getCacheExecutor().execute(new LoadQueueItem(queueItem));
     }
 
+    @AnyThread
+    public void trimMemory() {
+        mMemoryCache.evictAll();
+    }
+
     @Override
     public void close() {
         mIsClosed = true;
         mMemoryCache.evictAll();
         mImageFileCache.clear();
-    }
-
-    @Override
-    protected void finalize() {
-        if (!mIsClosed) {
-            close();
-        }
     }
 
     private static class PackageInfoImageFetcher implements ImageFetcherInterface {

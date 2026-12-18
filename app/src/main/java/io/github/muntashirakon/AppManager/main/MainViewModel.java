@@ -678,6 +678,9 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
         AppActionShortcutPublisher.publishDynamicShortcuts(getApplication(), updatedApplicationItems);
     }
 
+    @Nullable
+    private Runnable mLoadTimeoutRunnable;
+
     private long beginApplicationListLoad() {
         int staleItemCount;
         synchronized (mApplicationItems) {
@@ -685,16 +688,35 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
         }
         AppListLoadStatus status = AppListLoadStatus.loading(staleItemCount);
         long loadGeneration;
+        Runnable previousTimeout;
+        Runnable timeoutRunnable;
         synchronized (mApplicationListLoadStatusLock) {
             loadGeneration = ++mApplicationListLoadGeneration;
             mPackageEnumerationWarning = null;
             mApplicationListLoadStatus = status;
+            previousTimeout = mLoadTimeoutRunnable;
+            final long expectedGeneration = loadGeneration;
+            timeoutRunnable = () -> markApplicationListLoadTimedOut(expectedGeneration);
+            mLoadTimeoutRunnable = timeoutRunnable;
+        }
+        if (previousTimeout != null) {
+            ThreadUtils.removeCallbacksOnMainThread(previousTimeout);
         }
         dispatchApplicationListLoadStatus(status);
-        final long expectedGeneration = loadGeneration;
-        ThreadUtils.postOnMainThreadDelayed(() -> markApplicationListLoadTimedOut(expectedGeneration),
-                APPLICATION_LIST_LOAD_TIMEOUT_MS);
+        // Post this load's own runnable: by now the field may hold a newer load's.
+        ThreadUtils.postOnMainThreadDelayed(timeoutRunnable, APPLICATION_LIST_LOAD_TIMEOUT_MS);
         return loadGeneration;
+    }
+
+    private void cancelLoadTimeoutCallback() {
+        Runnable timeout;
+        synchronized (mApplicationListLoadStatusLock) {
+            timeout = mLoadTimeoutRunnable;
+            mLoadTimeoutRunnable = null;
+        }
+        if (timeout != null) {
+            ThreadUtils.removeCallbacksOnMainThread(timeout);
+        }
     }
 
     private boolean completeApplicationListLoad(long loadGeneration, int itemCount) {
@@ -706,6 +728,7 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
             status = createLoadedStatus(itemCount, mPackageEnumerationWarning);
             mApplicationListLoadStatus = status;
         }
+        cancelLoadTimeoutCallback();
         dispatchApplicationListLoadStatus(status);
         return true;
     }
@@ -740,20 +763,38 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
     }
 
     private void markApplicationListLoadTimedOut(long loadGeneration) {
+        int staleItemCount;
         synchronized (mApplicationListLoadStatusLock) {
             if (loadGeneration != mApplicationListLoadGeneration
                     || mApplicationListLoadStatus.state != AppListLoadState.LOADING) {
                 return;
             }
+            staleItemCount = mApplicationListLoadStatus.staleItemCount;
+            mLoadTimeoutRunnable = null;
         }
-        int staleItemCount;
-        synchronized (mApplicationItems) {
-            mApplicationItemsLiveData.setValue(new ArrayList<>(mApplicationItems));
-            staleItemCount = mApplicationItems.size();
-        }
-        TimeoutException timeout = new TimeoutException("Application list load exceeded "
-                + (APPLICATION_LIST_LOAD_TIMEOUT_MS / 1000L) + " seconds");
-        updateApplicationListLoadStatus(loadGeneration, AppListLoadStatus.failed(timeout, staleItemCount));
+        // The loader can hold mApplicationItems for a long time while it fills the list, so take the
+        // snapshot off the UI thread.
+        ThreadUtils.postOnBackgroundThread(() -> {
+            List<ApplicationItem> snapshot;
+            synchronized (mApplicationItems) {
+                snapshot = new ArrayList<>(mApplicationItems);
+            }
+            TimeoutException timeout = new TimeoutException("Application list load exceeded "
+                    + (APPLICATION_LIST_LOAD_TIMEOUT_MS / 1000L) + " seconds");
+            AppListLoadStatus failed = AppListLoadStatus.failed(timeout,
+                    snapshot.isEmpty() ? staleItemCount : snapshot.size());
+            synchronized (mApplicationListLoadStatusLock) {
+                // The load may have finished, or a new one started, while this waited for the list.
+                // Either way it has posted its own list and status, which this must not overwrite.
+                if (loadGeneration != mApplicationListLoadGeneration
+                        || mApplicationListLoadStatus.state != AppListLoadState.LOADING) {
+                    return;
+                }
+                mApplicationListLoadStatus = failed;
+            }
+            mApplicationItemsLiveData.postValue(snapshot);
+            dispatchApplicationListLoadStatus(failed);
+        });
     }
 
     private boolean updateApplicationListLoadStatus(long loadGeneration, @NonNull AppListLoadStatus status) {
@@ -1375,6 +1416,7 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
 
     @Override
     protected void onCleared() {
+        cancelLoadTimeoutCallback();
         mPackageObserver.close();
         executor.shutdownNow();
         super.onCleared();

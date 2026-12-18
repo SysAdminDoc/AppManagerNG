@@ -37,7 +37,6 @@
         android:fitsSystemWindows="true"
         android:text="@string/clear"
         app:icon="@drawable/ic_brush"
-        app:layout_behavior="com.google.android.material.behavior.HideBottomViewOnScrollBehavior"
-        tools:targetApi="22" />
+        app:layout_behavior="com.google.android.material.behavior.HideBottomViewOnScrollBehavior" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

@@ -2,7 +2,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
 
     <style name="AppThemeOverlay" parent="Theme.Material3.Light.NoActionBar">
-        <item name="android:statusBarColor">#99000000</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">#99000000</item>
     </style>
 

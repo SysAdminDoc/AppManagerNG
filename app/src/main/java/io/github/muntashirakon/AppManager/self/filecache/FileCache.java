@@ -15,11 +15,13 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.utils.ContextUtils;
@@ -31,23 +33,30 @@ import io.github.muntashirakon.io.Paths;
 public class FileCache implements Closeable {
     private static final String TAG = FileCache.class.getSimpleName();
 
-    private static FileCache sInstance;
+    private static volatile FileCache sInstance;
 
     @NonNull
     public static FileCache getGlobalFileCache() {
-        if (sInstance == null) {
-            sInstance = new FileCache(false);
+        FileCache instance = sInstance;
+        if (instance == null) {
+            synchronized (FileCache.class) {
+                instance = sInstance;
+                if (instance == null) {
+                    instance = new FileCache(false);
+                    sInstance = instance;
+                }
+            }
         }
-        return sInstance;
+        return instance;
     }
 
     private final File mCacheDir;
-    private final Map<Path, File> mFileCacheMap = new HashMap<>();
-    private final Set<File> mFileCache = new HashSet<>();
-    private final Set<File> mDirectoryCache = new HashSet<>();
+    private final Map<Path, File> mFileCacheMap = new ConcurrentHashMap<>();
+    private final Set<File> mFileCache = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private final Set<File> mDirectoryCache = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final boolean mSessionOnly;
 
-    private boolean mClosed = false;
+    private volatile boolean mClosed = false;
 
     public FileCache() {
         this(true);
@@ -164,13 +173,6 @@ public class FileCache implements Closeable {
         }
     }
 
-    @Override
-    protected void finalize() {
-        if (!mClosed) {
-            close();
-        }
-    }
-
     @NonNull
     public File getCachedFile(@NonNull Path source) throws IOException {
         if (!source.exists()) {
@@ -258,13 +260,19 @@ public class FileCache implements Closeable {
     }
 
     public void deleteAll() {
-        for (File file : mFileCacheMap.values()) {
+        List<File> mappedFiles = new ArrayList<>(mFileCacheMap.values());
+        mFileCacheMap.clear();
+        for (File file : mappedFiles) {
             FileUtils.deleteSilently(file);
         }
-        for (File file : mFileCache) {
+        List<File> cachedFiles = new ArrayList<>(mFileCache);
+        mFileCache.clear();
+        for (File file : cachedFiles) {
             FileUtils.deleteSilently(file);
         }
-        for (File file : mDirectoryCache) {
+        List<File> cachedDirs = new ArrayList<>(mDirectoryCache);
+        mDirectoryCache.clear();
+        for (File file : cachedDirs) {
             Paths.get(file).delete();
         }
     }

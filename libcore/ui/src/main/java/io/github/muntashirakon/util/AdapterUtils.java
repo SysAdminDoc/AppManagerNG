@@ -134,6 +134,76 @@ public final class AdapterUtils {
         notifyDataSetChanged(adapter, 0, baseList, newList);
     }
 
+    /**
+     * Diffs {@code baseList} against {@code newList} using an explicit {@link DiffUtil.ItemCallback}
+     * so unchanged rows are not needlessly rebound when models use identity-only {@code equals()}.
+     */
+    public static <T> void notifyDataSetChanged(@NonNull RecyclerView.Adapter<?> adapter,
+                                                @NonNull List<T> baseList,
+                                                @Nullable List<T> newList,
+                                                @NonNull DiffUtil.ItemCallback<T> itemCallback) {
+        DiffUtil.DiffResult result = DiffUtil.calculateDiff(new DiffUtil.Callback() {
+            @Override
+            public int getOldListSize() {
+                return baseList.size();
+            }
+
+            @Override
+            public int getNewListSize() {
+                return newList != null ? newList.size() : 0;
+            }
+
+            @Override
+            public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
+                if (newList == null) {
+                    return false;
+                }
+                T oldItem = baseList.get(oldItemPosition);
+                T newItem = newList.get(newItemPosition);
+                if (oldItem == newItem) {
+                    return true;
+                }
+                if (oldItem == null || newItem == null) {
+                    return false;
+                }
+                return itemCallback.areItemsTheSame(oldItem, newItem);
+            }
+
+            @Override
+            public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
+                if (newList == null) {
+                    return false;
+                }
+                T oldItem = baseList.get(oldItemPosition);
+                T newItem = newList.get(newItemPosition);
+                if (oldItem == null || newItem == null) {
+                    return oldItem == newItem;
+                }
+                return itemCallback.areContentsTheSame(oldItem, newItem);
+            }
+
+            @Nullable
+            @Override
+            public Object getChangePayload(int oldItemPosition, int newItemPosition) {
+                if (newList == null) {
+                    return STUB;
+                }
+                T oldItem = baseList.get(oldItemPosition);
+                T newItem = newList.get(newItemPosition);
+                if (oldItem == null || newItem == null) {
+                    return STUB;
+                }
+                Object payload = itemCallback.getChangePayload(oldItem, newItem);
+                return payload != null ? payload : STUB;
+            }
+        });
+        baseList.clear();
+        if (newList != null) {
+            baseList.addAll(newList);
+        }
+        result.dispatchUpdatesTo(adapter);
+    }
+
     public static <T> void notifyDataSetChanged(@NonNull RecyclerView.Adapter<?> adapter,
                                                 @IntRange(from = 0) int startIndex,
                                                 @NonNull List<T> baseList,

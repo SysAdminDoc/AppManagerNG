@@ -17,7 +17,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.widget.AppCompatTextView;
-import androidx.appcompat.widget.LinearLayoutCompat;
 import androidx.appcompat.widget.PopupMenu;
 import androidx.core.content.ContextCompat;
 
@@ -38,6 +37,8 @@ import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.apk.PackageContainers;
 import io.github.muntashirakon.AppManager.apk.installer.PackageInstallerActivity;
 import io.github.muntashirakon.AppManager.compat.ActivityManagerCompat;
+import io.github.muntashirakon.AppManager.databinding.ItemFmBinding;
+import io.github.muntashirakon.AppManager.databinding.ItemRightStandaloneActionBinding;
 import io.github.muntashirakon.AppManager.details.AppDetailsActivity;
 import io.github.muntashirakon.AppManager.fm.dialogs.OpenWithDialogFragment;
 import io.github.muntashirakon.AppManager.fm.dialogs.RenameDialogFragment;
@@ -75,14 +76,86 @@ class FmAdapter extends MultiSelectionView.Adapter<FmAdapter.ViewHolder> {
         notifySelectionChange();
     }
 
+    @Nullable
+    private FmItem getItemAt(int position) {
+        synchronized (mAdapterList) {
+            if (position < 0 || position >= mAdapterList.size()) {
+                return null;
+            }
+            return mAdapterList.get(position);
+        }
+    }
+
     @NonNull
     @Override
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_fm, parent, false);
-        View actionView = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_right_standalone_action, parent, false);
-        LinearLayoutCompat layout = view.findViewById(android.R.id.widget_frame);
-        layout.addView(actionView);
-        return new ViewHolder(view);
+        LayoutInflater inflater = LayoutInflater.from(parent.getContext());
+        ItemFmBinding binding = ItemFmBinding.inflate(inflater, parent, false);
+        ItemRightStandaloneActionBinding actionBinding = ItemRightStandaloneActionBinding.inflate(
+                inflater, binding.widgetFrame, true);
+        ViewHolder holder = new ViewHolder(binding, actionBinding);
+        holder.itemView.setOnClickListener(v -> {
+            int pos = holder.getBindingAdapterPosition();
+            FmItem item = getItemAt(pos);
+            if (item == null) {
+                return;
+            }
+            if (isInSelectionMode()) {
+                toggleSelection(pos);
+                AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
+                return;
+            }
+            if (item.isDirectory) {
+                mViewModel.loadFiles(item.path.getUri());
+            } else {
+                openFile(item.path);
+            }
+        });
+        holder.icon.setOnClickListener(v -> {
+            int pos = holder.getBindingAdapterPosition();
+            if (pos >= 0 && pos < getItemCount()) {
+                toggleSelection(pos);
+                AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
+            }
+        });
+        holder.action.setOnClickListener(v -> {
+            int pos = holder.getBindingAdapterPosition();
+            FmItem item = getItemAt(pos);
+            if (item != null) {
+                getPopupMenu(holder.action, item, pos).show();
+            }
+        });
+        holder.itemView.setOnLongClickListener(v -> {
+            int pos = holder.getBindingAdapterPosition();
+            if (pos < 0 || pos >= getItemCount()) {
+                return false;
+            }
+            // Long click listener: Select/deselect an item.
+            // 1) Turn selection mode on if this is the first item in the selection list
+            // 2) Select between last selection position and this position (inclusive) if selection mode is on
+            Path lastSelectedItem = mViewModel.getLastSelectedItem();
+            int lastSelectedItemPosition = -1;
+            if (lastSelectedItem != null) {
+                synchronized (mAdapterList) {
+                    int i = 0;
+                    for (FmItem fmItem : mAdapterList) {
+                        if (fmItem.path.equals(lastSelectedItem)) {
+                            lastSelectedItemPosition = i;
+                            break;
+                        }
+                        ++i;
+                    }
+                }
+            }
+            if (lastSelectedItemPosition >= 0) {
+                selectRange(lastSelectedItemPosition, pos);
+            } else {
+                toggleSelection(pos);
+                AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
+            }
+            return true;
+        });
+        return holder;
     }
 
     @Override
@@ -92,62 +165,10 @@ class FmAdapter extends MultiSelectionView.Adapter<FmAdapter.ViewHolder> {
         holder.title.setText(FmUtils.getRowTitle(holder.title.getContext(), item.path));
         // Load attributes
         cacheAndLoadAttributes(holder, item, mAttributeLoadGeneration);
-        if (item.isDirectory) {
-            holder.itemView.setOnClickListener(v -> {
-                if (isInSelectionMode()) {
-                    toggleSelection(position);
-                    AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
-                    return;
-                }
-                mViewModel.loadFiles(item.path.getUri());
-            });
-        } else {
-            holder.itemView.setOnClickListener(v -> {
-                if (isInSelectionMode()) {
-                    toggleSelection(position);
-                    AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
-                    return;
-                }
-                openFile(item.path);
-            });
-        }
         // Symbolic link
         holder.symbolicLinkIcon.setVisibility(item.path.isSymbolicLink() ? View.VISIBLE : View.GONE);
         // Set background colors
         holder.itemView.setCardBackgroundColor(ContextCompat.getColor(holder.itemView.getContext(), android.R.color.transparent));
-        // Set selections
-        holder.icon.setOnClickListener(v -> {
-            toggleSelection(position);
-            AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
-        });
-        // Set actions
-        PopupMenu popupMenu = getPopupMenu(holder.action, item, position);
-        holder.action.setOnClickListener(v -> popupMenu.show());
-        holder.itemView.setOnLongClickListener(v -> {
-            // Long click listener: Select/deselect an app.
-            // 1) Turn selection mode on if this is the first item in the selection list
-            // 2) Select between last selection position and this position (inclusive) if selection mode is on
-            Path lastSelectedItem = mViewModel.getLastSelectedItem();
-            int lastSelectedItemPosition = -1;
-            if (lastSelectedItem != null) {
-                int i = 0;
-                for (FmItem fmItem : mAdapterList) {
-                    if (fmItem.path.equals(lastSelectedItem)) {
-                        lastSelectedItemPosition = i;
-                        break;
-                    }
-                    ++i;
-                }
-            }
-            if (lastSelectedItemPosition >= 0) {
-                // Select from last selection to this selection
-                selectRange(lastSelectedItemPosition, position);
-            } else {
-                toggleSelection(position);
-                AccessibilityUtils.requestAccessibilityFocus(holder.itemView);
-            }
-            return true;
-        });
         super.onBindViewHolder(holder, position);
     }
 
@@ -449,17 +470,17 @@ class FmAdapter extends MultiSelectionView.Adapter<FmAdapter.ViewHolder> {
         final AppCompatTextView title;
         final AppCompatTextView subtitle;
 
-        public ViewHolder(@NonNull View itemView) {
-            super(itemView);
-            this.itemView = (MaterialCardView) itemView;
-            icon = itemView.findViewById(android.R.id.icon);
-            symbolicLinkIcon = itemView.findViewById(R.id.symbolic_link_icon);
-            action = itemView.findViewById(android.R.id.button1);
+        public ViewHolder(@NonNull ItemFmBinding binding, @NonNull ItemRightStandaloneActionBinding actionBinding) {
+            super(binding.getRoot());
+            this.itemView = binding.getRoot();
+            icon = binding.icon;
+            symbolicLinkIcon = binding.symbolicLinkIcon;
+            action = actionBinding.button1;
             action.setContentDescription(itemView.getContext().getString(androidx.appcompat.R.string.abc_action_menu_overflow_description));
-            title = itemView.findViewById(android.R.id.title);
-            subtitle = itemView.findViewById(android.R.id.summary);
+            title = binding.title;
+            subtitle = binding.summary;
             action.setIconResource(io.github.muntashirakon.ui.R.drawable.ic_more_vert);
-            itemView.findViewById(R.id.divider).setVisibility(View.GONE);
+            actionBinding.divider.setVisibility(View.GONE);
         }
     }
 }

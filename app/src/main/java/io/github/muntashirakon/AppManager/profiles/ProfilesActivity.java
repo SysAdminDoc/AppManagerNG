@@ -48,6 +48,7 @@ import java.util.Objects;
 
 import io.github.muntashirakon.AppManager.BaseActivity;
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.databinding.ItemProfileBinding;
 import io.github.muntashirakon.AppManager.history.ops.DestructiveActionConfirmation;
 import io.github.muntashirakon.AppManager.i18n.LanguagePackCompat;
 import io.github.muntashirakon.AppManager.logs.Log;
@@ -340,7 +341,6 @@ public class ProfilesActivity extends BaseActivity implements NewProfileDialogFr
         }
     }
 
-    @VisibleForTesting
     @NonNull
     static String formatProfileMetadataLabel(@Nullable String profileName) {
         String label = ExportTextUtils.escapeTsvField(profileName).trim();
@@ -401,29 +401,36 @@ public class ProfilesActivity extends BaseActivity implements NewProfileDialogFr
      * usual profile editor so the user can review / save / apply.
      */
     private void finishExternalImport(@NonNull ExternalProfileImporter.Preview preview) {
-        try {
-            org.json.JSONObject obj = new org.json.JSONObject();
-            obj.put("name", preview.suggestedName);
-            obj.put("type", BaseProfile.PROFILE_TYPE_APPS);
-            obj.put("state", BaseProfile.STATE_ON);
-            obj.put("packages", JSONUtils.getJSONArray(preview.packages));
-            BaseProfile parsed = BaseProfile.DESERIALIZER.deserialize(obj);
-            BaseProfile newProfile = BaseProfile.newProfile(parsed.name, parsed.type, parsed);
-            Path innerProfilePath = ProfileManager.requireProfilePathById(newProfile.profileId);
-            try (OutputStream os = innerProfilePath.openOutputStream()) {
-                newProfile.write(os);
+        ThreadUtils.postOnBackgroundThread(() -> {
+            try {
+                org.json.JSONObject obj = new org.json.JSONObject();
+                obj.put("name", preview.suggestedName);
+                obj.put("type", BaseProfile.PROFILE_TYPE_APPS);
+                obj.put("state", BaseProfile.STATE_ON);
+                obj.put("packages", JSONUtils.getJSONArray(preview.packages));
+                BaseProfile parsed = BaseProfile.DESERIALIZER.deserialize(obj);
+                BaseProfile newProfile = BaseProfile.newProfile(parsed.name, parsed.type, parsed);
+                Path innerProfilePath = ProfileManager.requireProfilePathById(newProfile.profileId);
+                try (OutputStream os = innerProfilePath.openOutputStream()) {
+                    newProfile.write(os);
+                }
+                int packageCount = preview.packages.length;
+                ThreadUtils.postOnMainThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    UIUtils.displayShortToast(getResources().getQuantityString(
+                            R.plurals.profiles_external_import_done,
+                            packageCount,
+                            preview.format.name(),
+                            packageCount));
+                    startActivity(ProfileManager.getProfileIntent(this, newProfile.type, newProfile.profileId));
+                });
+            } catch (IOException | JSONException e) {
+                Log.e(TAG, "External profile import failed", e);
+                ThreadUtils.postOnMainThread(() -> UIUtils.displayShortToast(R.string.import_failed));
             }
-            int packageCount = preview.packages.length;
-            UIUtils.displayShortToast(getResources().getQuantityString(
-                    R.plurals.profiles_external_import_done,
-                    packageCount,
-                    preview.format.name(),
-                    packageCount));
-            startActivity(ProfileManager.getProfileIntent(this, newProfile.type, newProfile.profileId));
-        } catch (IOException | JSONException e) {
-            Log.e(TAG, "External profile import failed", e);
-            UIUtils.displayShortToast(R.string.import_failed);
-        }
+        });
     }
 
     static class ProfilesAdapter extends RecyclerView.Adapter<ProfilesAdapter.ViewHolder> implements Filterable {
@@ -436,21 +443,11 @@ public class ProfilesActivity extends BaseActivity implements NewProfileDialogFr
         private final int mQueryStringHighlightColor;
 
         static class ViewHolder extends RecyclerView.ViewHolder {
-            TextView title;
-            TextView summary;
-            TextView profileType;
-            TextView profileState;
-            MaterialButton applyButton;
-            MaterialButton moreButton;
+            final ItemProfileBinding binding;
 
-            public ViewHolder(@NonNull View itemView) {
-                super(itemView);
-                title = itemView.findViewById(android.R.id.title);
-                summary = itemView.findViewById(android.R.id.summary);
-                profileType = itemView.findViewById(R.id.profile_type);
-                profileState = itemView.findViewById(R.id.profile_state);
-                applyButton = itemView.findViewById(R.id.profile_apply);
-                moreButton = itemView.findViewById(R.id.profile_more);
+            public ViewHolder(@NonNull ItemProfileBinding binding) {
+                super(binding.getRoot());
+                this.binding = binding;
             }
         }
 
@@ -485,43 +482,73 @@ public class ProfilesActivity extends BaseActivity implements NewProfileDialogFr
             return mAdapterList[position].profileId.hashCode();
         }
 
+        @Nullable
+        private BaseProfile getProfileAt(int position) {
+            if (mAdapterList == null || position < 0 || position >= mAdapterList.length) {
+                return null;
+            }
+            return mAdapterList[position];
+        }
+
         @NonNull
         @Override
         public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_profile, parent, false);
-            return new ViewHolder(view);
+            ItemProfileBinding binding = ItemProfileBinding.inflate(
+                    LayoutInflater.from(parent.getContext()), parent, false);
+            ViewHolder holder = new ViewHolder(binding);
+            holder.itemView.setOnClickListener(v -> {
+                BaseProfile profile = getProfileAt(holder.getBindingAdapterPosition());
+                if (profile != null) {
+                    openProfile(profile);
+                }
+            });
+            binding.profileApply.setOnClickListener(v -> {
+                BaseProfile profile = getProfileAt(holder.getBindingAdapterPosition());
+                if (profile != null) {
+                    applyProfile(profile);
+                }
+            });
+            binding.profileMore.setOnClickListener(v -> {
+                BaseProfile profile = getProfileAt(holder.getBindingAdapterPosition());
+                if (profile != null) {
+                    showProfileActions(v, profile);
+                }
+            });
+            holder.itemView.setOnLongClickListener(v -> {
+                BaseProfile profile = getProfileAt(holder.getBindingAdapterPosition());
+                if (profile != null) {
+                    showProfileActions(v, profile);
+                    return true;
+                }
+                return false;
+            });
+            return holder;
         }
 
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
             BaseProfile profile = mAdapterList[position];
+            ItemProfileBinding binding = holder.binding;
             if (!TextUtils.isEmpty(mConstraint) && profile.name.toLowerCase(Locale.ROOT).contains(mConstraint)) {
                 // Highlight searched query
-                holder.title.setText(UIUtils.getHighlightedText(profile.name, mConstraint, mQueryStringHighlightColor));
+                binding.title.setText(UIUtils.getHighlightedText(profile.name, mConstraint, mQueryStringHighlightColor));
             } else {
-                holder.title.setText(profile.name);
+                binding.title.setText(profile.name);
             }
             CharSequence value = mAdapterMap.get(profile);
             CharSequence summary = value != null ? value : "";
-            holder.summary.setText(summary);
-            holder.summary.setVisibility(TextUtils.isEmpty(summary) ? View.GONE : View.VISIBLE);
+            binding.summary.setText(summary);
+            binding.summary.setVisibility(TextUtils.isEmpty(summary) ? View.GONE : View.VISIBLE);
             CharSequence profileType = getProfileTypeLabel(profile.type);
             CharSequence profileState = getProfileStateLabel(profile.state);
-            holder.profileType.setText(profileType);
-            holder.profileState.setText(mActivity.getString(R.string.profile_state_badge, profileState));
+            binding.profileType.setText(profileType);
+            binding.profileState.setText(mActivity.getString(R.string.profile_state_badge, profileState));
             holder.itemView.setContentDescription(mActivity.getString(
                     R.string.profile_item_content_description, profile.name, profileType, profileState, summary));
-            holder.applyButton.setContentDescription(mActivity.getString(
+            binding.profileApply.setContentDescription(mActivity.getString(
                     R.string.profile_apply_content_description, profile.name));
-            holder.moreButton.setContentDescription(mActivity.getString(
+            binding.profileMore.setContentDescription(mActivity.getString(
                     R.string.profile_more_actions_content_description, profile.name));
-            holder.itemView.setOnClickListener(v -> openProfile(profile));
-            holder.applyButton.setOnClickListener(v -> applyProfile(profile));
-            holder.moreButton.setOnClickListener(v -> showProfileActions(v, profile));
-            holder.itemView.setOnLongClickListener(v -> {
-                showProfileActions(v, profile);
-                return true;
-            });
         }
 
         private void openProfile(@NonNull BaseProfile profile) {
@@ -550,16 +577,22 @@ public class ProfilesActivity extends BaseActivity implements NewProfileDialogFr
                 if (id == R.id.action_apply) {
                     applyProfile(profile);
                 } else if (id == R.id.action_delete) {
-                    DestructiveActionConfirmation.forProfileDelete(mActivity, profile.name, (dialog, which) -> {
-                        if (ProfileManager.deleteProfile(profile.profileId)) {
-                            UIUtils.displayShortToast(R.string.deleted_successfully);
-                            mActivity.mProgressIndicator.show();
-                            mActivity.showProfilesLoadingState();
-                            mActivity.mModel.loadProfiles();
-                        } else {
-                            UIUtils.displayShortToast(R.string.deletion_failed);
-                        }
-                    })
+                    DestructiveActionConfirmation.forProfileDelete(mActivity, profile.name, (dialog, which) ->
+                            ThreadUtils.postOnBackgroundThread(() -> {
+                                boolean deleted = ProfileManager.deleteProfile(profile.profileId);
+                                ThreadUtils.postOnMainThread(() -> {
+                                    if (deleted) {
+                                        UIUtils.displayShortToast(R.string.deleted_successfully);
+                                        if (!mActivity.isFinishing() && !mActivity.isDestroyed()) {
+                                            mActivity.mProgressIndicator.show();
+                                            mActivity.showProfilesLoadingState();
+                                            mActivity.mModel.loadProfiles();
+                                        }
+                                    } else {
+                                        UIUtils.displayShortToast(R.string.deletion_failed);
+                                    }
+                                });
+                            }))
                             .show();
                 } else if (id == R.id.action_duplicate) {
                     new TextInputDialogBuilder(mActivity, R.string.input_profile_name)

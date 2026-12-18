@@ -99,7 +99,7 @@
     <string name="sort_by_overlay_names">Pārklājuma nosaukuma</string>
     <string name="sort_by_priority">Prioritātes</string>
     <string name="sort_by_blocked_components">Bloķētās augšgalā</string>
-    <string name="source_code_links"><a href="https://github.com/MuntashirAkon/AppManager">GitHub</a> • <a href="https://gitlab.com/muntashir/AppManager">GitLab</a> • <a href="https://0xacab.org/muntashir/AppManager">Riseup</a> • <a href="https://codeberg.org/muntashir/AppManager">Codeberg</a>﻿</string>
+    <string name="source_code_links"><a href="https://github.com/MuntashirAkon/AppManager">GitHub</a> • <a href="https://gitlab.com/muntashir/AppManager">GitLab</a> • <a href="https://0xacab.org/muntashir/AppManager">Riseup</a> • <a href="https://codeberg.org/muntashir/AppManager">Codeberg</a></string>
     <string name="sort_by_screen_time">Lietošanas ilguma</string>
     <string name="sort_by_times_opened">Atvēršanas skaita</string>
     <string name="sort_by_mobile_data">Izmantotā mobilo datu apjoma</string>
@@ -113,7 +113,7 @@
     <string name="sort_by_tracker_components">Izsekotājus augšgalā</string>
     <string name="sort_by_denied_app_ops">Liegtās darbības augšgalā</string>
     <string name="sort_by_denied_permissions">Liegtajām atļaujām augšgalā</string>
-    <string name="community_links"><a href="https://matrix.to/#/#appmanager:matrix.org">Matrix</a> • <a href="https://t.me/AppManagerChannel">Telegram</a> • <a href="https://x.com/AppManagerNews">Twitter/X</a> • <a href="https://floss.social/@appmanager">Mastodon</a>﻿</string>
+    <string name="community_links"><a href="https://matrix.to/#/#appmanager:matrix.org">Matrix</a> • <a href="https://t.me/AppManagerChannel">Telegram</a> • <a href="https://x.com/AppManagerNews">Twitter/X</a> • <a href="https://floss.social/@appmanager">Mastodon</a></string>
     <string name="about_device">Par ierīci</string>
     <string name="pref_about_device_msg">Pamatinformācija par ierīci - Android versija, CPU, GPU, RAM, baterija utt.</string>
     <string name="last_actions">Nesenās darbības</string>

@@ -18,7 +18,9 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <include layout="@layout/view_backup_restore_review_card" />
+            <include
+                android:id="@+id/summary_card"
+                layout="@layout/view_backup_restore_review_card" />
 
             <io.github.muntashirakon.widget.MaterialAlertView
                 android:id="@+id/message"

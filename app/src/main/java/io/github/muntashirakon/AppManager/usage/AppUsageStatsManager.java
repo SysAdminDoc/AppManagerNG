@@ -25,7 +25,6 @@ import android.telephony.TelephonyManager;
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
 import androidx.annotation.RequiresPermission;
 import androidx.collection.SparseArrayCompat;
 import androidx.core.util.Pair;
@@ -51,8 +50,6 @@ import io.github.muntashirakon.AppManager.self.SelfPermissions;
 import io.github.muntashirakon.AppManager.utils.ContextUtils;
 import io.github.muntashirakon.AppManager.utils.ExUtils;
 import io.github.muntashirakon.AppManager.utils.Utils;
-import io.github.muntashirakon.proc.ProcFs;
-import io.github.muntashirakon.proc.ProcUidNetStat;
 
 public class AppUsageStatsManager {
     public static final String TAG = AppUsageStatsManager.class.getSimpleName();
@@ -140,7 +137,7 @@ public class AppUsageStatsManager {
     }
 
     public static boolean requireReadPhoneStatePermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             return !SelfPermissions.checkSelfOrRemotePermission(Manifest.permission.READ_PHONE_STATE);
         }
         return false;
@@ -422,14 +419,6 @@ public class AppUsageStatsManager {
     public static SparseArrayCompat<DataUsage> getDataUsageForNetwork(@Transport int networkType,
                                                                       @NonNull TimeInterval interval) {
         SparseArrayCompat<DataUsage> dataUsageSparseArray = new SparseArrayCompat<>();
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            @SuppressWarnings("deprecation")
-            List<ProcUidNetStat> netStats = ProcFs.getInstance().getAllUidNetStat();
-            for (ProcUidNetStat netStat : netStats) {
-                dataUsageSparseArray.put(netStat.uid, new DataUsage(netStat.txBytes, netStat.rxBytes));
-            }
-            return dataUsageSparseArray;
-        }
         List<String> subscriberIds = getSubscriberIds(networkType);
         for (String subscriberId : subscriberIds) {
             try (NetworkStatsCompat networkStats = NetworkStatsManagerCompat.querySummary(networkType, subscriberId,
@@ -458,11 +447,6 @@ public class AppUsageStatsManager {
     @RequiresPermission("android.permission.PACKAGE_USAGE_STATS")
     @NonNull
     public static DataUsage getDataUsageForPackage(int uid, @NonNull TimeInterval range) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            @SuppressWarnings("deprecation")
-            ProcUidNetStat netStat = ProcFs.getInstance().getUidNetStat(uid);
-            return netStat != null ? new DataUsage(netStat.txBytes, netStat.rxBytes) : DataUsage.EMPTY;
-        }
         List<String> subscriberIds;
         long totalTx = 0;
         long totalRx = 0;
@@ -491,7 +475,6 @@ public class AppUsageStatsManager {
      * a singleton array with {@code null} being the only element.
      */
     @SuppressLint({"HardwareIds", "MissingPermission"})
-    @RequiresApi(Build.VERSION_CODES.M) // LOLLIPOP_MR1, but we don't need it for API < 23
     @NonNull
     private static List<String> getSubscriberIds(@Transport int networkType) {
         if (networkType != TRANSPORT_CELLULAR) {

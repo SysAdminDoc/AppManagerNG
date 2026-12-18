@@ -291,9 +291,7 @@ public class ApplicationItem extends PackageItemInfo implements IFilterableAppIn
         isStopped = (flags & ApplicationInfo.FLAG_STOPPED) != 0;
         isSystem = (flags & ApplicationInfo.FLAG_SYSTEM) != 0;
         isPersistent = (flags & ApplicationInfo.FLAG_PERSISTENT) != 0;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            usesCleartextTraffic = (flags & ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC) != 0;
-        }
+        usesCleartextTraffic = (flags & ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC) != 0;
         for (int userId : userIds) {
             canReadLogs |= canReadLogs(resolver, userId);
             isAppInactive |= isAppInactive(resolver, userId);

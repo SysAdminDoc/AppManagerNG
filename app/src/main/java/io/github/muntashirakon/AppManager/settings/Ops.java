@@ -150,10 +150,10 @@ public class Ops {
     private static final MutableLiveData<Integer> sWorkingUidLiveData =
             new MutableLiveData<>(sWorkingUid);
     private static volatile boolean sDirectRoot = false; // AM has root AND that root is being used
-    private static boolean sIsAdb = false; // UID = 2000
-    private static boolean sIsSystem = false; // UID = 1000
-    private static boolean sIsRoot = false; // UID = 0
-    private static boolean sIsShizuku = false; // Privileged binder is backed by Shizuku/Sui UserService
+    private static volatile boolean sIsAdb = false; // UID = 2000
+    private static volatile boolean sIsSystem = false; // UID = 1000
+    private static volatile boolean sIsRoot = false; // UID = 0
+    private static volatile boolean sIsShizuku = false; // Privileged binder is backed by Shizuku/Sui UserService
     /**
      * Port of upstream 2f2b31e89: a mode change, a connect and the boot-time reconnect each set the
      * mode flags and restart the server, so one at a time, in the order they came in.

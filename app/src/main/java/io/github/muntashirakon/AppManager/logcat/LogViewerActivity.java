@@ -68,7 +68,6 @@ import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.dialog.DialogTitleBuilder;
 import io.github.muntashirakon.dialog.TextInputDropdownDialogBuilder;
 import io.github.muntashirakon.io.Path;
-import io.github.muntashirakon.io.Paths;
 import io.github.muntashirakon.util.UiUtils;
 import io.github.muntashirakon.widget.RecyclerView;
 import io.github.muntashirakon.widget.SearchView;
@@ -250,7 +249,7 @@ public class LogViewerActivity extends BaseActivity implements SearchView.OnQuer
                         sendLogDetails.getAttachment().getName());
                 mSaveLauncher.launch(attachmentName, uri -> {
                     if (uri == null) return;
-                    mViewModel.saveLogs(Paths.get(uri), sendLogDetails);
+                    mViewModel.saveLogs(uri, sendLogDetails);
                 });
             }
         });
@@ -318,6 +317,10 @@ public class LogViewerActivity extends BaseActivity implements SearchView.OnQuer
     @Override
     protected void onNewIntent(@NonNull Intent intent) {
         super.onNewIntent(intent);
+        setIntent(intent);
+        if (isAuthenticationPending()) {
+            return;
+        }
         applyFiltersFromIntent(intent);
         Uri dataUri = IntentCompat.getDataUri(intent);
         String filename = intent.getStringExtra(EXTRA_FILENAME);
@@ -601,16 +604,18 @@ public class LogViewerActivity extends BaseActivity implements SearchView.OnQuer
     }
 
     private void openLogFile(String filename) {
-        try {
-            Path logFile = SaveLogHelper.getFile(filename);
-            mProgressIndicator.hide();
-            mProgressIndicator.setIndeterminate(false);
-            mProgressIndicator.show();
-
-            loadNewFragment(SavedLogViewerFragment.getInstance(logFile.getUri()));
-        } catch (IOException e) {
-            Log.w(TAG, e);
-        }
+        ThreadUtils.postOnBackgroundThread(() -> {
+            try {
+                Uri logUri = SaveLogHelper.getFile(filename).getUri();
+                ThreadUtils.postOnMainThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        openLogFile(logUri);
+                    }
+                });
+            } catch (IOException e) {
+                Log.w(TAG, e);
+            }
+        });
     }
 
     private void openLogFile(Uri logFile) {

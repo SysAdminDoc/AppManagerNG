@@ -46,6 +46,7 @@ import io.github.muntashirakon.AppManager.logcat.struct.LogLine;
 import io.github.muntashirakon.AppManager.logcat.struct.SearchCriteria;
 import io.github.muntashirakon.AppManager.settings.LogViewerPreferences;
 import io.github.muntashirakon.AppManager.utils.StoragePermission;
+import io.github.muntashirakon.AppManager.utils.ThreadUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.dialog.SearchableItemsDialogBuilder;
 import io.github.muntashirakon.dialog.SearchableMultiChoiceDialogBuilder;
@@ -473,45 +474,66 @@ public abstract class AbsLogViewerFragment extends Fragment implements MenuProvi
     }
 
     private void displayOpenLogFileDialog() {
-        List<Path> logFiles = SaveLogHelper.getLogFiles();
-        if (logFiles.isEmpty()) {
-            UIUtils.displayShortToast(R.string.no_saved_logs);
-            return;
-        }
-        new SearchableItemsDialogBuilder<>(mActivity, SaveLogHelper.getFormattedFilenames(mActivity, logFiles))
-                .setTitle(R.string.open)
-                .setOnItemClickListener((dialog, which, item) -> mActivity.openLogFile(logFiles.get(which)))
-                .setNegativeButton(R.string.close, null)
-                .show();
+        ThreadUtils.postOnBackgroundThread(() -> {
+            List<Path> logFiles = SaveLogHelper.getLogFiles();
+            CharSequence[] formattedFilenames = logFiles.isEmpty()
+                    ? null
+                    : SaveLogHelper.getFormattedFilenames(mActivity, logFiles);
+            ThreadUtils.postOnMainThread(() -> {
+                if (!isAdded() || mActivity == null || mActivity.isFinishing()) {
+                    return;
+                }
+                if (logFiles.isEmpty() || formattedFilenames == null) {
+                    UIUtils.displayShortToast(R.string.no_saved_logs);
+                    return;
+                }
+                new SearchableItemsDialogBuilder<>(mActivity, formattedFilenames)
+                        .setTitle(R.string.open)
+                        .setOnItemClickListener((dialog, which, item) -> mActivity.openLogFile(logFiles.get(which)))
+                        .setNegativeButton(R.string.close, null)
+                        .show();
+            });
+        });
     }
 
     private void displayDeleteSavedLogsDialog() {
-        List<Path> logFiles = SaveLogHelper.getLogFiles();
-        if (logFiles.isEmpty()) {
-            UIUtils.displayShortToast(R.string.no_saved_logs);
-            return;
-        }
-        CharSequence[] filenameArray = SaveLogHelper.getFormattedFilenames(mActivity, logFiles);
-        new SearchableMultiChoiceDialogBuilder<>(mActivity, logFiles, filenameArray)
-                .setTitle(R.string.manage_saved_logs)
-                .setPositiveButton(R.string.delete, (dialog, which, selectedFiles) -> {
-                    final int deleteCount = selectedFiles.size();
-                    if (deleteCount == 0) return;
-                    new MaterialAlertDialogBuilder(mActivity)
-                            .setTitle(R.string.delete_saved_log)
-                            .setCancelable(true)
-                            .setMessage(getResources().getQuantityString(R.plurals.file_deletion_confirmation,
-                                    deleteCount, deleteCount))
-                            .setPositiveButton(android.R.string.ok, (dialog1, which1) -> {
-                                for (Path selectedFile : selectedFiles) {
-                                    SaveLogHelper.deleteLogIfExists(selectedFile.getName());
-                                }
-                                UIUtils.displayShortToast(R.string.deleted_successfully);
-                            })
-                            .setNegativeButton(android.R.string.cancel, null)
-                            .show();
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+        ThreadUtils.postOnBackgroundThread(() -> {
+            List<Path> logFiles = SaveLogHelper.getLogFiles();
+            CharSequence[] filenameArray = logFiles.isEmpty()
+                    ? null
+                    : SaveLogHelper.getFormattedFilenames(mActivity, logFiles);
+            ThreadUtils.postOnMainThread(() -> {
+                if (!isAdded() || mActivity == null || mActivity.isFinishing()) {
+                    return;
+                }
+                if (logFiles.isEmpty() || filenameArray == null) {
+                    UIUtils.displayShortToast(R.string.no_saved_logs);
+                    return;
+                }
+                new SearchableMultiChoiceDialogBuilder<>(mActivity, logFiles, filenameArray)
+                        .setTitle(R.string.manage_saved_logs)
+                        .setPositiveButton(R.string.delete, (dialog, which, selectedFiles) -> {
+                            final int deleteCount = selectedFiles.size();
+                            if (deleteCount == 0) return;
+                            new MaterialAlertDialogBuilder(mActivity)
+                                    .setTitle(R.string.delete_saved_log)
+                                    .setCancelable(true)
+                                    .setMessage(getResources().getQuantityString(R.plurals.file_deletion_confirmation,
+                                            deleteCount, deleteCount))
+                                    .setPositiveButton(android.R.string.ok, (dialog1, which1) ->
+                                            ThreadUtils.postOnBackgroundThread(() -> {
+                                                for (Path selectedFile : selectedFiles) {
+                                                    SaveLogHelper.deleteLogIfExists(selectedFile.getName());
+                                                }
+                                                ThreadUtils.postOnMainThread(() ->
+                                                        UIUtils.displayShortToast(R.string.deleted_successfully));
+                                            }))
+                                    .setNegativeButton(android.R.string.cancel, null)
+                                    .show();
+                        })
+                        .setNegativeButton(R.string.cancel, null)
+                        .show();
+            });
+        });
     }
 }

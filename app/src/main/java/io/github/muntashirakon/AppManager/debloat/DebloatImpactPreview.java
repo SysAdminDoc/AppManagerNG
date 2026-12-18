@@ -57,7 +57,6 @@ public final class DebloatImpactPreview {
         /** Map from role string to the (selected, role-holding) package, sorted by role. */
         @NonNull public final Map<String, String> roleLosses;
 
-        @VisibleForTesting
         public Result(@NonNull Map<String, String> roleLosses) {
             this.roleLosses = Collections.unmodifiableMap(new LinkedHashMap<>(roleLosses));
         }

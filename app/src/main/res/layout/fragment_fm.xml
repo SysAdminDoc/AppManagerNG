@@ -206,8 +206,7 @@
             android:accessibilityTraversalBefore="@id/list_item"
             android:contentDescription="@string/add"
             app:sdMainFabClosedSrc="@drawable/ic_add"
-            app:sdOverlayLayout="@id/overlay"
-            tools:targetApi="22" />
+            app:sdOverlayLayout="@id/overlay" />
     </FrameLayout>
 
 </FrameLayout>

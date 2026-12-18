@@ -431,12 +431,12 @@ public class PrivilegeHealthPreferences extends PreferenceFragment {
     private void requestDhizukuPermission() {
         Context context = getContext();
         if (context == null) return;
-        DhizukuSession.requestPermission(context, state -> {
+        DhizukuSession.requestPermission(context, state -> ThreadUtils.postOnMainThread(() -> {
             onDhizukuStateChanged(state);
             if (isAdded()) {
                 UIUtils.displayLongToast(DhizukuStatusText.requestResultRes(state));
             }
-        });
+        }));
     }
 
     private void bindAdb(@NonNull Context context) {

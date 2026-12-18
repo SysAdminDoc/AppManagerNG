@@ -2,6 +2,7 @@
 
 package io.github.muntashirakon.AppManager.runningapps;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -35,6 +36,9 @@ import java.util.List;
 
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.compat.ManifestCompat;
+import io.github.muntashirakon.AppManager.databinding.HeaderRunningAppsMemoryInfoBinding;
+import io.github.muntashirakon.AppManager.databinding.ItemRunningAppBinding;
+import io.github.muntashirakon.AppManager.databinding.ViewListEmptyStateBinding;
 import io.github.muntashirakon.AppManager.i18n.LanguagePackCompat;
 import io.github.muntashirakon.AppManager.logcat.LogViewerActivity;
 import io.github.muntashirakon.AppManager.logcat.struct.SearchCriteria;
@@ -74,6 +78,9 @@ public class RunningAppsAdapter extends MultiSelectionView.Adapter<MultiSelectio
                 com.google.android.material.R.attr.colorOutlineVariant, Color.TRANSPARENT);
     }
 
+    // A full refresh on purpose: the adapter has stable ids, and range notifications computed from
+    // item counts alone crash it with "Inconsistency detected" when processes come and go (#96).
+    @SuppressLint("NotifyDataSetChanged")
     void setDefaultList(@NonNull List<ProcessItem> processItems) {
         synchronized (mLock) {
             mProcessItems.clear();
@@ -102,16 +109,14 @@ public class RunningAppsAdapter extends MultiSelectionView.Adapter<MultiSelectio
     @NonNull
     @Override
     public MultiSelectionView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        LayoutInflater inflater = LayoutInflater.from(parent.getContext());
         if (viewType == VIEW_TYPE_MEMORY_INFO) {
-            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.header_running_apps_memory_info, parent, false);
-            return new HeaderViewHolder(view);
+            return new HeaderViewHolder(HeaderRunningAppsMemoryInfoBinding.inflate(inflater, parent, false));
         }
         if (viewType == VIEW_TYPE_EMPTY) {
-            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.view_list_empty_state, parent, false);
-            return new EmptyViewHolder(view);
+            return new EmptyViewHolder(ViewListEmptyStateBinding.inflate(inflater, parent, false));
         }
-        View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_running_app, parent, false);
-        return new BodyViewHolder(view);
+        return new BodyViewHolder(ItemRunningAppBinding.inflate(inflater, parent, false));
     }
 
     @Override
@@ -516,19 +521,19 @@ public class RunningAppsAdapter extends MultiSelectionView.Adapter<MultiSelectio
         private final View[] mSwapInfoChartChildren;
         private final LinearLayoutCompat mSwapInfoChart;
 
-        public HeaderViewHolder(@NonNull View itemView) {
-            super(itemView);
-            mMemoryShortInfoView = itemView.findViewById(R.id.memory_usage);
-            mMemoryInfoView = itemView.findViewById(R.id.memory_usage_info);
-            mMemoryInfoChart = itemView.findViewById(R.id.memory_usage_chart);
+        public HeaderViewHolder(@NonNull HeaderRunningAppsMemoryInfoBinding binding) {
+            super(binding.getRoot());
+            mMemoryShortInfoView = binding.memoryUsage;
+            mMemoryInfoView = binding.memoryUsageInfo;
+            mMemoryInfoChart = binding.memoryUsageChart;
             int childCount = mMemoryInfoChart.getChildCount();
             mMemoryInfoChartChildren = new View[childCount];
             for (int i = 0; i < childCount; ++i) {
                 mMemoryInfoChartChildren[i] = mMemoryInfoChart.getChildAt(i);
             }
-            mSwapShortInfoView = itemView.findViewById(R.id.swap_usage);
-            mSwapInfoView = itemView.findViewById(R.id.swap_usage_info);
-            mSwapInfoChart = itemView.findViewById(R.id.swap_usage_chart);
+            mSwapShortInfoView = binding.swapUsage;
+            mSwapInfoView = binding.swapUsageInfo;
+            mSwapInfoChart = binding.swapUsageChart;
             childCount = mSwapInfoChart.getChildCount();
             mSwapInfoChartChildren = new View[childCount];
             for (int i = 0; i < childCount; ++i) {
@@ -538,29 +543,29 @@ public class RunningAppsAdapter extends MultiSelectionView.Adapter<MultiSelectio
     }
 
     static class BodyViewHolder extends MultiSelectionView.ViewHolder {
-        MaterialCardView itemView;
-        ImageView icon;
-        MaterialButton more;
-        TextView processName;
-        TextView processKind;
-        TextView packageName;
-        TextView processIds;
-        TextView memoryUsage;
-        TextView userAndStateInfo;
-        TextView selinuxContext;
+        final MaterialCardView itemView;
+        final ImageView icon;
+        final MaterialButton more;
+        final TextView processName;
+        final TextView processKind;
+        final TextView packageName;
+        final TextView processIds;
+        final TextView memoryUsage;
+        final TextView userAndStateInfo;
+        final TextView selinuxContext;
 
-        public BodyViewHolder(@NonNull View itemView) {
-            super(itemView);
-            this.itemView = (MaterialCardView) itemView;
-            icon = itemView.findViewById(R.id.icon);
-            more = itemView.findViewById(R.id.more);
-            processName = itemView.findViewById(R.id.process_name);
-            processKind = itemView.findViewById(R.id.process_kind);
-            packageName = itemView.findViewById(R.id.package_name);
-            processIds = itemView.findViewById(R.id.process_ids);
-            memoryUsage = itemView.findViewById(R.id.memory_usage);
-            userAndStateInfo = itemView.findViewById(R.id.user_state_info);
-            selinuxContext = itemView.findViewById(R.id.selinux_context);
+        public BodyViewHolder(@NonNull ItemRunningAppBinding binding) {
+            super(binding.getRoot());
+            this.itemView = binding.getRoot();
+            icon = binding.icon;
+            more = binding.more;
+            processName = binding.processName;
+            processKind = binding.processKind;
+            packageName = binding.packageName;
+            processIds = binding.processIds;
+            memoryUsage = binding.memoryUsage;
+            userAndStateInfo = binding.userStateInfo;
+            selinuxContext = binding.selinuxContext;
         }
     }
 
@@ -569,18 +574,19 @@ public class RunningAppsAdapter extends MultiSelectionView.Adapter<MultiSelectio
         final TextView summary;
         final MaterialButton action;
 
-        EmptyViewHolder(@NonNull View itemView) {
-            super(itemView);
-            ViewGroup.LayoutParams layoutParams = itemView.getLayoutParams();
+        EmptyViewHolder(@NonNull ViewListEmptyStateBinding binding) {
+            super(binding.getRoot());
+            View root = binding.getRoot();
+            ViewGroup.LayoutParams layoutParams = root.getLayoutParams();
             if (layoutParams != null) {
                 layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                itemView.setLayoutParams(layoutParams);
+                root.setLayoutParams(layoutParams);
             }
-            itemView.setMinimumHeight(itemView.getResources()
+            root.setMinimumHeight(root.getResources()
                     .getDimensionPixelSize(R.dimen.running_apps_empty_state_min_height));
-            title = itemView.findViewById(R.id.empty_state_title);
-            summary = itemView.findViewById(R.id.empty_state_summary);
-            action = itemView.findViewById(R.id.empty_state_action);
+            title = binding.emptyStateTitle;
+            summary = binding.emptyStateSummary;
+            action = binding.emptyStateAction;
         }
     }
 }
