@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Read-only PR verification workflow. Release builds and signing remain strictly local
+# (see scripts/release_gate.py and docs/distribution/reproducible-builds.md).
+name: PR Verification
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Consistency, Script Tests & Host Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Run script unit tests and fast policy gates
+        run: |
+          python3 -m unittest discover -s scripts/tests -v
+          bash scripts/verify-dependency-floor.sh
+          bash scripts/verify-translation-quality.sh
+          bash scripts/verify-release-consistency.sh
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run library and app host unit tests and multi-flavor compilation
+        run: |
+          ./gradlew :libcore:compat:testDebugUnitTest \
+            :libcore:io:testDebugUnitTest \
+            :libserver:testDebugUnitTest \
+            :libopenpgp:testDebugUnitTest \
+            :server:testDebugUnitTest \
+            :app:compileFullDebugJavaWithJavac \
+            :app:compileFlossBenchmarkJavaWithJavac \
+            :app:testFlossDebugUnitTest

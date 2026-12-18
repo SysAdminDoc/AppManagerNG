@@ -13,7 +13,7 @@ contact_links:
     url: https://muntashir.dev/AppManager/
     about: AppManagerNG inherits most user-facing surfaces from upstream App Manager. The upstream user guide still applies to anything NG has not explicitly changed.
   - name: Android Debloat List (ADL)
-    url: https://github.com/MuntashirAkon/android-debloat-list
+    url: https://github.com/SysAdminDoc/android-debloat-list
     about: For new bloatware entries or category-correction PRs; AppManagerNG consumes this dataset for its debloater.
   - name: Android Libraries / Trackers Dataset
     url: https://github.com/MuntashirAkon/android-libraries
