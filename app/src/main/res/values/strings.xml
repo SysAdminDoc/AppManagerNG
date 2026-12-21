@@ -1298,6 +1298,7 @@
     <!-- T21-E Discreet / generic launcher icon (Settings -> Appearance) -->
     <string name="pref_launcher_icon">Launcher icon</string>
     <string name="pref_launcher_icon_summary">Choose how AppManagerNG appears on your home screen.</string>
+    <string name="pref_launcher_icon_shortcut_warning">Launcher icon updated. Some launchers may drop or reset pinned home screen shortcuts when an app icon changes.</string>
     <!-- Language files people import to translate the app themselves (Settings -> Appearance) -->
     <string name="language_files">Language files</string>
     <string name="language_files_summary">Import and share translations people make themselves</string>

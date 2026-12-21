@@ -46,6 +46,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Saving a single-app network policy change from App Info now records a completed or failed entry in Operation History alongside its rollback image (issue #141).
 - Running Apps now includes Open app details and Copy PID actions in the overflow menu in No-root mode, and restores PPID and SELinux context (or a restricted placeholder) on process rows (issues #174, #175).
 - Newly installed, updated, frozen, or uninstalled apps now appear immediately on app launch and pull-to-refresh via a lightweight pre-read package delta sync, and an empty initial database with no active filters automatically refreshes once (PR #181, issue #138).
+- Switching launcher icons in Settings now targets an always-enabled `SplashTargetActivity` so disabling the default alias no longer breaks alternate aliases or turns home screen shortcuts into File Manager shortcuts, and notes when launchers may reset pinned shortcuts (issue #129).
 
 ### Security
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.

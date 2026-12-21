@@ -42,6 +42,8 @@ public final class LauncherIconAliasController {
     // (io.github.muntashirakon.AppManager), independent of the NG applicationId.
     private static final String NAMESPACE = "io.github.muntashirakon.AppManager.main.";
     @VisibleForTesting
+    static final String CLASS_TARGET = NAMESPACE + "SplashTargetActivity";
+    @VisibleForTesting
     static final String CLASS_DEFAULT = NAMESPACE + "SplashActivity";
     @VisibleForTesting
     static final String CLASS_NG_MARK = NAMESPACE + "SplashAliasNgMark";
@@ -62,15 +64,31 @@ public final class LauncherIconAliasController {
         return LauncherIconAliasPlan.resolveCurrent(readCurrentlyEnabled(context));
     }
 
+    @VisibleForTesting
+    interface ComponentStateWriter {
+        void setComponentEnabledSetting(@NonNull ComponentName componentName, int newState, int flags);
+    }
+
     /**
      * Switch the launcher icon to {@code target}, enabling exactly one alias
      * and disabling the rest. A no-op when the launcher already shows the
      * target style.
+     *
+     * @return {@code true} if at least one launcher alias changed state.
      */
-    public static void apply(@NonNull Context context, @NonNull LauncherIconStyle target) {
+    public static boolean apply(@NonNull Context context, @NonNull LauncherIconStyle target) {
         PackageManager pm = context.getPackageManager();
+        return apply(context, target, pm::setComponentEnabledSetting);
+    }
+
+    @VisibleForTesting
+    static boolean apply(@NonNull Context context, @NonNull LauncherIconStyle target,
+                         @NonNull ComponentStateWriter writer) {
         Set<LauncherIconStyle> current = readCurrentlyEnabled(context);
         java.util.List<Change> plan = LauncherIconAliasPlan.plan(current, target);
+        if (plan.isEmpty()) {
+            return false;
+        }
         // Apply enables BEFORE disables, regardless of the plan's canonical
         // iteration order. Each setComponentEnabledSetting() is persisted
         // independently, so applying a disable-then-enable plan in order opens a
@@ -81,16 +99,17 @@ public final class LauncherIconAliasController {
         // aliases enabled — a benign state resolveCurrent() already tolerates.
         for (Change change : plan) {
             if (change.enabled) {
-                pm.setComponentEnabledSetting(componentFor(context, change.alias),
+                writer.setComponentEnabledSetting(componentFor(context, change.alias),
                         PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
             }
         }
         for (Change change : plan) {
             if (!change.enabled) {
-                pm.setComponentEnabledSetting(componentFor(context, change.alias),
+                writer.setComponentEnabledSetting(componentFor(context, change.alias),
                         PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
             }
         }
+        return true;
     }
 
     @NonNull

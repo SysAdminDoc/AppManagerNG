@@ -1318,13 +1318,6 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
   Acceptance: pressing Back from system App Info returns once to App Info without relaunching Settings; `AppDetailsActivity` restores the target package from saved state after process death or exits cleanly; Providers/Services Root-only filter matches button enabled state in Root mode; the revert dialog text is selectable; tests cover all four fixes.
   Complexity: M
 
-- [ ] P2 — Keep existing home screen shortcuts pointing to AppManagerNG when changing app icon (#129)
-  Why: Switching launcher icon aliases in Settings turns pre-existing home screen shortcuts into File Manager shortcuts and reverting to default does not repair them.
-  Evidence: fork `#129` (`2026-12-06`); `main/LauncherIconAliasPlan.java`, `AndroidManifest.xml`.
-  Touches: `AndroidManifest.xml`, `main/LauncherIconAliasPlan.java`, icon-switching settings, Robolectric test.
-  Acceptance: switching launcher icon aliases enables the target alias cleanly without redirecting pinned shortcuts to `FmActivity`, and warns users on launchers that drop pinned shortcuts when disabling an alias; unit tests verify component enablement order.
-  Complexity: M
-
 ### P3
 
 - [ ] P3 — Upgrade AGP from 9.3.3 to 9.5.3 (and track 9.6.0 stable for Kotlin 2.5.0)

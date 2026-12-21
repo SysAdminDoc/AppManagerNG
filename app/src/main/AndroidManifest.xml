@@ -1517,13 +1517,23 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!--
+            Always-enabled concrete launcher target. All four launcher icon styles below are
+            activity-aliases targeting this component so disabling the default alias never
+            disables the target of alternate aliases (#129).
+        -->
         <activity
-            android:name=".main.SplashActivity"
+            android:name=".main.SplashTargetActivity"
             android:enableOnBackInvokedCallback="true"
+            android:exported="false"
+            android:theme="@style/AppTheme.Splash" />
+        <activity-alias
+            android:name=".main.SplashActivity"
+            android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:roundIcon="@mipmap/ic_launcher_round"
-            android:theme="@style/AppTheme.Splash">
+            android:targetActivity=".main.SplashTargetActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
@@ -1534,10 +1544,10 @@
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
-        </activity>
+        </activity-alias>
         <!--
-            T21-E discreet / generic launcher-icon aliases. All target the
-            SplashActivity launcher and ship disabled; LauncherIconAliasController
+            T21-E discreet / generic launcher-icon aliases. All target
+            SplashTargetActivity and ship disabled; LauncherIconAliasController
             enables exactly one at a time (Settings -> Appearance -> Launcher
             icon). None declares android:label so the launcher always shows the
             app's own label regardless of icon. See
@@ -1549,13 +1559,16 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:roundIcon="@mipmap/ic_launcher_round"
-            android:targetActivity=".main.SplashActivity">
+            android:targetActivity=".main.SplashTargetActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
         <activity-alias
             android:name=".main.SplashAliasNeutral"
@@ -1563,13 +1576,16 @@
             android:exported="true"
             android:icon="@drawable/ic_launcher_neutral"
             android:roundIcon="@drawable/ic_launcher_neutral"
-            android:targetActivity=".main.SplashActivity">
+            android:targetActivity=".main.SplashTargetActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
         <activity-alias
             android:name=".main.SplashAliasMonochrome"
@@ -1577,13 +1593,16 @@
             android:exported="true"
             android:icon="@drawable/ic_launcher_mono"
             android:roundIcon="@drawable/ic_launcher_mono"
-            android:targetActivity=".main.SplashActivity">
+            android:targetActivity=".main.SplashTargetActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
         <activity
             android:name=".logcat.LogViewerActivity"

@@ -119,8 +119,12 @@ public class AppearancePreferences extends PreferenceFragment {
                     .setSelection(current)
                     .setPositiveButton(R.string.apply, (dialog, which, selectedStyle) -> {
                         if (selectedStyle != null) {
-                            LauncherIconAliasController.apply(requireContext(), selectedStyle);
+                            boolean changed = LauncherIconAliasController.apply(requireContext(), selectedStyle);
                             preference.setSummary(launcherIconLabels[launcherStyles.indexOf(selectedStyle)]);
+                            if (changed) {
+                                io.github.muntashirakon.AppManager.utils.UIUtils.displayLongToast(
+                                        R.string.pref_launcher_icon_shortcut_warning);
+                            }
                         }
                     })
                     .setNegativeButton(R.string.cancel, null)
