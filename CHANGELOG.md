@@ -52,6 +52,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The build-expiry dialog now offers a Continue button alongside Update and Uninstall on every build type, treats a backwards device clock or missing build timestamp as unknown instead of expired, and points debug update links at GitHub Releases.
 - On Android 17, the Shizuku compatibility warning in Onboarding and Privilege Health now checks whether the Shizuku binder actually answers and authorizes AppManagerNG instead of warning every Shizuku-compatible server unconditionally.
 - Rotating the screen while the built-in audio player is open no longer stacks a duplicate player dialog or invokes playback on an unprepared `MediaPlayer`, and resumes from the saved playback position.
+- Importing PKCS #8 private keys and X.509 certificates now runs on a background thread with bounded file-size ceilings (`64 KiB` for keys, `256 KiB` for certificates) so slow or oversized files never block the UI thread.
 
 ### Security
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.

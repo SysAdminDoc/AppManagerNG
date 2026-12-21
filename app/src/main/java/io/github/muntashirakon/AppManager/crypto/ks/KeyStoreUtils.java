@@ -30,6 +30,7 @@ import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
+import androidx.annotation.WorkerThread;
 
 import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1InputStream;
@@ -148,6 +149,7 @@ public class KeyStoreUtils {
         }
     }
 
+    @WorkerThread
     @NonNull
     public static KeyPair getKeyPair(@NonNull Context context, @NonNull Uri keyPath, @NonNull Uri certPath)
             throws GeneralSecurityException, IOException {
@@ -156,11 +158,20 @@ public class KeyStoreUtils {
         PrivateKey privateKey;
         X509Certificate cert;
         try (InputStream pk = cr.openInputStream(keyPath)) {
-            byte[] data = IoUtils.readFully(pk, -1, true);
+            if (pk == null) throw new FileNotFoundException(keyPath + " does not exist.");
+            byte[] data = KeyStoreImportPolicy.readBounded(pk, KeyStoreImportPolicy.MAX_PKCS8_KEY_BYTES,
+                    "PKCS #8 private key");
             spec = new PKCS8EncodedKeySpec(data);
         }
         try (InputStream cer = cr.openInputStream(certPath)) {
-            cert = (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(cer);
+            if (cer == null) throw new FileNotFoundException(certPath + " does not exist.");
+            byte[] certBytes = KeyStoreImportPolicy.readBounded(cer, KeyStoreImportPolicy.MAX_CERT_BYTES,
+                    "Certificate");
+            cert = (X509Certificate) CertificateFactory.getInstance("X.509")
+                    .generateCertificate(new ByteArrayInputStream(certBytes));
+            if (cert == null) {
+                throw new CertificateException("Could not parse X.509 certificate.");
+            }
             privateKey = KeyFactory.getInstance(getSupportedKeyFactoryAlgorithm(
                     cert.getPublicKey().getAlgorithm())).generatePrivate(spec);
         }

@@ -72,6 +72,10 @@ import io.github.muntashirakon.io.IoUtils;
 public final class KeyStoreImportPolicy {
     /** Signing and AppManagerNG keystores hold a handful of keys and are a few kilobytes. */
     public static final int MAX_FILE_BYTES = 1024 * 1024;
+    /** A single PKCS #8 private key is a few kilobytes even at 8192-bit RSA. */
+    public static final int MAX_PKCS8_KEY_BYTES = 64 * 1024;
+    /** A PEM or DER X.509 certificate file is a few kilobytes. */
+    public static final int MAX_CERT_BYTES = 256 * 1024;
     /** Bouncy Castle writes BKS files with 1,024 to 2,047 iterations. */
     public static final int MAX_BKS_ITERATIONS = 100_000;
     /**
@@ -136,12 +140,24 @@ public final class KeyStoreImportPolicy {
     @NonNull
     public static KeyStore load(@NonNull InputStream in, @NonNull String type, @Nullable Provider provider,
                                 @Nullable char[] password) throws IOException, GeneralSecurityException {
-        byte[] bytes = IoUtils.readFully(in, MAX_FILE_BYTES + 1, false);
-        if (bytes.length > MAX_FILE_BYTES) {
-            throw new RejectedKeyStoreException(Rejection.TOO_LARGE,
-                    "Keystore is larger than " + MAX_FILE_BYTES + " bytes");
-        }
+        byte[] bytes = readBounded(in, MAX_FILE_BYTES, "Keystore");
         return load(bytes, type, provider, password, TIME_BUDGET_MILLIS);
+    }
+
+    /**
+     * Reads at most {@code maxBytes} from {@code in}, rejecting larger inputs with
+     * {@link RejectedKeyStoreException} ({@link Rejection#TOO_LARGE}) before buffering the rest.
+     */
+    @WorkerThread
+    @NonNull
+    static byte[] readBounded(@NonNull InputStream in, int maxBytes, @NonNull String label)
+            throws IOException, RejectedKeyStoreException {
+        byte[] bytes = IoUtils.readFully(in, maxBytes + 1, false);
+        if (bytes.length > maxBytes) {
+            throw new RejectedKeyStoreException(Rejection.TOO_LARGE,
+                    label + " is larger than " + maxBytes + " bytes");
+        }
+        return bytes;
     }
 
     @VisibleForTesting

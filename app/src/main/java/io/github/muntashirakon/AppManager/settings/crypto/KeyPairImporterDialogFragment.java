@@ -3,6 +3,7 @@
 package io.github.muntashirakon.AppManager.settings.crypto;
 
 import android.app.Dialog;
+import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.method.KeyListener;
@@ -13,6 +14,7 @@ import android.widget.EditText;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.DialogFragment;
 import androidx.fragment.app.FragmentActivity;
@@ -63,6 +65,13 @@ public class KeyPairImporterDialogFragment extends DialogFragment {
 
     public void setOnKeySelectedListener(OnKeySelectedListener listener) {
         mListener = listener;
+    }
+
+    @VisibleForTesting
+    void selectPk8ForTesting(@Nullable Uri pk8File, @Nullable Uri certFile) {
+        mKeyType = KeyStoreUtils.KeyType.PK8;
+        mPk8File = pk8File;
+        mKsOrPemFile = certFile;
     }
 
     @NonNull
@@ -134,17 +143,29 @@ public class KeyPairImporterDialogFragment extends DialogFragment {
                 if (mListener == null) return;
                 if (mKeyType == KeyStoreUtils.KeyType.PK8) {
                     // PKCS #8 and PEM
-                    try {
-                        if (mPk8File == null || mKsOrPemFile == null) {
-                            throw new Exception("PK8 or PEM can't be null.");
+                    Uri pk8File = mPk8File;
+                    Uri certFile = mKsOrPemFile;
+                    Context appContext = mActivity.getApplicationContext();
+                    okButton.setEnabled(false);
+                    ThreadUtils.postOnBackgroundThread(() -> {
+                        KeyPair keyPair = null;
+                        try {
+                            if (pk8File == null || certFile == null) {
+                                throw new IllegalArgumentException("PK8 or PEM can't be null.");
+                            }
+                            keyPair = KeyStoreUtils.getKeyPair(appContext, pk8File, certFile);
+                        } catch (Exception e) {
+                            Log.e(TAG, e);
                         }
-                        KeyPair keyPair = KeyStoreUtils.getKeyPair(mActivity, mPk8File, mKsOrPemFile);
-                        mListener.onKeySelected(keyPair);
-                    } catch (Exception e) {
-                        Log.e(TAG, e);
-                        mListener.onKeySelected(null);
-                    }
-                    dialog.dismiss();
+                        KeyPair finalKeyPair = keyPair;
+                        ThreadUtils.postOnMainThread(() -> {
+                            okButton.setEnabled(true);
+                            if (mListener != null) {
+                                mListener.onKeySelected(finalKeyPair);
+                            }
+                            ExUtils.exceptionAsIgnored(dialog::dismiss);
+                        });
+                    });
                 } else {
                     // KeyStore
                     char[] ksPassword = Utils.getChars(mKsPassOrPk8.getText());
