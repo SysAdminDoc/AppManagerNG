@@ -22,6 +22,7 @@ import static io.github.muntashirakon.AppManager.automation.AutomationIntents.EX
 import static io.github.muntashirakon.AppManager.automation.AutomationIntents.EXTRA_USER;
 import static io.github.muntashirakon.AppManager.automation.AutomationIntents.EXTRA_USERS;
 
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -31,6 +32,8 @@ import android.os.UserHandleHidden;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.PendingIntentCompat;
 import androidx.core.content.ContextCompat;
 
 import org.json.JSONException;
@@ -41,9 +44,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.apk.installer.PackageInstallerActivity;
 import io.github.muntashirakon.AppManager.backup.BackupFlags;
+import io.github.muntashirakon.AppManager.batchops.BatchOpsManager;
 import io.github.muntashirakon.AppManager.batchops.BatchOpsService;
 import io.github.muntashirakon.AppManager.batchops.BatchQueueItem;
 import io.github.muntashirakon.AppManager.batchops.struct.BatchBackupOptions;
@@ -56,12 +62,27 @@ import io.github.muntashirakon.AppManager.profiles.ProfileApplierService;
 import io.github.muntashirakon.AppManager.profiles.ProfileManager;
 import io.github.muntashirakon.AppManager.profiles.ProfileQueueItem;
 import io.github.muntashirakon.AppManager.profiles.struct.BaseProfile;
+import io.github.muntashirakon.AppManager.utils.NotificationUtils;
 import io.github.muntashirakon.AppManager.utils.PackageUtils;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
 import io.github.muntashirakon.io.Path;
 
 public class AutomationReceiver extends BroadcastReceiver {
     private static final String TAG = AutomationReceiver.class.getSimpleName();
+    private static final AtomicInteger sNotificationRequestCode = new AtomicInteger(1000);
+
+    @VisibleForTesting
+    interface ForegroundServiceStarter {
+        void start(@NonNull Context context, @NonNull Intent serviceIntent);
+    }
+
+    @NonNull
+    private static volatile ForegroundServiceStarter sServiceStarter = ContextCompat::startForegroundService;
+
+    @VisibleForTesting
+    static void setForegroundServiceStarterForTesting(@Nullable ForegroundServiceStarter starter) {
+        sServiceStarter = starter != null ? starter : ContextCompat::startForegroundService;
+    }
 
     @Override
     public void onReceive(@NonNull Context context, @Nullable Intent intent) {
@@ -115,7 +136,8 @@ public class AutomationReceiver extends BroadcastReceiver {
         }
         BatchQueueItem queueItem = BatchQueueItem.getBatchOpQueue(op, packages, users, options);
         Intent serviceIntent = BatchOpsService.getServiceIntent(context, queueItem);
-        startForegroundService(context, serviceIntent);
+        String requestLabel = describeBatchRequest(context, op, packages);
+        startForegroundService(context, serviceIntent, requestLabel);
     }
 
     private void dispatchProfile(@NonNull Context context, @NonNull Intent intent) throws IOException, JSONException {
@@ -140,7 +162,8 @@ public class AutomationReceiver extends BroadcastReceiver {
                     BaseProfile profile = BaseProfile.fromPath(profilePath);
                     Intent serviceIntent = ProfileApplierService.getIntent(context,
                             ProfileQueueItem.fromProfile(profile, state, mergedProfileOverrides), true);
-                    startForegroundService(context, serviceIntent);
+                    String requestLabel = context.getString(R.string.automation_request_profile, profile.name);
+                    startForegroundService(context, serviceIntent, requestLabel);
                 } catch (IOException | JSONException e) {
                     Log.w(TAG, "Could not dispatch profile automation for " + normalizedProfileId, e);
                 } finally {
@@ -289,11 +312,54 @@ public class AutomationReceiver extends BroadcastReceiver {
         return users;
     }
 
-    private void startForegroundService(@NonNull Context context, @NonNull Intent serviceIntent) {
-        try {
-            ContextCompat.startForegroundService(context, serviceIntent);
-        } catch (Exception th) {
-            Log.w(TAG, "Could not start automation service", th);
+    @NonNull
+    private static String describeBatchRequest(@NonNull Context context,
+                                               @BatchOpsManager.OpType int op,
+                                               @NonNull ArrayList<String> packages) {
+        String opName;
+        if (op == BatchOpsManager.OP_BACKUP) {
+            opName = context.getString(R.string.backup);
+        } else if (op == BatchOpsManager.OP_RESTORE_BACKUP) {
+            opName = context.getString(R.string.restore);
+        } else {
+            opName = BatchOpsService.getDesiredOpTitle(context, op);
         }
+        if (packages.size() == 1) {
+            return context.getString(R.string.automation_request_single_target, opName, packages.get(0));
+        }
+        return context.getResources().getQuantityString(R.plurals.automation_request_multi_target,
+                packages.size(), opName, packages.size());
+    }
+
+    private void startForegroundService(@NonNull Context context, @NonNull Intent serviceIntent,
+                                        @NonNull String requestLabel) {
+        try {
+            sServiceStarter.start(context, serviceIntent);
+        } catch (Exception th) {
+            Log.w(TAG, "Could not start automation service for " + requestLabel, th);
+            postBlockedAutomationNotification(context, serviceIntent, requestLabel);
+        }
+    }
+
+    private static void postBlockedAutomationNotification(@NonNull Context context,
+                                                          @NonNull Intent serviceIntent,
+                                                          @NonNull String requestLabel) {
+        Context appContext = context.getApplicationContext();
+        int requestCode = sNotificationRequestCode.incrementAndGet();
+        PendingIntent runPendingIntent = PendingIntentCompat.getForegroundService(
+                appContext, requestCode, serviceIntent, PendingIntent.FLAG_UPDATE_CURRENT, false);
+        String title = appContext.getString(R.string.automation_background_blocked_title, requestLabel);
+        String body = appContext.getString(R.string.automation_background_blocked_body, requestLabel);
+        String tag = "automation_blocked:" + requestCode;
+        NotificationUtils.displayHighPriorityNotification(appContext, tag, builder -> builder
+                .setSmallIcon(R.drawable.ic_default_notification)
+                .setAutoCancel(true)
+                .setWhen(System.currentTimeMillis())
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setContentIntent(runPendingIntent)
+                .addAction(0, appContext.getString(R.string.automation_run_now), runPendingIntent)
+                .build());
     }
 }

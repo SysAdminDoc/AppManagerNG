@@ -1014,15 +1014,6 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
 
 ## Found While Verifying Import Grants and Server Staging (2026-11-15)
 
-### P2
-
-- [ ] P2: Run automation requests that arrive while the app is in the background
-  Why: on Android 12 and later a broadcast to `AutomationReceiver` while no app screen is showing gets `ForegroundServiceStartNotAllowedException` from `startForegroundService`. The receiver logs a warning and drops the request, so a Tasker or adb backup, freeze or restore simply never happens and nobody is told. Only an app exempt from battery optimization can start the service from there.
-  Evidence: API 36 emulator, 2026-11-15: a root `am broadcast` of `<appId>.action.BACKUP` with the app in the background logged "Could not start automation service" with that exception and ran nothing; the same broadcast with the app on screen ran. `automation/AutomationReceiver.java` `startForegroundService` catches and logs only.
-  Touches: `AutomationReceiver.java` (fall back to an expedited WorkManager request that starts the batch, or post a notification whose tap runs it and says why), strings, a Robolectric test that makes the start throw.
-  Acceptance: WHEN an automation request arrives on Android 12 or later and the foreground service start is refused, the system SHALL still run the request or SHALL post a notification naming the request and how to run it; the request SHALL NOT end with only a log line; a test SHALL cover the refused start.
-  Complexity: M
-
 ### P3
 
 - [ ] P3: Give back the import count when an Error stops an import

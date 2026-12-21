@@ -1091,6 +1091,15 @@
         <item quantity="one">%1$d APK is already saved.</item>
         <item quantity="other">%1$d APKs are already saved.</item>
     </plurals>
+    <string name="automation_request_single_target">%1$s (%2$s)</string>
+    <plurals name="automation_request_multi_target">
+        <item quantity="one">%1$s (%2$d app)</item>
+        <item quantity="other">%1$s (%2$d apps)</item>
+    </plurals>
+    <string name="automation_request_profile">Profile: %1$s</string>
+    <string name="automation_background_blocked_title">Automation paused: %1$s</string>
+    <string name="automation_background_blocked_body">Android blocked %1$s from starting in the background. Tap to run it now, or allow unrestricted battery usage for AppManagerNG.</string>
+    <string name="automation_run_now">Run now</string>
     <plurals name="alert_succeeded_restore">
         <item quantity="one">Restored %1$d app</item>
         <item quantity="other">Restored %1$d apps</item>

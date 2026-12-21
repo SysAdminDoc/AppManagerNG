@@ -54,6 +54,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Rotating the screen while the built-in audio player is open no longer stacks a duplicate player dialog or invokes playback on an unprepared `MediaPlayer`, and resumes from the saved playback position.
 - Importing PKCS #8 private keys and X.509 certificates now runs on a background thread with bounded file-size ceilings (`64 KiB` for keys, `256 KiB` for certificates) so slow or oversized files never block the UI thread.
 - Save APK no longer overwrites an existing file with the same name: when the existing file has the same SHA-256 it is kept without rewriting and a toast reports that the APK is already saved, and when the bytes differ a numbered copy (`name (2).apk`) is written alongside the original.
+- Background automation broadcasts blocked from starting a foreground service on Android 12+ now post an actionable notification naming the operation and target with a one-tap "Run now" action and battery-optimization guidance instead of silently dropping the request.
 
 ### Security
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.
