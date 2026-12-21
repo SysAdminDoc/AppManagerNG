@@ -3032,6 +3032,9 @@
          </artifact>
       </component>
       <component group="com.android.tools.build" name="aapt2" version="9.3.3-15703166">
+         <artifact name="aapt2-9.3.3-15703166-linux.jar">
+            <sha256 value="e772a3dae8354764f1b0793903218427f483982445207f2e4ffc8c2026755bd4" origin="Verified against the upstream repository" reason="Compared with the publisher .sha256 checksum"/>
+         </artifact>
          <artifact name="aapt2-9.3.3-15703166-windows.jar">
             <sha256 value="b1006ecec7e5936257e95e97f3eba7ef439d3e44178967cc048f86c9119fb231" origin="Verified against the upstream repository" reason="Compared with the publisher .sha256 checksum"/>
          </artifact>
