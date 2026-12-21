@@ -47,6 +47,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Running Apps now includes Open app details and Copy PID actions in the overflow menu in No-root mode, and restores PPID and SELinux context (or a restricted placeholder) on process rows (issues #174, #175).
 - Newly installed, updated, frozen, or uninstalled apps now appear immediately on app launch and pull-to-refresh via a lightweight pre-read package delta sync, and an empty initial database with no active filters automatically refreshes once (PR #181, issue #138).
 - Switching launcher icons in Settings now targets an always-enabled `SplashTargetActivity` so disabling the default alias no longer breaks alternate aliases or turns home screen shortcuts into File Manager shortcuts, and notes when launchers may reset pinned shortcuts (issue #129).
+- No-root Force Stop now cancels pending Settings automation as soon as you leave system App Info so pressing Back cannot re-trigger Settings in a loop; App Details restores its target package and selected tab after background process kill without deadlocking `setPackage`; the Services and Providers run filters match button states in Root mode; and the "OS reverted your change" dialog message is now selectable (issue #126).
 
 ### Security
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.

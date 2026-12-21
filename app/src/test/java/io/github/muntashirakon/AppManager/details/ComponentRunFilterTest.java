@@ -29,6 +29,8 @@ import io.github.muntashirakon.AppManager.details.struct.AppDetailsActivityItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsComponentItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsServiceItem;
+import io.github.muntashirakon.AppManager.rules.RuleType;
+import io.github.muntashirakon.AppManager.rules.struct.ComponentRule;
 
 /**
  * Issue 92: in no-root mode most Start buttons can't work, and nothing sorted the rows that can from the rows that
@@ -149,6 +151,47 @@ public class ComponentRunFilterTest {
         ComponentRunFilter.apply(mItems, ComponentRunFilter.CAN_RUN);
 
         assertEquals(5, mItems.size());
+    }
+
+    @Test
+    public void disabledOrBlockedServicesNeverAppearUnderNeedsPrivilegeInRootOrNoRoot() {
+        AppDetailsComponentItem disabledPrivate = service("s.DisabledPrivate", false, true);
+        disabledPrivate.setDisabled(true);
+        AppDetailsComponentItem blockedPrivate = service("s.BlockedPrivate", false, true);
+        blockedPrivate.setRule(new ComponentRule("com.example", "s.BlockedPrivate",
+                RuleType.SERVICE, ComponentRule.COMPONENT_BLOCKED_IFW));
+        AppDetailsComponentItem activePrivate = service("s.ActivePrivate", false, true);
+        List<AppDetailsItem<ComponentInfo>> items = Arrays.asList(disabledPrivate, blockedPrivate, activePrivate);
+
+        assertEquals(Collections.singletonList("s.ActivePrivate"),
+                names(ComponentRunFilter.apply(items, ComponentRunFilter.NEEDS_PRIVILEGE, false)));
+        assertEquals(Collections.emptyList(),
+                names(ComponentRunFilter.apply(items, ComponentRunFilter.NEEDS_PRIVILEGE, true)));
+    }
+
+    @Test
+    public void providersTabTreatsNeedsPrivilegeFilterAsAllInsteadOfEmpty() throws Exception {
+        AppDetailsViewModel model = new AppDetailsViewModel(RuntimeEnvironment.getApplication());
+        try {
+            Field mode = AppDetailsViewModel.class.getDeclaredField("mComponentRunFilter");
+            mode.setAccessible(true);
+            Method runFilter = AppDetailsViewModel.class.getDeclaredMethod("runFilter", int.class, List.class);
+            runFilter.setAccessible(true);
+            Method hidingAll = AppDetailsViewModel.class.getMethod("isRunFilterHidingAll", int.class);
+
+            List<AppDetailsItem<ComponentInfo>> providers = new ArrayList<>(Arrays.asList(
+                    service("p.Exported", true, false),
+                    service("p.Private", false, false)));
+            mode.setInt(model, ComponentRunFilter.NEEDS_PRIVILEGE);
+
+            @SuppressWarnings("unchecked")
+            List<AppDetailsItem<ComponentInfo>> shown = (List<AppDetailsItem<ComponentInfo>>)
+                    runFilter.invoke(model, AppDetailsFragment.PROVIDERS, providers);
+            assertEquals(Arrays.asList("p.Exported", "p.Private"), names(shown));
+            assertFalse((Boolean) hidingAll.invoke(model, AppDetailsFragment.PROVIDERS));
+        } finally {
+            model.onCleared();
+        }
     }
 
     @NonNull

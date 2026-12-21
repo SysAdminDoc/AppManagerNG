@@ -279,7 +279,16 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
         if (viewModel == null || viewModel.isExternalApk()) {
             return;
         }
-        MenuItem runFilterItem = menu.findItem(runFilterMenuId(viewModel.getComponentRunFilter()));
+        // Provider Query has no privileged route, so hide the "Needs root, Shizuku or ADB" filter there (#126).
+        MenuItem needsPrivilegeItem = menu.findItem(R.id.action_run_filter_needs_privilege);
+        if (needsPrivilegeItem != null) {
+            needsPrivilegeItem.setVisible(mNeededProperty != PROVIDERS);
+        }
+        int effectiveRunFilter = mNeededProperty == PROVIDERS
+                && viewModel.getComponentRunFilter() == ComponentRunFilter.NEEDS_PRIVILEGE
+                ? ComponentRunFilter.ALL
+                : viewModel.getComponentRunFilter();
+        MenuItem runFilterItem = menu.findItem(runFilterMenuId(effectiveRunFilter));
         if (runFilterItem != null) {
             runFilterItem.setChecked(true);
         }

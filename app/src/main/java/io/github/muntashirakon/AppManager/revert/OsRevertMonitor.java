@@ -181,7 +181,7 @@ public final class OsRevertMonitor {
 
     @NonNull
     @VisibleForTesting
-    static RevertEvent buildAppOpRevertEvent(@NonNull Context context,
+    public static RevertEvent buildAppOpRevertEvent(@NonNull Context context,
                                              @NonNull String packageName,
                                              int op,
                                              @AppOpsManagerCompat.Mode int expectedMode,

@@ -1311,13 +1311,6 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
   Acceptance: identify the exact blocked step in ADB and Shizuku modes when the toggle is off, adopt a launch/binder path that connects without the toggle where OS policy allows (or report the exact failing step and "Disable system optimization" toggle name in Privilege Health when blocked), with unit tests for the failure classification.
   Complexity: M
 
-- [ ] P2 — Break No-root Force Stop back-navigation loop and fix App Details process-kill restore (#126)
-  Why: Canceling No-root Force Stop in system App Info re-launches Settings in an endless loop, returning to App Details after process death shows an empty `...` screen, Providers/Services Root-only filters disagree with button states, and the "OS reverted your change" dialog text is non-selectable.
-  Evidence: fork `#126` (`2026-12-06`); `details/info/AppInfoFragment.java:2284-2289`; `details/AppDetailsActivity.java`; `details/AppDetailsComponentsFragment.java`.
-  Touches: `AppInfoFragment.java`, `accessibility/NoRootAccessibilityService.java`, `AppDetailsActivity.java`, `AppDetailsComponentsFragment.java`, revert-alert dialog, Robolectric tests.
-  Acceptance: pressing Back from system App Info returns once to App Info without relaunching Settings; `AppDetailsActivity` restores the target package from saved state after process death or exits cleanly; Providers/Services Root-only filter matches button enabled state in Root mode; the revert dialog text is selectable; tests cover all four fixes.
-  Complexity: M
-
 ### P3
 
 - [ ] P3 — Upgrade AGP from 9.3.3 to 9.5.3 (and track 9.6.0 stable for Kotlin 2.5.0)

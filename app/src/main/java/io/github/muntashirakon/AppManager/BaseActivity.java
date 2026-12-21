@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.CallSuper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AlertDialog;
 import androidx.biometric.BiometricPrompt;
 import androidx.biometric.BiometricPrompt.AuthenticationResult;
@@ -318,11 +319,18 @@ public abstract class BaseActivity extends PerProcessActivity {
                 .show();
     }
 
-    private void showOsRevertDetails(@NonNull OsRevertMonitor.RevertEvent event) {
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+    @VisibleForTesting
+    @NonNull
+    AlertDialog showOsRevertDetails(@NonNull OsRevertMonitor.RevertEvent event) {
+        AlertDialog dialog = new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle(event.getTitle())
                 .setMessage(event.getDetailMessage())
                 .setPositiveButton(R.string.close, null)
                 .show();
+        android.widget.TextView messageView = dialog.findViewById(android.R.id.message);
+        if (messageView != null) {
+            messageView.setTextIsSelectable(true);
+        }
+        return dialog;
     }
 }

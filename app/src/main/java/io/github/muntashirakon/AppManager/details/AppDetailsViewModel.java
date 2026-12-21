@@ -435,7 +435,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
         mApkSource = apkSource;
         mExternalApk = true;
         mDataOnlyPackage = false;
-        mExecutor.submit(() -> {
+        ThreadUtils.postOnBackgroundThread(() -> {
             try {
                 Log.d(TAG, "Package Uri is being set");
                 mApkFile = mApkSource.resolve();
@@ -460,7 +460,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
     public LiveData<PackageInfo> setPackage(@NonNull String packageName) {
         mExternalApk = false;
         mDataOnlyPackage = false;
-        mExecutor.submit(() -> {
+        ThreadUtils.postOnBackgroundThread(() -> {
             try {
                 Log.d(TAG, "Package name is being set");
                 setPackageName(packageName);
@@ -499,7 +499,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
         Log.d(TAG, "Package name is being set for %s", packageName);
         mPackageName = packageName;
         if (mExternalApk) return;
-        mExecutor.submit(() -> {
+        ThreadUtils.postOnBackgroundThread(() -> {
             synchronized (mBlockerLocker) {
                 try {
                     mWaitForBlocker = true;
@@ -767,7 +767,11 @@ public class AppDetailsViewModel extends AndroidViewModel {
         }
         boolean privileged = ComponentRunFilter.privilegedNow();
         mComponentsPrivileged.put(property, privileged);
-        List<AppDetailsItem<ComponentInfo>> kept = ComponentRunFilter.apply(items, mComponentRunFilter, privileged);
+        int effectiveMode = property == AppDetailsFragment.PROVIDERS
+                && mComponentRunFilter == ComponentRunFilter.NEEDS_PRIVILEGE
+                ? ComponentRunFilter.ALL
+                : mComponentRunFilter;
+        List<AppDetailsItem<ComponentInfo>> kept = ComponentRunFilter.apply(items, effectiveMode, privileged);
         if (!items.isEmpty() && kept.isEmpty()) {
             mRunFilterHidAll.add(property);
         } else {
@@ -1755,7 +1759,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
     @GuardedBy("blockerLocker")
     public void applyRules(int shownStatus) {
         if (mExternalApk) return;
-        mExecutor.submit(() -> {
+        ThreadUtils.postOnBackgroundThread(() -> {
             synchronized (mBlockerLocker) {
                 waitForBlockerOrExit();
                 boolean appliedNow = mBlocker.isRulesApplied();

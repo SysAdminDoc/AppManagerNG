@@ -2374,7 +2374,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                                 AccessibilityMultiplexer.getInstance().enableClearData(true);
                                 mActivityLauncher.launch(IntentUtils.getAppDetailsSettings(mPackageName),
                                         result -> {
-                                            AccessibilityMultiplexer.getInstance().enableNavigateToStorageAndCache(true);
+                                            AccessibilityMultiplexer.getInstance().enableNavigateToStorageAndCache(false);
                                             AccessibilityMultiplexer.getInstance().enableClearData(false);
                                             refreshDetails();
                                         });

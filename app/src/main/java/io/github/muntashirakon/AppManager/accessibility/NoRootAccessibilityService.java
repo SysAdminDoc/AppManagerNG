@@ -15,6 +15,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -52,6 +53,7 @@ public class NoRootAccessibilityService extends BaseAccessibilityService {
     private boolean mSettingsNavigationPending;
     private boolean mSettingsButtonPending;
     private boolean mForceStopBackPending;
+    private boolean mEnteredSettingsForOperation;
     @Nullable
     private TrackerWindow mTrackerWindow;
 
@@ -93,24 +95,49 @@ public class NoRootAccessibilityService extends BaseAccessibilityService {
             return;
         }
         if (SETTING_PACKAGE.equals(packageName)) {
-            automateSettings(event);
+            if (mMultiplexer.hasPendingSettingsOperation()) {
+                mEnteredSettingsForOperation = true;
+            }
+            try {
+                automateSettings(event);
+            } catch (Resources.NotFoundException e) {
+                Log.w(TAG, "Could not resolve Settings resources for automation.", e);
+            }
+        } else if (isWindowStateChanged && mEnteredSettingsForOperation) {
+            // User left Settings (for example, pressed Back to cancel Force Stop). Cancel any
+            // pending Settings automation immediately so a queued poll cannot click AppManagerNG's
+            // own Force Stop button and re-launch Settings in a loop (#126).
+            cancelPendingSettingsAutomation();
         }
+    }
+
+    @VisibleForTesting
+    void cancelPendingSettingsAutomation() {
+        cancelPendingAccessibilityActions();
+        mSettingsNavigationPending = false;
+        mSettingsButtonPending = false;
+        mForceStopBackPending = false;
+        mEnteredSettingsForOperation = false;
+        mTries = 1;
+        mMultiplexer.enableForceStop(false);
+        mMultiplexer.enableClearData(false);
+        mMultiplexer.enableClearCache(false);
+        mMultiplexer.enableNavigateToStorageAndCache(false);
+    }
+
+    @VisibleForTesting
+    static boolean isSettingsWindow(@Nullable AccessibilityNodeInfo rootNode) {
+        return rootNode != null && SETTING_PACKAGE.equals(rootNode.getPackageName());
     }
 
     @Override
     public void onInterrupt() {
-        cancelPendingAccessibilityActions();
-        mSettingsNavigationPending = false;
-        mSettingsButtonPending = false;
-        mForceStopBackPending = false;
+        cancelPendingSettingsAutomation();
     }
 
     @Override
     public boolean onUnbind(Intent intent) {
-        cancelPendingAccessibilityActions();
-        mSettingsNavigationPending = false;
-        mSettingsButtonPending = false;
-        mForceStopBackPending = false;
+        cancelPendingSettingsAutomation();
         if (mTrackerWindow != null) {
             mTrackerWindow.dismiss();
             mTrackerWindow = null;
@@ -270,10 +297,23 @@ public class NoRootAccessibilityService extends BaseAccessibilityService {
         String forceStopDialogTitle = getString(event, "force_stop_dlg_title");
         mSettingsButtonPending = true;
         runAccessibilityActionWhenReady(() -> {
+            if (!mMultiplexer.isForceStopEnabled()) {
+                mSettingsButtonPending = false;
+                mForceStopBackPending = false;
+                return true;
+            }
             AccessibilityNodeInfo rootNode = getRootInActiveWindow();
+            if (!isSettingsWindow(rootNode)) {
+                if (rootNode != null) {
+                    // Active window is no longer Settings (user navigated back); abort without clicking (#126).
+                    cancelPendingSettingsAutomation();
+                    return true;
+                }
+                return false;
+            }
             AccessibilityNodeInfo forceStopNode = findViewByTextRecursive(rootNode, forceStopText);
             if (forceStopNode == null) {
-                AccessibilityNodeInfo clearDataNode = findViewByTextRecursive(getRootInActiveWindow(), clearDataText);
+                AccessibilityNodeInfo clearDataNode = findViewByTextRecursive(rootNode, clearDataText);
                 if (clearDataNode != null) {
                     clearDataNode.recycle();
                     mSettingsButtonPending = false;
@@ -306,15 +346,18 @@ public class NoRootAccessibilityService extends BaseAccessibilityService {
                         performBackClick();
                     }
                 } else {
+                    mMultiplexer.enableForceStop(false);
+                    mTries = 1;
                     performBackClick();
                 }
             }
             return true;
         }, MAX_SETTINGS_CHECKS, SETTINGS_CHECK_DELAY_MILLIS, () -> {
-            mSettingsButtonPending = false;
-            mForceStopBackPending = false;
-            mMultiplexer.enableForceStop(false);
-            performBackClick();
+            boolean stillInSettings = isSettingsWindow(getRootInActiveWindow());
+            cancelPendingSettingsAutomation();
+            if (stillInSettings) {
+                performBackClick();
+            }
         });
     }
 
@@ -359,6 +402,13 @@ public class NoRootAccessibilityService extends BaseAccessibilityService {
         mSettingsNavigationPending = true;
         runAfterAccessibilityDelay(SETTINGS_CHECK_DELAY_MILLIS, () -> runAccessibilityActionWhenReady(() -> {
             AccessibilityNodeInfo rootNode = getRootInActiveWindow();
+            if (!isSettingsWindow(rootNode)) {
+                if (rootNode != null) {
+                    cancelPendingSettingsAutomation();
+                    return true;
+                }
+                return false;
+            }
             AccessibilityNodeInfo storageNode = findViewByTextRecursive(rootNode, storageSettings);
             if (storageNode == null) {
                 return false;
@@ -372,9 +422,12 @@ public class NoRootAccessibilityService extends BaseAccessibilityService {
             }
             return true;
         }, MAX_SETTINGS_CHECKS, SETTINGS_CHECK_DELAY_MILLIS, () -> {
+            boolean stillInSettings = isSettingsWindow(getRootInActiveWindow());
             mSettingsNavigationPending = false;
             mMultiplexer.enableNavigateToStorageAndCache(false);
-            performBackClick();
+            if (stillInSettings) {
+                performBackClick();
+            }
         }));
     }
 
@@ -393,7 +446,15 @@ public class NoRootAccessibilityService extends BaseAccessibilityService {
         }
         mSettingsButtonPending = true;
         runAccessibilityActionWhenReady(() -> {
-            AccessibilityNodeInfo node = findViewByTextRecursive(getRootInActiveWindow(), buttonText);
+            AccessibilityNodeInfo rootNode = getRootInActiveWindow();
+            if (!isSettingsWindow(rootNode)) {
+                if (rootNode != null) {
+                    cancelPendingSettingsAutomation();
+                    return true;
+                }
+                return false;
+            }
+            AccessibilityNodeInfo node = findViewByTextRecursive(rootNode, buttonText);
             if (node == null) {
                 return false;
             }
@@ -411,8 +472,11 @@ public class NoRootAccessibilityService extends BaseAccessibilityService {
             }
             return true;
         }, MAX_SETTINGS_CHECKS, SETTINGS_CHECK_DELAY_MILLIS, () -> {
+            boolean stillInSettings = isSettingsWindow(getRootInActiveWindow());
             mSettingsButtonPending = false;
-            onTimeout.run();
+            if (stillInSettings) {
+                onTimeout.run();
+            }
         });
     }
 

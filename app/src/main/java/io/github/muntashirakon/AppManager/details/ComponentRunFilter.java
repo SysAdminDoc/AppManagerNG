@@ -75,7 +75,9 @@ public final class ComponentRunFilter {
             }
             AppDetailsComponentItem component = (AppDetailsComponentItem) item;
             boolean runnable = canRunNow(component, privilegedNow);
-            if (mode == CAN_RUN ? runnable : !runnable && component.needsPrivilege) {
+            if (mode == CAN_RUN ? runnable
+                    : !privilegedNow && !runnable && component.needsPrivilege
+                            && !component.isDisabled() && !component.isBlocked()) {
                 kept.add(item);
             }
         }

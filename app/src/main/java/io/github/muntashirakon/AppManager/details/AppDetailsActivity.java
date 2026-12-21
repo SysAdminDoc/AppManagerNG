@@ -156,6 +156,7 @@ public class AppDetailsActivity extends BaseActivity {
     private String mApkType;
     @UserIdInt
     private int mUserId;
+    private int mSelectedTab;
 
     @Override
     protected void onAuthenticated(@Nullable Bundle savedInstanceState) {
@@ -163,15 +164,16 @@ public class AppDetailsActivity extends BaseActivity {
         setSupportActionBar(findViewById(R.id.toolbar));
         setTitle("…");
         model = new ViewModelProvider(this).get(AppDetailsViewModel.class);
-        // Restore instance state
-        SavedState ss = savedInstanceState != null ? BundleCompat.getParcelable(savedInstanceState, "ss", SavedState.class) : null;
+        // Restore instance state (fall back to the launch intent if saved state is empty/corrupt after process death, #126)
+        SavedState ss = readSavedState(savedInstanceState);
         @StringRes int apkIntentError = 0;
-        if (ss != null) {
+        if (ss != null && (ss.mPackageName != null || ss.mApkSource != null)) {
             mBackToMainPage = ss.mBackToMainPage;
             mPackageName = ss.mPackageName;
             mApkSource = ss.mApkSource;
             mApkType = ss.mApkType;
             mUserId = ss.mUserId;
+            mSelectedTab = ss.mSelectedTab;
         } else {
             Intent intent = getIntent();
             mBackToMainPage = intent.getBooleanExtra(EXTRA_BACK_TO_MAIN, mBackToMainPage);
@@ -233,6 +235,10 @@ public class AppDetailsActivity extends BaseActivity {
                 model.setSortOrder(AppDetailsFragment.SORT_BY_TRACKERS, AppDetailsFragment.RECEIVERS);
                 model.setSortOrder(AppDetailsFragment.SORT_BY_TRACKERS, AppDetailsFragment.PROVIDERS);
             }
+        } else if (mSelectedTab > 0 && mSelectedTab < mTabTitles.length) {
+            // After process death, BaseActivity authenticates asynchronously so ViewPager2 is
+            // inflated after onRestoreInstanceState(); restore the user's selected tab explicitly (#126).
+            mViewPager.setCurrentItem(mSelectedTab, false);
         }
         // Load package info
         (mPackageName != null
@@ -250,9 +256,12 @@ public class AppDetailsActivity extends BaseActivity {
             // Set title
             ApplicationInfo applicationInfo = packageInfo.applicationInfo;
             // Set title as the package label
-            setTitle(applicationInfo.loadLabel(getPackageManager()));
+            CharSequence title = applicationInfo != null
+                    ? applicationInfo.loadLabel(getPackageManager())
+                    : (mPackageName != null ? mPackageName : packageInfo.packageName);
+            setTitle(title != null ? title : getString(R.string.app_info));
             mPackageReady = true;
-            loadSelectedTab(false);
+            loadSelectedTab(savedInstanceState != null);
         });
         // Check for the existence of package
         model.getIsPackageExistLiveData().observe(this, isPackageExist -> {
@@ -348,6 +357,19 @@ public class AppDetailsActivity extends BaseActivity {
         return IntentCompat.getUnwrappedParcelableExtra(intent, EXTRA_APK_SOURCE, ApkSource.class);
     }
 
+    @Nullable
+    private static SavedState readSavedState(@Nullable Bundle savedInstanceState) {
+        if (savedInstanceState == null) {
+            return null;
+        }
+        try {
+            return BundleCompat.getParcelable(savedInstanceState, "ss", SavedState.class);
+        } catch (RuntimeException e) {
+            Log.w("ADA", "Could not restore AppDetails saved state; falling back to intent.", e);
+            return null;
+        }
+    }
+
     static class SavedState implements Parcelable {
         private boolean mBackToMainPage;
         @Nullable
@@ -357,6 +379,7 @@ public class AppDetailsActivity extends BaseActivity {
         @Nullable
         private String mApkType;
         private int mUserId;
+        private int mSelectedTab;
 
         protected SavedState() {
         }
@@ -367,6 +390,7 @@ public class AppDetailsActivity extends BaseActivity {
             mApkSource = ParcelCompat.readParcelable(source, ApkSource.class.getClassLoader(), ApkSource.class);
             mApkType = source.readString();
             mUserId = source.readInt();
+            mSelectedTab = source.dataAvail() > 0 ? source.readInt() : 0;
         }
 
         @Override
@@ -381,6 +405,7 @@ public class AppDetailsActivity extends BaseActivity {
             dest.writeParcelable(mApkSource, flags);
             dest.writeString(mApkType);
             dest.writeInt(mUserId);
+            dest.writeInt(mSelectedTab);
         }
 
         public static final Creator<SavedState> CREATOR = new ClassLoaderCreator<SavedState>() {
@@ -410,6 +435,7 @@ public class AppDetailsActivity extends BaseActivity {
             ss.mApkSource = mApkSource;
             ss.mApkType = mApkType;
             ss.mUserId = mUserId;
+            ss.mSelectedTab = mViewPager != null ? mViewPager.getCurrentItem() : mSelectedTab;
             outState.putParcelable("ss", ss);
         }
         super.onSaveInstanceState(outState);
