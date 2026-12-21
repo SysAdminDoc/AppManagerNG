@@ -95,6 +95,28 @@ public class RunningAppsAdapterTest {
         assertTrue(sysMenu.findItem(R.id.action_copy_pid).isVisible());
     }
 
+    @Test
+    public void overflowMenuInRootModeExposesKillAlongsideSafeActions() {
+        android.app.Application application = ApplicationProvider.getApplicationContext();
+        Context themed = new ContextThemeWrapper(application, R.style.AppTheme_V2);
+        RunningAppsViewModel model = new RunningAppsViewModel(application);
+        PopupMenu popup = new PopupMenu(themed, new View(themed));
+        popup.inflate(R.menu.activity_running_apps_popup_actions);
+        Menu menu = popup.getMenu();
+
+        ProcessItem appProcess = createProcessItem(5432, 1000, Process.FIRST_APPLICATION_UID + 12,
+                "u:r:untrusted_app:s0", "com.example.rootapp");
+        ApplicationInfo appInfo = new ApplicationInfo();
+        appInfo.packageName = "com.example.rootapp";
+        appInfo.uid = appProcess.uid;
+
+        int visible = RunningAppsAdapter.configureOverflowMenu(themed, model, menu, appProcess, appInfo, true);
+        assertTrue(visible >= 3);
+        assertTrue(menu.findItem(R.id.action_kill).isVisible());
+        assertTrue(menu.findItem(R.id.action_open_app_details).isVisible());
+        assertTrue(menu.findItem(R.id.action_copy_pid).isVisible());
+    }
+
     private static ProcessItem createProcessItem(int pid, int ppid, int uid, String seLinux, String name) {
         Parcel userParcel = Parcel.obtain();
         ProcessUsers users;
