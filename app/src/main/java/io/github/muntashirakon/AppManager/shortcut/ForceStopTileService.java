@@ -22,7 +22,7 @@ import io.github.muntashirakon.AppManager.compat.ManifestCompat;
 import io.github.muntashirakon.AppManager.compat.PackageManagerCompat;
 import io.github.muntashirakon.AppManager.i18n.LanguagePackCompat;
 import io.github.muntashirakon.AppManager.logs.Log;
-import io.github.muntashirakon.AppManager.main.SplashActivity;
+import io.github.muntashirakon.AppManager.main.SplashTargetActivity;
 import io.github.muntashirakon.AppManager.self.SelfPermissions;
 import io.github.muntashirakon.AppManager.utils.PackageUtils;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
@@ -94,7 +94,7 @@ public class ForceStopTileService extends TileService implements TileActionHost 
         if (target == null) {
             host.showTileState(Tile.STATE_UNAVAILABLE);
             UIUtils.displayShortToast(R.string.force_stop_tile_no_app);
-            host.openScreen(new Intent(context, SplashActivity.class)
+            host.openScreen(new Intent(context, SplashTargetActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
             return;
         }

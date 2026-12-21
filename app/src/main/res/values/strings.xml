@@ -561,7 +561,6 @@
     <string name="running_apps_refresh_rate_manual_selected">Automatic running-apps refresh paused. Use Refresh for a new snapshot.</string>
     <string name="running_apps_system_process">System process</string>
     <string name="running_apps_app_process">App process</string>
-    <string name="running_apps_process_metrics">PID %1$d · %2$s RAM · %3$s VM</string>
     <string name="running_apps_process_metrics_with_ppid">PID %1$d · PPID %2$d · %3$s RAM · %4$s VM</string>
     <string name="running_apps_selinux_restricted">SELinux: restricted</string>
     <string name="running_apps_copy_pid">Copy PID</string>

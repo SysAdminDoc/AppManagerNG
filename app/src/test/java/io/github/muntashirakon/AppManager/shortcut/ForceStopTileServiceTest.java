@@ -27,7 +27,7 @@ import org.robolectric.shadows.ShadowTileService;
 import org.robolectric.shadows.ShadowToast;
 
 import io.github.muntashirakon.AppManager.R;
-import io.github.muntashirakon.AppManager.main.SplashActivity;
+import io.github.muntashirakon.AppManager.main.SplashTargetActivity;
 
 @RunWith(RobolectricTestRunner.class)
 public class ForceStopTileServiceTest {
@@ -83,7 +83,7 @@ public class ForceStopTileServiceTest {
         assertEquals(context.getString(R.string.force_stop_tile_no_app), ShadowToast.getTextOfLatestToast());
         Intent opened = shadowOf(unlocked).getNextStartedActivity();
         assertNotNull(opened);
-        assertEquals(new ComponentName(context, SplashActivity.class), opened.getComponent());
+        assertEquals(new ComponentName(context, SplashTargetActivity.class), opened.getComponent());
         assertTrue(unlocked.isFinishing());
     }
 }
