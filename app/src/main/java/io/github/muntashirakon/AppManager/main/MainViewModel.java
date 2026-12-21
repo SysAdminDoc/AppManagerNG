@@ -669,6 +669,14 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
     @NonNull
     @WorkerThread
     protected List<ApplicationItem> loadInstalledOrBackedUpApplications(long loadGeneration) {
+        // Apps installed, updated or removed since the last refresh show up now. The list below is read from the
+        // database, and the full refresh it starts in the background can take minutes.
+        try {
+            new AppDb().syncChangedApplications(getApplication());
+        } catch (Exception e) {
+            // The list still loads from what the database holds, and the full refresh catches up
+            Log.w(TAG, "Quick sync of the app list failed.", e);
+        }
         return PackageUtils.getInstalledOrBackedUpApplicationsFromDb(getApplication(), true, true,
                 warning -> onPackageEnumerationComplete(loadGeneration, warning));
     }

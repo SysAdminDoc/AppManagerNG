@@ -16,6 +16,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Typing a backup name that's already taken asks whether to replace that backup or keep both. Keep both saves the new one under a free name.
 
 ### Fixed
+- Apps you installed, updated, froze or removed show up in the main list right away when you open the app or pull down to refresh. Before, the list was read from the saved copy and only caught up when the full refresh in the background finished, which could take minutes with root. Now only the apps that differ from the saved copy are updated first, using a lightweight check of the installed packages.
 - The backup dialog no longer crashes on wide screens (900 dp and up) when a backup tag policy exists.
 - On those wide screens the backup and restore sheet now opens wide enough for its two columns. The options column used to be squeezed so narrow that labels wrapped mid-word.
 - "Copied" and "Moved" now show after pasting in the file manager. The message used to be lost.

@@ -193,6 +193,78 @@ public class AppDb {
         }
     }
 
+    /**
+     * Finds the packages whose installed state differs from the database, without building any {@link App}.
+     * <p>
+     * It lists the installed packages with no component or signature flags, which is far lighter than the full
+     * refresh, and compares each one with its row the same way the full refresh does ({@link #isUpToDate}). An app
+     * that is new, updated, frozen or unfrozen, or no longer installed for a user this device can read, is reported.
+     * A user whose package list could not be read in full is left out of the removed-app check.
+     *
+     * @return package names to update, empty if the database is empty or already matches the device
+     */
+    @WorkerThread
+    @NonNull
+    public String[] findChangedPackages() {
+        List<App> oldApps = mAppDao.getAll();
+        if (oldApps.isEmpty()) {
+            // The first load reads everything anyway
+            return new String[0];
+        }
+        Map<String, App> oldAppsByKey = new HashMap<>(oldApps.size() * 2);
+        for (App oldApp : oldApps) {
+            oldAppsByKey.put(appKey(oldApp.packageName, oldApp.userId), oldApp);
+        }
+        Set<String> changedPackages = new HashSet<>();
+        Set<Integer> fullyScannedUsers = new HashSet<>();
+        for (int userId : Users.getUsersIds()) {
+            if (ThreadUtils.isInterrupted()) return new String[0];
+            if (!SelfPermissions.checkCrossUserPermission(userId, false)) {
+                // The full refresh skips this user too
+                continue;
+            }
+            PackageManagerCompat.InstalledPackagesResult result = PackageManagerCompat.getInstalledPackagesWithStatus(
+                    MATCH_UNINSTALLED_PACKAGES | MATCH_STATIC_SHARED_AND_SDK_LIBRARIES, userId);
+            if (result.warning == null) {
+                fullyScannedUsers.add(userId);
+            }
+            for (PackageInfo packageInfo : result.packages) {
+                if (ThreadUtils.isInterrupted()) return new String[0];
+                App oldApp = oldAppsByKey.remove(appKey(packageInfo.packageName,
+                        UserHandleHidden.getUserId(packageInfo.applicationInfo.uid)));
+                if (oldApp == null || !isUpToDate(oldApp, packageInfo)) {
+                    changedPackages.add(packageInfo.packageName);
+                }
+            }
+        }
+        // Rows that say installed but were not listed: removed since the last refresh
+        for (App leftOver : oldAppsByKey.values()) {
+            if (leftOver.isInstalled && fullyScannedUsers.contains(leftOver.userId)) {
+                changedPackages.add(leftOver.packageName);
+            }
+        }
+        return changedPackages.toArray(new String[0]);
+    }
+
+    /**
+     * Brings the rows of the apps found by {@link #findChangedPackages()} up to date, one app at a time with all its
+     * details, so the list can show a new or updated app without waiting for the full refresh. No broadcast is sent.
+     * <p>
+     * Writing shares the lock of the full refresh, so if one is running, this waits for it.
+     *
+     * @return the number of packages updated
+     */
+    @WorkerThread
+    public int syncChangedApplications(@NonNull Context context) {
+        String[] changedPackages = findChangedPackages();
+        if (changedPackages.length == 0) {
+            return 0;
+        }
+        Log.d(TAG, "Quick sync: %d package(s) differ from the database", changedPackages.length);
+        updateApplications(context, changedPackages);
+        return changedPackages.length;
+    }
+
     @WorkerThread
     public List<App> updateApplication(@NonNull Context context, @NonNull String packageName) {
         synchronized (sLock) {
