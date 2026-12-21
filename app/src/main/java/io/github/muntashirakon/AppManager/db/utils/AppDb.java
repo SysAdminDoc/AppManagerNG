@@ -21,12 +21,15 @@ import android.util.ArrayMap;
 import androidx.annotation.GuardedBy;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
@@ -191,6 +194,91 @@ public class AppDb {
             replaceApplications(removed, appList);
             return appList;
         }
+    }
+
+    /**
+     * Finds packages whose installed state differs from the Room cache without building full {@link App} rows.
+     * Uses a lightweight package list query (no component or signature flags) so newly installed, updated,
+     * frozen/unfrozen, and uninstalled packages appear immediately without waiting for the full background refresh.
+     */
+    @WorkerThread
+    @NonNull
+    public String[] findChangedPackages() {
+        List<App> oldApps = mAppDao.getAll();
+        if (oldApps.isEmpty()) {
+            // The initial foreground load reads everything anyway.
+            return new String[0];
+        }
+        Map<Integer, List<PackageInfo>> scannedByUser = new LinkedHashMap<>();
+        Set<Integer> fullyScannedUsers = new HashSet<>();
+        for (int userId : Users.getUsersIds()) {
+            if (ThreadUtils.isInterrupted()) return new String[0];
+            if (!SelfPermissions.checkCrossUserPermission(userId, false)) {
+                continue;
+            }
+            PackageManagerCompat.InstalledPackagesResult result = PackageManagerCompat.getInstalledPackagesWithStatus(
+                    MATCH_UNINSTALLED_PACKAGES | MATCH_STATIC_SHARED_AND_SDK_LIBRARIES, userId);
+            scannedByUser.put(userId, result.packages);
+            if (result.warning == null) {
+                fullyScannedUsers.add(userId);
+            }
+        }
+        if (ThreadUtils.isInterrupted()) return new String[0];
+        Set<String> changedPackages = diffChangedPackages(oldApps, scannedByUser, fullyScannedUsers);
+        return changedPackages.toArray(new String[0]);
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static Set<String> diffChangedPackages(
+            @NonNull List<App> oldApps,
+            @NonNull Map<Integer, List<PackageInfo>> scannedByUser,
+            @NonNull Set<Integer> fullyScannedUsers) {
+        if (oldApps.isEmpty()) {
+            return Collections.emptySet();
+        }
+        Map<String, App> oldAppsByKey = new HashMap<>(oldApps.size() * 2);
+        for (App oldApp : oldApps) {
+            oldAppsByKey.put(appKey(oldApp.packageName, oldApp.userId), oldApp);
+        }
+        Set<String> changedPackages = new HashSet<>();
+        for (Map.Entry<Integer, List<PackageInfo>> entry : scannedByUser.entrySet()) {
+            List<PackageInfo> packages = entry.getValue();
+            if (packages == null) {
+                continue;
+            }
+            for (PackageInfo packageInfo : packages) {
+                if (packageInfo == null || packageInfo.applicationInfo == null) {
+                    continue;
+                }
+                App oldApp = oldAppsByKey.remove(appKey(packageInfo.packageName,
+                        UserHandleHidden.getUserId(packageInfo.applicationInfo.uid)));
+                if (oldApp == null || !isUpToDate(oldApp, packageInfo)) {
+                    changedPackages.add(packageInfo.packageName);
+                }
+            }
+        }
+        // Rows marked installed that were absent from a complete scan were removed since the last refresh.
+        for (App leftOver : oldAppsByKey.values()) {
+            if (leftOver.isInstalled && fullyScannedUsers.contains(leftOver.userId)) {
+                changedPackages.add(leftOver.packageName);
+            }
+        }
+        return changedPackages;
+    }
+
+    /**
+     * Updates only packages returned by {@link #findChangedPackages()} before reading the main list.
+     */
+    @WorkerThread
+    public int syncChangedApplications(@NonNull Context context) {
+        String[] changedPackages = findChangedPackages();
+        if (changedPackages.length == 0) {
+            return 0;
+        }
+        Log.d(TAG, "Quick sync: %d package(s) differ from the database", changedPackages.length);
+        updateApplications(context, changedPackages);
+        return changedPackages.length;
     }
 
     @WorkerThread

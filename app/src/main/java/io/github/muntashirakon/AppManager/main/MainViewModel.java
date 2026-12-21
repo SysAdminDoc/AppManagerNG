@@ -52,6 +52,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import aosp.libcore.util.EmptyArray;
 import io.github.muntashirakon.AppManager.apk.installer.AppArchiveManager;
@@ -628,6 +629,8 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
         }
     }
 
+    private final AtomicBoolean mAutoRefreshedEmptyList = new AtomicBoolean(false);
+
     @GuardedBy("applicationItems")
     public void loadApplicationItems() {
         cancelIfRunning();
@@ -636,6 +639,15 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
             try {
                 List<ApplicationItem> updatedApplicationItems
                         = loadInstalledOrBackedUpApplications(loadGeneration);
+                if (updatedApplicationItems.isEmpty()
+                        && !hasConstrainedVisibleList()
+                        && mAutoRefreshedEmptyList.compareAndSet(false, true)) {
+                    // Recover once from a transiently empty database when no filters or search are active (#138).
+                    updatedApplicationItems = reloadEmptyApplications(loadGeneration);
+                }
+                if (!updatedApplicationItems.isEmpty()) {
+                    mAutoRefreshedEmptyList.set(false);
+                }
                 attachUserTags(updatedApplicationItems);
                 attachUserNotes(updatedApplicationItems);
                 lookUpArchivedState(updatedApplicationItems);
@@ -669,7 +681,20 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
     @NonNull
     @WorkerThread
     protected List<ApplicationItem> loadInstalledOrBackedUpApplications(long loadGeneration) {
+        // Sync packages added, updated, frozen, or removed since the last full refresh before reading Room (PR #181).
+        try {
+            new AppDb().syncChangedApplications(getApplication());
+        } catch (Exception e) {
+            Log.w(TAG, "Quick sync of the app list failed.", e);
+        }
         return PackageUtils.getInstalledOrBackedUpApplicationsFromDb(getApplication(), true, true,
+                warning -> onPackageEnumerationComplete(loadGeneration, warning));
+    }
+
+    @NonNull
+    @WorkerThread
+    protected List<ApplicationItem> reloadEmptyApplications(long loadGeneration) {
+        return PackageUtils.getInstalledOrBackedUpApplicationsFromDb(getApplication(), false, true,
                 warning -> onPackageEnumerationComplete(loadGeneration, warning));
     }
 

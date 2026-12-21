@@ -1318,13 +1318,6 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
   Acceptance: pressing Back from system App Info returns once to App Info without relaunching Settings; `AppDetailsActivity` restores the target package from saved state after process death or exits cleanly; Providers/Services Root-only filter matches button enabled state in Root mode; the revert dialog text is selectable; tests cover all four fixes.
   Complexity: M
 
-- [ ] P2 — Quick-sync changed packages before reading the main app list (PR #181, #138)
-  Why: Pull-to-refresh reads the stale Room database and queues a slow full refresh in the background, so installed, updated, frozen, or uninstalled apps do not appear until minutes later in root mode, and an empty initial DB with no filters stays blank.
-  Evidence: open fork PR `#181` (`2026-12-21` by `yashikada`); fork `#138` (`2026-12-07`); `db/utils/AppDb.java`, `main/MainViewModel.java`.
-  Touches: `db/utils/AppDb.java`, `main/MainViewModel.java`, unit tests.
-  Acceptance: before emitting the main list, a lightweight package scan without component or signature flags syncs added, removed, and changed rows into Room while leaving the full background refresh intact, and an empty database with no active filters triggers a refresh automatically; host tests verify delta detection.
-  Complexity: M
-
 - [ ] P2 — Keep existing home screen shortcuts pointing to AppManagerNG when changing app icon (#129)
   Why: Switching launcher icon aliases in Settings turns pre-existing home screen shortcuts into File Manager shortcuts and reverting to default does not repair them.
   Evidence: fork `#129` (`2026-12-06`); `main/LauncherIconAliasPlan.java`, `AndroidManifest.xml`.

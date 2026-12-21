@@ -96,6 +96,54 @@ public class MainViewModelLoadStatusTest {
     }
 
     @Test
+    public void emptyLoadWithNoFiltersAutoRefreshesOnceAndAvoidsInfiniteLoop() throws Exception {
+        TestMainViewModel viewModel = newViewModel();
+        viewModel.setNextItems(Collections.emptyList());
+        viewModel.setNextEmptyReloadItems(Collections.singletonList(app("com.example.recovered")));
+        try {
+            viewModel.loadApplicationItems();
+            waitForCurrentTask(viewModel);
+
+            assertEquals(1, viewModel.getEmptyReloadCount());
+            List<ApplicationItem> shown = viewModel.getApplicationItems().getValue();
+            assertNotNull(shown);
+            assertEquals(1, shown.size());
+            assertEquals("com.example.recovered", shown.get(0).packageName);
+
+            // If subsequent loads stay empty, the auto-refresh runs at most once without looping.
+            viewModel.setNextItems(Collections.emptyList());
+            viewModel.setNextEmptyReloadItems(Collections.emptyList());
+            viewModel.loadApplicationItems();
+            waitForCurrentTask(viewModel);
+            assertEquals(2, viewModel.getEmptyReloadCount());
+
+            viewModel.loadApplicationItems();
+            waitForCurrentTask(viewModel);
+            assertEquals("Second consecutive empty load must not trigger another auto-refresh",
+                    2, viewModel.getEmptyReloadCount());
+        } finally {
+            viewModel.close();
+        }
+    }
+
+    @Test
+    public void emptyLoadWithActiveFiltersDoesNotAutoRefresh() throws Exception {
+        TestMainViewModel viewModel = newViewModel();
+        viewModel.setNextItems(Collections.emptyList());
+        viewModel.setNextEmptyReloadItems(Collections.singletonList(app("com.example.should_not_reload")));
+        try {
+            viewModel.addFilterFlag(MainListOptions.FILTER_USER_APPS);
+            waitForCurrentTask(viewModel);
+            viewModel.loadApplicationItems();
+            waitForCurrentTask(viewModel);
+
+            assertEquals(0, viewModel.getEmptyReloadCount());
+        } finally {
+            viewModel.close();
+        }
+    }
+
+    @Test
     public void privilegedEnumerationShortfallIsPublishedAndClearedByTheNextHealthyScan()
             throws Exception {
         TestMainViewModel viewModel = newViewModel();
@@ -235,6 +283,9 @@ public class MainViewModelLoadStatusTest {
         @NonNull
         private List<ApplicationItem> nextItems = Collections.emptyList();
         @Nullable
+        private List<ApplicationItem> nextEmptyReloadItems;
+        private int emptyReloadCount;
+        @Nullable
         private PackageManagerCompat.PackageEnumerationWarning nextEnumerationWarning;
         private RuntimeException nextFailure;
 
@@ -245,6 +296,14 @@ public class MainViewModelLoadStatusTest {
         private void setNextItems(@NonNull List<ApplicationItem> nextItems) {
             this.nextItems = nextItems;
             nextFailure = null;
+        }
+
+        private void setNextEmptyReloadItems(@Nullable List<ApplicationItem> reloadItems) {
+            this.nextEmptyReloadItems = reloadItems;
+        }
+
+        private int getEmptyReloadCount() {
+            return emptyReloadCount;
         }
 
         private void failNextLoad(@NonNull RuntimeException failure) {
@@ -267,6 +326,16 @@ public class MainViewModelLoadStatusTest {
             }
             onPackageEnumerationComplete(loadGeneration, nextEnumerationWarning);
             return new ArrayList<>(nextItems);
+        }
+
+        @NonNull
+        @Override
+        protected List<ApplicationItem> reloadEmptyApplications(long loadGeneration) {
+            emptyReloadCount++;
+            if (nextEmptyReloadItems != null) {
+                return new ArrayList<>(nextEmptyReloadItems);
+            }
+            return Collections.emptyList();
         }
 
         @Override
