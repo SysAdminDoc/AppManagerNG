@@ -62,6 +62,14 @@ public final class BuildExpiryChecker {
     @NonNull
     public static AlertDialog getBuildExpiredDialog(@NonNull FragmentActivity activity,
                                                     @Nullable DialogInterface.OnClickListener continueClickListener) {
+        return getBuildExpiredDialog(activity, getBuildType(), continueClickListener);
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static AlertDialog getBuildExpiredDialog(@NonNull FragmentActivity activity,
+                                             @BuildType int buildType,
+                                             @Nullable DialogInterface.OnClickListener continueClickListener) {
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.app_manager_build_expired)
                 .setMessage(R.string.app_manager_build_expired_message)
@@ -69,7 +77,7 @@ public final class BuildExpiryChecker {
                 .setPositiveButton(R.string.update, (dialog, which) -> {
                     Intent intent = new Intent(Intent.ACTION_VIEW);
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    intent.setData(getUpdateUri());
+                    intent.setData(getUpdateUri(buildType));
                     activity.startActivity(intent);
                     activity.finishAndRemoveTask();
                 })
@@ -79,17 +87,29 @@ public final class BuildExpiryChecker {
                     intent.setData(Uri.parse("package:" + BuildConfig.APPLICATION_ID));
                     activity.startActivity(intent);
                     activity.finishAndRemoveTask();
-                });
-        if (getBuildType() == BUILD_TYPE_STABLE) {
-            builder.setNeutralButton(R.string.action_continue, continueClickListener);
-        }
+                })
+                .setNegativeButton(R.string.action_continue, continueClickListener);
         return builder.create();
     }
 
     @Nullable
     public static Boolean buildExpired() {
-        int buildType = getBuildType();
-        long timeSpan = getCurrentTime() - getBuildTime();
+        return buildExpired(getBuildType(), getCurrentTime(), getBuildTime());
+    }
+
+    /**
+     * Evaluates expiry against {@code currentTimeMillis} and {@code buildTimeMillis}.
+     * Returns {@code false} when not expired or when clock/build time is invalid (unknown),
+     * {@code null} during the warning window, and {@code true} past the warning window.
+     */
+    @VisibleForTesting
+    @Nullable
+    static Boolean buildExpired(@BuildType int buildType, long currentTimeMillis, long buildTimeMillis) {
+        if (buildTimeMillis <= 0 || currentTimeMillis < buildTimeMillis) {
+            // Device clock is earlier than build time or build time is unset/future: treat as unknown, not expired.
+            return false;
+        }
+        long timeSpan = currentTimeMillis - buildTimeMillis;
         long realTimeSpan = TIME_SPAN_MILLIS[buildType];
         if (timeSpan <= realTimeSpan) {
             // Build hasn't yet expired
@@ -101,7 +121,7 @@ public final class BuildExpiryChecker {
             // Build has expired but in warning period
             return null;
         }
-        // Build has completely expired and should stop working
+        // Build has completely expired
         return true;
     }
 
@@ -114,11 +134,10 @@ public final class BuildExpiryChecker {
         return BuildConfig.BUILD_TIME_MILLIS;
     }
 
-    private static Uri getUpdateUri() {
-        if (getBuildType() == BUILD_TYPE_DEBUG) {
-            return Uri.parse("https://github.com/SysAdminDoc/AppManagerNG/actions");
-        }
-        // Stable builds currently update through the NG GitHub release channel.
+    @VisibleForTesting
+    @NonNull
+    static Uri getUpdateUri(@BuildType int buildType) {
+        // All build types (including debug) point at GitHub Releases; this repo does not use GitHub Actions.
         return Uri.parse("https://github.com/SysAdminDoc/AppManagerNG/releases/latest");
     }
 
