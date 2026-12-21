@@ -38,6 +38,10 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Zstandard backups no longer crash in release builds when R8 shrinks `zstd-jni` JNI classes, and native load errors fail cleanly instead of leaving stuck notifications (issue #132).
 - Null or pathless URIs delivered to File Manager, Scanner, SAF document helpers, or Code Editor no longer crash with a `NullPointerException` on `getLastPathSegment()` (issue #128).
 - Selecting only a list, removal, or app-state filter category in Debloater no longer rejects every package into an empty list (issue #134).
+- Exit History now recognizes Android 17 QPR2's `REASON_MEMORY_LIMITER` (reason 17) even when the exit description is empty.
+- "Open in Privacy Dashboard" no longer attaches an invalid `package:` URI to `ACTION_REVIEW_PERMISSION_USAGE` on Android 12+, and falls back with an accurate unavailable message instead of claiming Android 12+ is required (issue #137).
+- App Usage details no longer gets stuck on an infinite loading spinner caused by posting `finishLoading()` to a detached view (issue #173).
+- No-root installs and updates on Android 12+ now call `SessionParams.setAppPackageName()` alongside `USER_ACTION_NOT_REQUIRED` so silent self-updates work for apps installed by AppManagerNG (issue #178).
 
 ### Security
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.

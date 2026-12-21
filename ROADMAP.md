@@ -1325,13 +1325,6 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
   Acceptance: before emitting the main list, a lightweight package scan without component or signature flags syncs added, removed, and changed rows into Room while leaving the full background refresh intact, and an empty database with no active filters triggers a refresh automatically; host tests verify delta detection.
   Complexity: M
 
-- [ ] P2 — Enable silent self-updates in No-root mode on Android 12+ via setAppPackageName (#178)
-  Why: AppManagerNG declares `UPDATE_PACKAGES_WITHOUT_USER_ACTION` and calls `setRequireUserAction(USER_ACTION_NOT_REQUIRED)`, but never calls `sessionParams.setAppPackageName()`, so Android 12+ always forces a confirmation dialog even for updates to packages AppManagerNG installed.
-  Evidence: fork `#178` (`2026-12-13`); `AndroidManifest.xml:154`; `apk/installer/PackageInstallerCompat.java:1204-1275`.
-  Touches: `apk/installer/PackageInstallerCompat.java`, installer unit tests.
-  Acceptance: `createSession` sets `sessionParams.setAppPackageName(packageName)` on API 31+ for single-package installs/updates while preserving signer-pin checks, and a unit test verifies both `setAppPackageName` and `USER_ACTION_NOT_REQUIRED` on `SessionParams`.
-  Complexity: S
-
 - [ ] P2 — Fix Running Apps overflow menu in No-root mode and restore PPID/SELinux metadata visibility (#174, #175)
   Why: Tapping a process row's three-dot menu in No-root mode silently does nothing when every privileged action is hidden, while `item_running_app.xml` hides `selinux_context` and `RunningAppsAdapter` omits `ppid` from displayed text.
   Evidence: fork `#174` and `#175` (`2026-12-11`); `runningapps/RunningAppsAdapter.java:261-264,290-330`; `res/layout/item_running_app.xml:81,100,124`.
@@ -1339,32 +1332,11 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
   Acceptance: the overflow menu always offers applicable No-root actions (such as Open App Details / Copy PID) or hides the overflow button when zero actions apply, and process rows display PID, PPID, and SELinux context when available (with a clear placeholder when restricted); tests cover No-root and Root rows.
   Complexity: S
 
-- [ ] P2 — Fix infinite loading spinner in App Usage details dialog (#173)
-  Why: `AppUsageDetailsDialog` sets `displayLoaderByDefault() = true` and hides the loader only via `view.postDelayed(mFinishLoadingRunnable, 300)` at the end of `onBodyInitialized()`, so any early error or detached view leaves the spinner stuck indefinitely.
-  Evidence: fork `#173` (`2026-12-11`); `usage/AppUsageDetailsDialog.java:64-66,69-152`.
-  Touches: `usage/AppUsageDetailsDialog.java`, `usage/AppUsageActivity.java`, Robolectric dialog test.
-  Acceptance: `onBodyInitialized()` unconditionally clears the loader on completion or error without depending on a delayed runnable, handles partial/null `PackageUsageInfo` and `SecurityException` gracefully, and a Robolectric test verifies the loader dismisses in success and error cases.
-  Complexity: S
-
-- [ ] P2 — Recognize Android 17 QPR2 REASON_MEMORY_LIMITER (17) in Exit History
-  Why: Android 17 QPR2 (API 37.2) reports memory-limiter kills via `ApplicationExitInfo.getReason() == 17` (`REASON_MEMORY_LIMITER`) without requiring `"MemoryLimiter:AnonSwap"` in `getDescription()`, which `AppInfoFragment.getExitReasonLabel()` currently renders as unknown reason `17`.
-  Evidence: `https://developer.android.com/about/versions/17/behavior-changes-all`; `details/info/AppInfoFragment.java:3079-3081,3116-3156`; `details/info/ExitHistoryDiagnostics.java:21,64-66`.
-  Touches: `details/info/AppInfoFragment.java`, `details/info/ExitHistoryDiagnostics.java`, `ExitHistoryDiagnosticsTest`.
-  Acceptance: both `reason == 17` and the legacy `"MemoryLimiter"` description marker map to `R.string.exit_reason_memory_limiter`, and unit tests cover API 37.0/37.1 description-only records and API 37.2 reason-17 records with empty descriptions.
-  Complexity: S
-
 - [ ] P2 — Record single-app network policy changes from App Info in Operation History (#141)
   Why: Changing an app's network policy from the main list batch action records an Operation History entry, whereas changing it from App Info records only a mutation image and shows a toast with no history entry.
   Evidence: fork `#141` (`2026-12-07`, by `zputnyq`); `details/info/AppInfoFragment.java:797-808`.
   Touches: `details/info/AppInfoFragment.java`, `history/ops/`, Robolectric test.
   Acceptance: saving a network policy change in App Info records a completed or failed entry in Operation History with the package, user, and policy flags, verified by a host test.
-  Complexity: S
-
-- [ ] P2 — Fix "Open in Privacy Dashboard" intent and fallback copy on Android 12–16 (#137)
-  Why: `openPrivacyDashboardForInspectedPackage()` attaches a `package:` URI to `ACTION_REVIEW_PERMISSION_USAGE`, which PermissionController rejects, falling into a catch block that displays a false "requires Android 12+" toast on Android 14.
-  Evidence: fork `#137` (`2026-12-07`, Android 14 API 34); `details/AppDetailsPermissionsFragment.java:468-475`.
-  Touches: `details/AppDetailsPermissionsFragment.java`, `strings.xml`, Robolectric intent test.
-  Acceptance: on API 31+, the intent launches Privacy Dashboard without an invalid `package:` data URI, and if no handler resolves on API 31+, the fallback toast reports that Privacy Dashboard is unavailable on this device rather than claiming Android 12+ is required.
   Complexity: S
 
 - [ ] P2 — Fix Checksum screen duplicate OIDs, broken Haraka hashes, and silent clipboard verification (#156)

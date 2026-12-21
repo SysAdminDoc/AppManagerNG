@@ -751,7 +751,7 @@ public final class PackageInstallerCompat {
             String originatingPackage = options.isSetOriginatingPackage() ? options.getOriginatingPackage() : null;
             Uri originatingUri = options.isSetOriginatingPackage() ? options.getOriginatingUri() : null;
             Log.d(TAG, "Install: opening session...");
-            if (!openSession(userId, installFlags, options.getInstallerName(),
+            if (!openSession(userId, installFlags, mPackageName, options.getInstallerName(),
                     options.getInstallLocation(), originatingPackage, originatingUri,
                     options.getInstallScenario(), options.getPackageSource(),
                     options.requestUpdateOwnership(), options.isDisableApkVerification(), totalSize)) {
@@ -916,7 +916,7 @@ public final class PackageInstallerCompat {
             userId = allRequestedUsers[0];
             String originatingPackage = options.isSetOriginatingPackage() ? options.getOriginatingPackage() : null;
             Uri originatingUri = options.isSetOriginatingPackage() ? options.getOriginatingUri() : null;
-            if (!openSession(userId, installFlags, options.getInstallerName(),
+            if (!openSession(userId, installFlags, packageName, options.getInstallerName(),
                     options.getInstallLocation(), originatingPackage, originatingUri,
                     options.getInstallScenario(), options.getPackageSource(),
                     options.requestUpdateOwnership(), options.isDisableApkVerification(), totalSize)) {
@@ -1162,7 +1162,7 @@ public final class PackageInstallerCompat {
 
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     private boolean openSession(@UserIdInt int userId, @InstallFlags int installFlags,
-                                String installerName, int installLocation,
+                                @Nullable String packageName, String installerName, int installLocation,
                                 @Nullable String originatingPackage, @Nullable Uri originatingUri,
                                 int installScenario, int packageSource,
                                 boolean requestUpdateOwnership, boolean disableVerification,
@@ -1253,6 +1253,11 @@ public final class PackageInstallerCompat {
         }
         // Set install user action and install scenario
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (!TextUtils.isEmpty(packageName)) {
+                // Required on Android 12+ so UPDATE_PACKAGES_WITHOUT_USER_ACTION + USER_ACTION_NOT_REQUIRED
+                // can silently self-update packages installed by AppManagerNG (#178).
+                sessionParams.setAppPackageName(packageName);
+            }
             // We hope system will not prompt an install confirmation
             sessionParams.setRequireUserAction(SessionParams.USER_ACTION_NOT_REQUIRED);
             sessionParams.setInstallScenario(installScenario);

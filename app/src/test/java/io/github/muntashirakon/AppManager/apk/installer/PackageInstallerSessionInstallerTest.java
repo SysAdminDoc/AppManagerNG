@@ -10,6 +10,7 @@ import static org.robolectric.Shadows.shadowOf;
 import android.Manifest;
 import android.content.pm.IPackageInstaller;
 import android.content.pm.PackageInstaller;
+import android.os.Build;
 import android.os.RemoteException;
 import android.os.UserHandleHidden;
 
@@ -70,6 +71,17 @@ public class PackageInstallerSessionInstallerTest {
         assertEquals(BACKUP_INSTALLER, requestedInstaller());
     }
 
+    @Test
+    @Config(sdk = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    public void anUnprivilegedInstallSetsAppPackageNameAndUserActionNotRequiredOnApi31Plus() throws Throwable {
+        restoreWithTheBackupsInstaller();
+
+        PackageInstaller.SessionParams params = RecordingInstallerService.sParams.get();
+        assertEquals("com.example.restored", readParamField(params, "appPackageName"));
+        assertEquals(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED,
+                readParamField(params, "requireUserAction"));
+    }
+
     private static void restoreWithTheBackupsInstaller() throws Throwable {
         InstallerOptions options = InstallerOptions.getDefault();
         options.setUserId(UserHandleHidden.myUserId());
@@ -95,9 +107,13 @@ public class PackageInstallerSessionInstallerTest {
     }
 
     private static String requestedInstaller() throws Exception {
-        Field field = PackageInstaller.SessionParams.class.getDeclaredField("installerPackageName");
+        return (String) readParamField(RecordingInstallerService.sParams.get(), "installerPackageName");
+    }
+
+    private static Object readParamField(PackageInstaller.SessionParams params, String fieldName) throws Exception {
+        Field field = PackageInstaller.SessionParams.class.getDeclaredField(fieldName);
         field.setAccessible(true);
-        return (String) field.get(RecordingInstallerService.sParams.get());
+        return field.get(params);
     }
 
     /** Takes the place of the suite's faked install, so the real one runs. */
