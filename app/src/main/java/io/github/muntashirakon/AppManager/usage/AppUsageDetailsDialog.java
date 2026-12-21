@@ -24,6 +24,7 @@ import java.util.Locale;
 import io.github.muntashirakon.AppManager.BuildConfig;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.details.AppDetailsActivity;
+import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.utils.DateUtils;
 import io.github.muntashirakon.dialog.CapsuleBottomSheetDialogFragment;
 import io.github.muntashirakon.dialog.DialogTitleBuilder;
@@ -36,11 +37,6 @@ public class AppUsageDetailsDialog extends CapsuleBottomSheetDialogFragment {
     private static final String ARG_PACKAGE_USAGE_INFO = "pkg_usg_info";
     private static final String ARG_INTERVAL_TYPE = "interval";
     private static final String ARG_DATE = "date";
-    private final Runnable mFinishLoadingRunnable = () -> {
-        if (getView() != null) {
-            finishLoading();
-        }
-    };
 
     @NonNull
     public static AppUsageDetailsDialog getInstance(@Nullable PackageUsageInfo usageInfo,
@@ -62,101 +58,108 @@ public class AppUsageDetailsDialog extends CapsuleBottomSheetDialogFragment {
 
     @Override
     public boolean displayLoaderByDefault() {
-        return true;
+        return false;
     }
 
     @Override
     public void onBodyInitialized(@NonNull View view, @Nullable Bundle savedInstanceState) {
-        FragmentActivity activity = requireActivity();
-        PackageUsageInfo usageInfo = BundleCompat.getParcelable(requireArguments(), ARG_PACKAGE_USAGE_INFO, PackageUsageInfo.class);
-        if (usageInfo == null) {
+        try {
+            FragmentActivity activity = requireActivity();
+            PackageUsageInfo usageInfo = BundleCompat.getParcelable(requireArguments(), ARG_PACKAGE_USAGE_INFO, PackageUsageInfo.class);
+            if (usageInfo == null) {
+                return;
+            }
+            @IntervalType int intervalType = requireArguments().getInt(ARG_INTERVAL_TYPE);
+            long date = requireArguments().getLong(ARG_DATE);
+            // Set header first
+            String packageName = usageInfo.packageName;
+            CharSequence title = usageInfo.appLabel != null ? usageInfo.appLabel
+                    : (packageName != null ? packageName : getString(R.string._undefined));
+            DialogTitleBuilder titleBuilder = new DialogTitleBuilder(activity)
+                    .setTitle(title)
+                    .setTitleSelectable(true)
+                    .setSubtitle(packageName)
+                    .setSubtitleSelectable(true);
+            if (packageName != null && !packageName.isEmpty()) {
+                titleBuilder
+                        .setEndIcon(io.github.muntashirakon.ui.R.drawable.ic_information, v -> {
+                            Intent appDetailsIntent = AppDetailsActivity.getIntent(activity, packageName,
+                                    usageInfo.userId);
+                            startActivity(appDetailsIntent);
+                        })
+                        .setEndIconContentDescription(R.string.app_info);
+            }
+            ApplicationInfo applicationInfo = usageInfo.applicationInfo;
+            if (applicationInfo != null) {
+                try {
+                    PackageManager pm = activity.getPackageManager();
+                    titleBuilder.setStartIcon(applicationInfo.loadIcon(pm));
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "Unable to load app icon for usage details", e);
+                }
+            }
+            setHeader(titleBuilder.build());
+
+            final BarChartView barChartView;
+            final TextInputTextView screenTime = view.findViewById(R.id.screen_time);
+            final TextInputTextView timesOpened = view.findViewById(R.id.times_opened);
+            final TextInputTextView lastUsed = view.findViewById(R.id.last_used);
+            final TextInputTextView userId = view.findViewById(R.id.user_id);
+            final TextInputTextView mobileDataUsage = view.findViewById(R.id.data_usage);
+            final TextInputLayout mobileDataUsageLayout = TextInputLayoutCompat.fromTextInputEditText(mobileDataUsage);
+            final TextInputTextView wifiDataUsage = view.findViewById(R.id.wifi_usage);
+            final TextInputLayout wifiDataUsageLayout = TextInputLayoutCompat.fromTextInputEditText(wifiDataUsage);
+            final LinearLayoutCompat dataUsageLayout = view.findViewById(R.id.data_usage_layout);
+            barChartView = view.findViewById(R.id.bar_chart);
+
+            AppUsageStatsManager.DataUsage mobileData = usageInfo.mobileData;
+            AppUsageStatsManager.DataUsage wifiData = usageInfo.wifiData;
+
+            screenTime.setText(DateUtils.getFormattedDuration(requireContext(), usageInfo.screenTime));
+            timesOpened.setText(getResources().getQuantityString(R.plurals.no_of_times_opened,
+                    usageInfo.timesOpened, usageInfo.timesOpened));
+            long lastRun = usageInfo.lastUsageTime > 1 ? (System.currentTimeMillis() - usageInfo.lastUsageTime) : 0;
+            if (BuildConfig.APPLICATION_ID.equals(packageName)) {
+                // Special case for App Manager since the user is using the app right now
+                lastUsed.setText(R.string.running);
+            } else if (lastRun > 1) {
+                lastUsed.setText(String.format(Locale.getDefault(), "%s %s", DateUtils
+                        .getFormattedDuration(requireContext(), lastRun), getString(R.string.ago)));
+            } else {
+                lastUsed.setText(R.string._undefined);
+            }
+            userId.setText(String.format(Locale.getDefault(), "%d", usageInfo.userId));
+            if ((mobileData == null && wifiData == null) || (mobileData != null && wifiData != null
+                    && (mobileData.getTotal() + wifiData.getTotal() == 0))) {
+                dataUsageLayout.setVisibility(View.GONE);
+            } else {
+                dataUsageLayout.setVisibility(View.VISIBLE);
+                if (mobileData != null && mobileData.getTotal() != 0) {
+                    String dataUsage = String.format("  ↑ %1$s ↓ %2$s",
+                            Formatter.formatFileSize(requireContext(), mobileData.first),
+                            Formatter.formatFileSize(requireContext(), mobileData.second));
+                    mobileDataUsageLayout.setVisibility(View.VISIBLE);
+                    mobileDataUsage.setText(dataUsage);
+                } else mobileDataUsageLayout.setVisibility(View.GONE);
+                if (wifiData != null && wifiData.getTotal() != 0) {
+                    String dataUsage = String.format("  ↑ %1$s ↓ %2$s",
+                            Formatter.formatFileSize(requireContext(), wifiData.first),
+                            Formatter.formatFileSize(requireContext(), wifiData.second));
+                    wifiDataUsageLayout.setVisibility(View.VISIBLE);
+                    wifiDataUsage.setText(dataUsage);
+                } else wifiDataUsageLayout.setVisibility(View.GONE);
+            }
+            if (usageInfo.entries != null) {
+                try {
+                    UsageDataProcessor.updateChartWithAppUsage(barChartView, usageInfo.entries, intervalType, date);
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "Unable to render usage chart", e);
+                }
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Unable to initialize app usage details dialog", e);
+        } finally {
             finishLoading();
-            return;
         }
-        @IntervalType int intervalType = requireArguments().getInt(ARG_INTERVAL_TYPE);
-        long date = requireArguments().getLong(ARG_DATE);
-        // Set header first
-        DialogTitleBuilder titleBuilder = new DialogTitleBuilder(activity)
-                .setTitle(usageInfo.appLabel)
-                .setTitleSelectable(true)
-                .setSubtitle(usageInfo.packageName)
-                .setSubtitleSelectable(true)
-                .setEndIcon(io.github.muntashirakon.ui.R.drawable.ic_information, v -> {
-                    Intent appDetailsIntent = AppDetailsActivity.getIntent(activity, usageInfo.packageName,
-                            usageInfo.userId);
-                    startActivity(appDetailsIntent);
-                })
-                .setEndIconContentDescription(R.string.app_info);
-        ApplicationInfo applicationInfo = usageInfo.applicationInfo;
-        if (applicationInfo != null) {
-            PackageManager pm = activity.getPackageManager();
-            titleBuilder.setStartIcon(applicationInfo.loadIcon(pm));
-        }
-        setHeader(titleBuilder.build());
-
-        final BarChartView barChartView;
-        final TextInputTextView screenTime = view.findViewById(R.id.screen_time);
-        final TextInputTextView timesOpened = view.findViewById(R.id.times_opened);
-        final TextInputTextView lastUsed = view.findViewById(R.id.last_used);
-        final TextInputTextView userId = view.findViewById(R.id.user_id);
-        final TextInputTextView mobileDataUsage = view.findViewById(R.id.data_usage);
-        final TextInputLayout mobileDataUsageLayout = TextInputLayoutCompat.fromTextInputEditText(mobileDataUsage);
-        final TextInputTextView wifiDataUsage = view.findViewById(R.id.wifi_usage);
-        final TextInputLayout wifiDataUsageLayout = TextInputLayoutCompat.fromTextInputEditText(wifiDataUsage);
-        final LinearLayoutCompat dataUsageLayout = view.findViewById(R.id.data_usage_layout);
-        barChartView = view.findViewById(R.id.bar_chart);
-
-        AppUsageStatsManager.DataUsage mobileData = usageInfo.mobileData;
-        AppUsageStatsManager.DataUsage wifiData = usageInfo.wifiData;
-
-        screenTime.setText(DateUtils.getFormattedDuration(requireContext(), usageInfo.screenTime));
-        timesOpened.setText(getResources().getQuantityString(R.plurals.no_of_times_opened,
-                usageInfo.timesOpened, usageInfo.timesOpened));
-        long lastRun = usageInfo.lastUsageTime > 1 ? (System.currentTimeMillis() - usageInfo.lastUsageTime) : 0;
-        if (usageInfo.packageName.equals(BuildConfig.APPLICATION_ID)) {
-            // Special case for App Manager since the user is using the app right now
-            lastUsed.setText(R.string.running);
-        } else if (lastRun > 1) {
-            lastUsed.setText(String.format(Locale.getDefault(), "%s %s", DateUtils
-                    .getFormattedDuration(requireContext(), lastRun), getString(R.string.ago)));
-        } else {
-            lastUsed.setText(R.string._undefined);
-        }
-        userId.setText(String.format(Locale.getDefault(), "%d", usageInfo.userId));
-        if ((mobileData == null && wifiData == null) || (mobileData != null && wifiData != null
-                && (mobileData.getTotal() + wifiData.getTotal() == 0))) {
-            dataUsageLayout.setVisibility(View.GONE);
-        } else {
-            dataUsageLayout.setVisibility(View.VISIBLE);
-            if (mobileData != null && mobileData.getTotal() != 0) {
-                String dataUsage = String.format("  ↑ %1$s ↓ %2$s",
-                        Formatter.formatFileSize(requireContext(), mobileData.first),
-                        Formatter.formatFileSize(requireContext(), mobileData.second));
-                mobileDataUsageLayout.setVisibility(View.VISIBLE);
-                mobileDataUsage.setText(dataUsage);
-            } else mobileDataUsageLayout.setVisibility(View.GONE);
-            if (wifiData != null && wifiData.getTotal() != 0) {
-                String dataUsage = String.format("  ↑ %1$s ↓ %2$s",
-                        Formatter.formatFileSize(requireContext(), wifiData.first),
-                        Formatter.formatFileSize(requireContext(), wifiData.second));
-                wifiDataUsageLayout.setVisibility(View.VISIBLE);
-                wifiDataUsage.setText(dataUsage);
-            } else wifiDataUsageLayout.setVisibility(View.GONE);
-        }
-        if (usageInfo.entries != null) {
-            UsageDataProcessor.updateChartWithAppUsage(barChartView, usageInfo.entries, intervalType, date);
-        }
-
-        // Load the body
-        view.postDelayed(mFinishLoadingRunnable, 300);
-    }
-
-    @Override
-    public void onDestroyView() {
-        View view = getView();
-        if (view != null) {
-            view.removeCallbacks(mFinishLoadingRunnable);
-        }
-        super.onDestroyView();
     }
 }

@@ -153,6 +153,10 @@ public class AppUsageActivity extends BaseActivity implements SwipeRefreshLayout
             }
         });
         viewModel.getPackageUsageInfo().observe(this, packageUsageInfo -> {
+            if (packageUsageInfo == null || isFinishing() || isDestroyed()
+                    || getSupportFragmentManager().isStateSaved()) {
+                return;
+            }
             AppUsageDetailsDialog fragment = AppUsageDetailsDialog.getInstance(packageUsageInfo,
                     viewModel.getCurrentInterval(), viewModel.getCurrentDate());
             fragment.show(getSupportFragmentManager(), AppUsageDetailsDialog.TAG);
