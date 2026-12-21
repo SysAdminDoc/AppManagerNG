@@ -701,13 +701,6 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
 
 ### P2
 
-- [ ] P2: Stop ServerLoopbackBindTest failing when the machine is busy
-  Why: `noOtherAddressOfThisMachineReachesIt` failed once on "loopback still reaches it" while lint ran beside it (2026-11-15, Gradle 9.9.1 move), then passed alone in 6 seconds. The release gate runs the server tests, so a flake there stops a release for nothing.
-  Evidence: `server/src/test/.../ServerLoopbackBindTest.java:49`. Each probe of another local address waits out its 2-second timeout (three of them on this machine), and the final 127.0.0.1 connect also has 2 seconds. A busy run can miss that window, or a probe can leave the listener in a state the loopback connect hits.
-  Touches: `ServerLoopbackBindTest`.
-  Acceptance: WHEN the server tests run beside a full lint pass, the loopback assertion SHALL pass on five back-to-back runs, and a server bound to 0.0.0.0 SHALL still fail the test.
-  Complexity: S
-
 - [ ] P2: Say when Advanced Protection has taken the accessibility service away
   Why: on Android 17, Advanced Protection limits AccessibilityService to "verified applications categorized as Accessibility Tools". NG's toast history, top-app bubble, UI tracker and no-root cache clearing all run on its one service, and the screens still tell the user to turn the service on.
   Evidence: The Hacker News, 2026-10-02, quoting Google. `compat/AdvancedProtectionCompat.java` already reads the state. Privilege Health's row only mentions sideloading (`strings.xml:2966`). Toast history and the bubble say "Turn on the accessibility service" (`strings.xml:2159`, `:3419`). `res/xml/accessibility_service_config.xml` has no `isAccessibilityTool`, and it shouldn't get one, because NG isn't an assistive tool.

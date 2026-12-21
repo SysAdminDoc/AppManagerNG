@@ -16,6 +16,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -25,6 +26,10 @@ import java.util.List;
  * The trust model is in docs/policy/privileged-channel-peer-authority.md.
  */
 public class ServerLoopbackBindTest {
+    private static final int NON_LOOPBACK_TIMEOUT_MS = 2_000;
+    private static final int LOOPBACK_TIMEOUT_MS = 10_000;
+    private static final int LOOPBACK_ATTEMPTS = 2;
+
     @Test
     public void theCommandChannelListensOnLoopbackOnly() throws IOException {
         try (Server.NetSocketServerImpl server = new Server.NetSocketServerImpl(0)) {
@@ -41,19 +46,37 @@ public class ServerLoopbackBindTest {
         List<InetAddress> others = otherIpv4Addresses();
         Assume.assumeFalse("this machine has no address besides loopback", others.isEmpty());
         try (Server.NetSocketServerImpl server = new Server.NetSocketServerImpl(0)) {
+            int port = server.getPort();
             for (InetAddress address : others) {
-                if (connects(new InetSocketAddress(address, server.getPort()))) {
+                if (connects(new InetSocketAddress(address, port), NON_LOOPBACK_TIMEOUT_MS)) {
                     fail("reached through " + address.getHostAddress());
                 }
             }
-            assertTrue("loopback still reaches it",
-                    connects(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), server.getPort())));
+            assertLoopbackReachable(port);
         }
     }
 
-    private static boolean connects(InetSocketAddress address) {
+    private static void assertLoopbackReachable(int port) throws IOException {
+        InetSocketAddress loopback = new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port);
+        IOException lastFailure = null;
+        for (int attempt = 1; attempt <= LOOPBACK_ATTEMPTS; ++attempt) {
+            try (Socket socket = new Socket()) {
+                socket.connect(loopback, LOOPBACK_TIMEOUT_MS);
+                assertTrue("loopback socket did not connect", socket.isConnected());
+                return;
+            } catch (SocketTimeoutException e) {
+                lastFailure = e;
+            } catch (IOException e) {
+                fail("loopback connect to 127.0.0.1:" + port + " failed: " + e);
+                return;
+            }
+        }
+        fail("loopback still reaches it (timed out after " + LOOPBACK_ATTEMPTS + " attempts): " + lastFailure);
+    }
+
+    private static boolean connects(InetSocketAddress address, int timeoutMs) {
         try (Socket socket = new Socket()) {
-            socket.connect(address, 2000);
+            socket.connect(address, timeoutMs);
             return true;
         } catch (IOException e) {
             return false;
