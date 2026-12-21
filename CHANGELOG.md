@@ -42,6 +42,8 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - "Open in Privacy Dashboard" no longer attaches an invalid `package:` URI to `ACTION_REVIEW_PERMISSION_USAGE` on Android 12+, and falls back with an accurate unavailable message instead of claiming Android 12+ is required (issue #137).
 - App Usage details no longer gets stuck on an infinite loading spinner caused by posting `finishLoading()` to a detached view (issue #173).
 - No-root installs and updates on Android 12+ now call `SessionParams.setAppPackageName()` alongside `USER_ACTION_NOT_REQUIRED` so silent self-updates work for apps installed by AppManagerNG (issue #178).
+- The Checksums screen now filters out duplicate BouncyCastle OID aliases and fixed-block Haraka digests, and clipboard verification always reports the matched algorithm, a mismatch, or when no valid hash is on the clipboard (issue #156).
+- Saving a single-app network policy change from App Info now records a completed or failed entry in Operation History alongside its rollback image (issue #141).
 
 ### Security
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.

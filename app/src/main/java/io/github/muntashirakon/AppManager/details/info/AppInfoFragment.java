@@ -154,6 +154,9 @@ import io.github.muntashirakon.AppManager.logcat.struct.SearchCriteria;
 import io.github.muntashirakon.AppManager.history.ops.DestructiveActionConfirmation;
 import io.github.muntashirakon.AppManager.history.ops.MutationRecorder;
 import io.github.muntashirakon.AppManager.history.ops.MutationState;
+import io.github.muntashirakon.AppManager.history.ops.OpHistoryManager;
+import io.github.muntashirakon.AppManager.history.ops.OperationJournalMetadata;
+import io.github.muntashirakon.AppManager.history.ops.SingleAppActionHistoryItem;
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.magisk.MagiskDenyList;
 import io.github.muntashirakon.AppManager.magisk.MagiskHide;
@@ -794,11 +797,13 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
             flags |= flag;
         }
         int policyFlags = flags;
+        Context appContext = ContextUtils.getContext();
+        int userId = UserHandleHidden.getUserId(uid);
         ThreadUtils.postOnBackgroundThread(() -> {
+            MutationRecorder recorder = MutationRecorder.forSystem(MutationRecorder.newExecutionId(),
+                    MutationRecorder.singleOperation(OPERATION_NET_POLICY));
             try {
-                setNetPolicyWithImage(MutationRecorder.forSystem(MutationRecorder.newExecutionId(),
-                                MutationRecorder.singleOperation(OPERATION_NET_POLICY)), packageName,
-                        UserHandleHidden.getUserId(uid), policyFlags,
+                saveNetPolicyWithHistory(appContext, recorder, packageName, userId, policyFlags,
                         () -> NetworkPolicyManagerCompat.setUidPolicy(uid, policyFlags));
                 ThreadUtils.postOnMainThread(() -> {
                     if (mMainModel != null && mApplicationInfo != null && mApplicationInfo.uid == uid) {
@@ -811,6 +816,47 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                 ThreadUtils.postOnMainThread(() -> displayShortToast(R.string.failed));
             }
         });
+    }
+
+    /** Writes a UID's network policy with a rollback image and records an Operation History entry (#141). */
+    @VisibleForTesting
+    @WorkerThread
+    static void saveNetPolicyWithHistory(@NonNull Context context, @NonNull MutationRecorder recorder,
+                                         @NonNull String packageName, int userId, int policyFlags,
+                                         @NonNull MutationRecorder.Write<RuntimeException> write) {
+        RuntimeException failure = null;
+        try {
+            setNetPolicyWithImage(recorder, packageName, userId, policyFlags, write);
+        } catch (RuntimeException e) {
+            failure = e;
+            throw e;
+        } finally {
+            recordNetPolicyHistory(context, packageName, userId, policyFlags, failure == null, failure,
+                    recorder.getExecutionId());
+        }
+    }
+
+    @WorkerThread
+    private static void recordNetPolicyHistory(@NonNull Context context, @NonNull String packageName,
+                                               int userId, int policyFlags, boolean success,
+                                               @Nullable Throwable failure, @NonNull String executionId) {
+        try {
+            ArrayMap<Integer, String> readable = NetworkPolicyManagerCompat.getReadablePolicies(context, policyFlags);
+            String targetLabel = TextUtils.join(", ", readable.values());
+            SingleAppActionHistoryItem item = new SingleAppActionHistoryItem(
+                    SingleAppActionHistoryItem.ACTION_NET_POLICY,
+                    context.getString(R.string.net_policy),
+                    packageName,
+                    userId,
+                    targetLabel,
+                    String.valueOf(policyFlags));
+            OperationJournalMetadata metadata = OperationJournalMetadata.forSingleAppAction(
+                    context, item, success, OperationJournalMetadata.RISK_MEDIUM, true, failure)
+                    .withExecutionId(executionId);
+            OpHistoryManager.addHistoryItem(OpHistoryManager.HISTORY_TYPE_SINGLE_APP_ACTION, item, success, metadata);
+        } catch (Exception e) {
+            Log.e(TAG, "Could not record network policy operation history.", e);
+        }
     }
 
     /** Writes a UID's network policy with an image of it, so per-app rollback can put the old policy back. */

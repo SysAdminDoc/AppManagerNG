@@ -31,6 +31,7 @@ public final class SingleAppActionHistoryItem implements IJsonSerializer {
     public static final String ACTION_SERVER_CONTROL = "server_control";
     public static final String ACTION_SIGNER_PIN = "signer_pin";
     public static final String ACTION_SIGNER_UNPIN = "signer_unpin";
+    public static final String ACTION_NET_POLICY = "net_policy";
 
     @NonNull
     private final String mAction;

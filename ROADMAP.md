@@ -1332,20 +1332,6 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
   Acceptance: the overflow menu always offers applicable No-root actions (such as Open App Details / Copy PID) or hides the overflow button when zero actions apply, and process rows display PID, PPID, and SELinux context when available (with a clear placeholder when restricted); tests cover No-root and Root rows.
   Complexity: S
 
-- [ ] P2 — Record single-app network policy changes from App Info in Operation History (#141)
-  Why: Changing an app's network policy from the main list batch action records an Operation History entry, whereas changing it from App Info records only a mutation image and shows a toast with no history entry.
-  Evidence: fork `#141` (`2026-12-07`, by `zputnyq`); `details/info/AppInfoFragment.java:797-808`.
-  Touches: `details/info/AppInfoFragment.java`, `history/ops/`, Robolectric test.
-  Acceptance: saving a network policy change in App Info records a completed or failed entry in Operation History with the package, user, and policy flags, verified by a host test.
-  Complexity: S
-
-- [ ] P2 — Fix Checksum screen duplicate OIDs, broken Haraka hashes, and silent clipboard verification (#156)
-  Why: `ChecksumsDialogFragment.getAlgorithms()` exposes raw BouncyCastle OID aliases alongside canonical names and includes fixed-input `Haraka-256`/`Haraka-512` digests that fail on arbitrary files, while tapping clipboard verify with non-hash text gives zero feedback.
-  Evidence: fork `#156` (`2026-12-10`); `fm/dialogs/ChecksumsDialogFragment.java:101-116,154-175`.
-  Touches: `fm/dialogs/ChecksumsDialogFragment.java`, `strings.xml`, unit tests.
-  Acceptance: `getAlgorithms()` filters out numeric/`OID.*` duplicate aliases and fixed-block Haraka digests, and tapping Verify from clipboard always reports matched algorithm, mismatch, or no valid hash on clipboard; unit tests pin both.
-  Complexity: S
-
 - [ ] P2 — Keep existing home screen shortcuts pointing to AppManagerNG when changing app icon (#129)
   Why: Switching launcher icon aliases in Settings turns pre-existing home screen shortcuts into File Manager shortcuts and reverting to default does not repair them.
   Evidence: fork `#129` (`2026-12-06`); `main/LauncherIconAliasPlan.java`, `AndroidManifest.xml`.
