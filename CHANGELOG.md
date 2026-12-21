@@ -35,6 +35,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - In No-root mode, leaving App Info before it finished loading could jam the app's shell. Backups, App Info and anything else that runs a command then waited forever until the app was force-stopped.
 - Playing audio in the background and waking the screen no longer crashes the audio process when WorkManager is not initialized there (issue #148).
 - Opening App Details or Permission Inspector in Shizuku mode no longer crashes with a `SecurityException` when `MANAGE_NETWORK_POLICY` is unavailable (issue #179).
+- Zstandard backups no longer crash in release builds when R8 shrinks `zstd-jni` JNI classes, and native load errors fail cleanly instead of leaving stuck notifications (issue #132).
 
 ### Security
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.

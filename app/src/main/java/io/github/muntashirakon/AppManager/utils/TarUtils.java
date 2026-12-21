@@ -318,7 +318,11 @@ public final class TarUtils {
             case TAR_BZIP2:
                 return new BZip2CompressorInputStream(compressedStream, true);
             case TAR_ZSTD:
-                return new ZstdInputStream(compressedStream);
+                try {
+                    return new ZstdInputStream(compressedStream);
+                } catch (LinkageError e) {
+                    throw new IOException("Zstandard native library failed to load", e);
+                }
             default:
                 throw new IllegalArgumentException("Invalid compression type: " + tarType);
         }
@@ -335,7 +339,11 @@ public final class TarUtils {
             case TAR_BZIP2:
                 return new BZip2CompressorOutputStream(regularStream);
             case TAR_ZSTD:
-                return new ZstdOutputStream(regularStream);
+                try {
+                    return new ZstdOutputStream(regularStream);
+                } catch (LinkageError e) {
+                    throw new IOException("Zstandard native library failed to load", e);
+                }
             default:
                 throw new IllegalArgumentException("Invalid compression type: " + tarType);
         }

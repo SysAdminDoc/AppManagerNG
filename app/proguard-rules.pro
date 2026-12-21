@@ -85,6 +85,10 @@
 -dontwarn javax.naming.**
 # Don't minify Spake2 library
 -keep public class io.github.muntashirakon.crypto.spake2.** { *; }
+# Keep zstd-jni classes, methods, and fields accessed from libzstd-jni native code.
+# The zstd-jni AAR ships no consumer proguard.txt, so R8 otherwise renames/strips
+# JNI-bound classes and crashes Zstandard backups in release builds (#132).
+-keep class com.github.luben.zstd.** { *; }
 # Don't minify AOSP private APIs
 -keep class android.** { *; }
 -keep class com.android.** { *; }

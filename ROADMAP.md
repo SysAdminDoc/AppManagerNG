@@ -1304,13 +1304,6 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
 
 ### P1
 
-- [ ] P1 — Fix Zstandard backup crash and clear stuck progress notifications on fatal errors (#132)
-  Why: Creating a backup with Zstandard compression crashes silently on affected devices and leaves a stuck progress notification that loops on retry, while gzip and bzip2 succeed on the same app.
-  Evidence: fork `#132` (`2026-12-07`, Android 14 arm64-v8a Root); `app/build.gradle:374` (`zstd-jni:1.5.7-11@aar`, no keep rules in `app/proguard-rules.pro`); `utils/TarUtils.java:321,338`; `luben/zstd-jni` releases through `v1.6.0-2` with JNI boundary fixes (`#451`, `#452`, `#454`).
-  Touches: `app/proguard-rules.pro`, `versions.gradle` (`zstd-jni`), `utils/TarUtils.java`, `batchops/BatchOpsService.java`, backup tests.
-  Acceptance: a release-shrunk build creates and restores a Zstandard backup on device/emulator without crashing, `LinkageError`/`UnsatisfiedLinkError` in `TarUtils` is caught and recorded as a failed backup, and `BatchOpsService` clears or marks failed its progress notification on fatal error.
-  Complexity: M
-
 - [ ] P1 — Null-guard Uri.getLastPathSegment() in LiveData observers and path helpers (#128)
   Why: Unchecked `uri.getLastPathSegment()` calls throw `NullPointerException` when a `LiveData` observer or document-picker callback receives a null `Uri`.
   Evidence: fork `#128` (`2026-12-06`, stack trace in `androidx.lifecycle` observer -> `Uri.getLastPathSegment()`); `viewer/audio/AudioPlayerViewModel.java:140,157`, `androidx/documentfile/provider/DocumentFileUtils.java:40`, `apk/installer/InstallSessionDetails.java:79`, `utils/StorageUtils.java:96`.
