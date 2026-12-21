@@ -21,6 +21,7 @@ import java.lang.reflect.Field;
 
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.ipc.ProxyBinder;
+import io.github.muntashirakon.AppManager.ipc.ServiceNotFoundException;
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.utils.ExUtils;
 
@@ -177,7 +178,12 @@ public final class NetworkPolicyManagerCompat {
         if (override != null) {
             return override;
         }
-        return INetworkPolicyManager.Stub.asInterface(ProxyBinder.getService("netpolicy"));
+        try {
+            return INetworkPolicyManager.Stub.asInterface(ProxyBinder.getService("netpolicy"));
+        } catch (ServiceNotFoundException e) {
+            Log.w(TAG, "NetworkPolicyManager service is unavailable", e);
+            return null;
+        }
     }
 
     private static boolean hasPolicy(int policies, int policy) {
