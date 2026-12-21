@@ -73,7 +73,7 @@ public class SelfPermissions {
             try {
                 AppOpsManagerCompat appOps = new AppOpsManagerCompat();
                 appOps.setMode(AppOpsManagerHidden.OP_GET_USAGE_STATS, Process.myUid(), BuildConfig.APPLICATION_ID, AppOpsManager.MODE_ALLOWED);
-            } catch (RemoteException e) {
+            } catch (RemoteException | RuntimeException e) {
                 Log.w("SelfPermissions", "Could not allow the usage stats app-op.", e);
             }
         }
@@ -362,6 +362,62 @@ public class SelfPermissions {
         }
         return checkSelfOrRemotePermission(ManifestCompat.permission.INTERACT_ACROSS_USERS_FULL, callingUid)
                 || checkSelfOrRemotePermission(ManifestCompat.permission.INTERACT_ACROSS_USERS, callingUid);
+    }
+
+    public enum ShellAccessState {
+        /** Shell holds GRANT_RUNTIME_PERMISSIONS and full ADB/Shizuku capabilities. */
+        FULL,
+        /**
+         * Shell lacks GRANT_RUNTIME_PERMISSIONS (for example, ColorOS 16/17 with "Disable system
+         * optimization" off or MIUI with USB debugging security settings off) but holds other
+         * privileged shell capabilities such as install, force-stop, freeze, or clear data/cache.
+         */
+        RESTRICTED_PERMISSIONS,
+        /** Shell lacks both GRANT_RUNTIME_PERMISSIONS and core shell capabilities. */
+        INCOMPLETE
+    }
+
+    @NonNull
+    public static ShellAccessState evaluateShellAccess() {
+        return evaluateShellAccess(
+                checkSelfOrRemotePermission(ManifestCompat.permission.GRANT_RUNTIME_PERMISSIONS),
+                hasCoreNonPermissionShellCapabilities());
+    }
+
+    @androidx.annotation.VisibleForTesting
+    @NonNull
+    public static ShellAccessState evaluateShellAccess(boolean canGrantRuntimePermissions,
+                                                       boolean hasOtherShellCapabilities) {
+        if (canGrantRuntimePermissions) {
+            return ShellAccessState.FULL;
+        }
+        return hasOtherShellCapabilities ? ShellAccessState.RESTRICTED_PERMISSIONS : ShellAccessState.INCOMPLETE;
+    }
+
+    public static boolean hasCoreNonPermissionShellCapabilities() {
+        int callingUid = Users.getSelfOrRemoteUid();
+        return checkSelfOrRemotePermission(Manifest.permission.INSTALL_PACKAGES, callingUid)
+                || checkSelfOrRemotePermission(Manifest.permission.DELETE_PACKAGES, callingUid)
+                || checkSelfOrRemotePermission(ManifestCompat.permission.FORCE_STOP_PACKAGES, callingUid)
+                || checkSelfOrRemotePermission(ManifestCompat.permission.CLEAR_APP_USER_DATA, callingUid)
+                || checkSelfOrRemotePermission(Manifest.permission.CHANGE_COMPONENT_ENABLED_STATE, callingUid)
+                || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                && checkSelfOrRemotePermission(ManifestCompat.permission.SUSPEND_APPS, callingUid))
+                || checkSelfOrRemotePermission(ManifestCompat.permission.MANAGE_USERS, callingUid)
+                || checkSelfOrRemotePermission(ManifestCompat.permission.UPDATE_APP_OPS_STATS, callingUid)
+                || checkSelfOrRemotePermission(Manifest.permission.DELETE_CACHE_FILES, callingUid);
+    }
+
+    public static boolean isShellRuntimePermissionRestricted() {
+        int uid = Users.getSelfOrRemoteUid();
+        return isShellRuntimePermissionRestricted(uid,
+                uid == Ops.SHELL_UID && checkSelfOrRemotePermission(
+                        ManifestCompat.permission.GRANT_RUNTIME_PERMISSIONS, uid));
+    }
+
+    @androidx.annotation.VisibleForTesting
+    public static boolean isShellRuntimePermissionRestricted(int uid, boolean canGrantRuntimePermissions) {
+        return uid == Ops.SHELL_UID && !canGrantRuntimePermissions;
     }
 
     public static boolean isShell() {

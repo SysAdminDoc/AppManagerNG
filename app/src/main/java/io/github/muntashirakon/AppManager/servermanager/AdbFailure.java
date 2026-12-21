@@ -41,6 +41,8 @@ public final class AdbFailure {
         STREAM_CLOSED_AFTER_CONNECT(R.string.adb_failure_stream_closed,
                 R.string.adb_failure_next_stream_closed),
         LAUNCH_DENIED(R.string.adb_failure_launch_denied, R.string.adb_failure_next_launch_denied),
+        PERMISSION_RESTRICTED(R.string.adb_failure_permission_restricted,
+                R.string.adb_failure_next_permission_restricted),
         LAUNCH_TIMEOUT(R.string.adb_failure_launch_timeout, R.string.adb_failure_next_launch_timeout),
         UNKNOWN(R.string.adb_failure_unknown, R.string.adb_failure_next_unknown);
 
@@ -110,6 +112,9 @@ public final class AdbFailure {
         }
         if (has(chain, LocalServerManager.LaunchRefusedException.class)) {
             return new AdbFailure(Code.LAUNCH_DENIED, null);
+        }
+        if (has(chain, SecurityException.class)) {
+            return new AdbFailure(Code.PERMISSION_RESTRICTED, null);
         }
         if (has(chain, TimeoutException.class) || isReason(chain, ServerConnectionFailure.Reason.UNRESPONSIVE)) {
             return new AdbFailure(Code.LAUNCH_TIMEOUT, null);

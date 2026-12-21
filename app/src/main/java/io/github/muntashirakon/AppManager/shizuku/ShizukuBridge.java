@@ -57,6 +57,8 @@ public final class ShizukuBridge {
     private static final String PROP_HARDWARE = "ro.hardware";
     private static final String PROP_SOC_MANUFACTURER = "ro.soc.manufacturer";
     private static final String PROP_SOC_MODEL = "ro.soc.model";
+    private static final String PROP_OPLUS_ROM_VERSION = "ro.build.version.oplusrom";
+    private static final String PROP_OPPO_ROM_VERSION = "ro.build.version.opporom";
 
     private ShizukuBridge() {
     }
@@ -337,6 +339,25 @@ public final class ShizukuBridge {
         return new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                 .setData(Uri.parse("package:" + managerPackageName))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    @AnyThread
+    public static boolean isOplusFamily() {
+        return isOplusFamily(Build.MANUFACTURER, Build.BRAND,
+                SystemProperties.get(PROP_OPLUS_ROM_VERSION, ""),
+                SystemProperties.get(PROP_OPPO_ROM_VERSION, ""));
+    }
+
+    @VisibleForTesting
+    public static boolean isOplusFamily(@Nullable String manufacturer,
+                                        @Nullable String brand,
+                                        @Nullable String oplusRomVersion,
+                                        @Nullable String oppoRomVersion) {
+        if (!lower(oplusRomVersion).isEmpty() || !lower(oppoRomVersion).isEmpty()) {
+            return true;
+        }
+        String combined = lower(manufacturer) + " " + lower(brand);
+        return containsAny(combined, "oppo", "oneplus", "realme", "oplus");
     }
 
     @AnyThread

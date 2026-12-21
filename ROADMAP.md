@@ -1302,15 +1302,6 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
 
 Sources and reasoning: RESEARCH.md (2026-12-21).
 
-### P2
-
-- [ ] P2 — Fix ColorOS 17 ADB and Shizuku connection when "Disable system optimization" is off (#180)
-  Why: On ColorOS 16/17 (and OxygenOS/Realme UI), turning on "Disable system optimization" breaks Bluetooth sharing and stock APK installs, yet AppManagerNG fails to connect in both ADB and Shizuku modes without it even while `Shizuku-Next` connects over TCP.
-  Evidence: fork `#180` (`2026-12-16`, OPPO Find X9 Pro ColorOS 17); `rushiranpise/Shizuku-Next`; `servermanager/LocalServerManager.java`, `shizuku/ShizukuBridge.java`.
-  Touches: `servermanager/LocalServerManager.java`, `shizuku/ShizukuBridge.java`, `settings/PrivilegeHealthPreferences.java`, OEM diagnostic tests.
-  Acceptance: identify the exact blocked step in ADB and Shizuku modes when the toggle is off, adopt a launch/binder path that connects without the toggle where OS policy allows (or report the exact failing step and "Disable system optimization" toggle name in Privilege Health when blocked), with unit tests for the failure classification.
-  Complexity: M
-
 ### P3
 
 - [ ] P3 — Upgrade AGP from 9.3.3 to 9.5.3 (and track 9.6.0 stable for Kotlin 2.5.0)

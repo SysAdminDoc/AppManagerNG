@@ -58,6 +58,7 @@ public class AdbFailureTest {
         assertCode(Code.STREAM_CLOSED_AFTER_CONNECT, serverStart(new LocalServerManager.ShellClosedEarlyException(null)));
         assertCode(Code.LAUNCH_DENIED, serverStart(new LocalServerManager.LaunchRefusedException(
                 "Could not prepare the staging folder: chmod: Operation not permitted")));
+        assertCode(Code.PERMISSION_RESTRICTED, new SecurityException("Permission monitoring denied"));
         assertCode(Code.LAUNCH_TIMEOUT, serverStart(new TimeoutException("The server launcher didn't answer.")));
         assertCode(Code.LAUNCH_TIMEOUT, new ServerConnectionFailure(ServerConnectionFailure.Reason.UNRESPONSIVE,
                 "silent", null));

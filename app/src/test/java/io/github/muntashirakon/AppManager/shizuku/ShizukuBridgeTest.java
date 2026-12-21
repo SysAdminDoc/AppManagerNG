@@ -196,4 +196,15 @@ public class ShizukuBridgeTest {
         assertNull(ShizukuBridge.getDisplayVersion(null, 14, false));
         assertNull(ShizukuBridge.getDisplayVersion(null, 0, true));
     }
+
+    @Test
+    public void oplusFamilyDetectsColorOsOxygenOsAndRealmeUi() {
+        assertTrue(ShizukuBridge.isOplusFamily("OPPO", "OPPO", "", ""));
+        assertTrue(ShizukuBridge.isOplusFamily("OnePlus", "OnePlus", "", ""));
+        assertTrue(ShizukuBridge.isOplusFamily("realme", "realme", "", ""));
+        assertTrue(ShizukuBridge.isOplusFamily("Generic", "Generic", "V17.0.0", ""));
+        assertTrue(ShizukuBridge.isOplusFamily("Generic", "Generic", "", "V16.0.0"));
+        assertFalse(ShizukuBridge.isOplusFamily("samsung", "samsung", "", ""));
+        assertFalse(ShizukuBridge.isOplusFamily("Google", "google", "", ""));
+    }
 }

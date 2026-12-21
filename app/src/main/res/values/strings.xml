@@ -3462,6 +3462,8 @@
     <string name="privilege_health_shizuku_android17_warning">Android 17 compatibility risk is still open; use Wireless ADB if Shizuku actions fail.</string>
     <string name="privilege_health_shizuku_root_backed_warning">Shizuku is root-backed. Prefer ADB-backed Shizuku or AppManagerNG ADB mode when available to avoid banking-app and Play Integrity side effects.</string>
     <string name="privilege_health_shizuku_update_recommended">Update Shizuku to <xliff:g id="version" example="13.6.0">%1$s</xliff:g> or newer for Android 16 QPR1 and trusted-WLAN auto-start support.</string>
+    <string name="privilege_health_shell_restricted_oplus">Connected with restricted shell permissions: install, freeze, force-stop, and cache/data actions remain available, while runtime permission edits are blocked by ColorOS/OxygenOS/Realme UI unless “Disable system optimization” (formerly “Disable permission monitoring”) is enabled in Developer options.</string>
+    <string name="privilege_health_shell_restricted_generic">Connected with restricted shell permissions: core shell actions remain available, while runtime permission edits are blocked by OEM permission monitoring or USB debugging security settings in Developer options.</string>
     <string name="privilege_health_dhizuku_title">Dhizuku</string>
     <string name="privilege_health_dhizuku_installed_summary">Installed: <xliff:g id="version" example="2.11.2">%1$s</xliff:g>, but not active as device/profile owner. Activation command: <xliff:g id="command" example="adb shell dpm set-device-owner --user 0 com.rosan.dhizuku/.server.DhizukuDAReceiver">%2$s</xliff:g></string>
     <string name="privilege_health_dhizuku_missing_summary">Not installed or not visible. If you install Dhizuku, activate it with: <xliff:g id="command" example="adb shell dpm set-device-owner --user 0 com.rosan.dhizuku/.server.DhizukuDAReceiver">%1$s</xliff:g></string>
@@ -3915,6 +3917,7 @@
     <string name="export_option_markdown">Markdown</string>
     <string name="adb_incomplete_usb_debugging_title">Incomplete USB debugging</string>
     <string name="adb_incomplete_usb_debugging_message">It looks like USB debugging is not configured properly. Please read <a href="https://sysadmindoc.github.io/AppManagerNG/#subsec:enable-usb-debugging">the documentation</a> for additional steps. If you already know the steps, please click “Open” to open the developer options, or click “Close” to continue to use no-root mode.</string>
+    <string name="adb_incomplete_usb_debugging_message_oplus">ColorOS, OxygenOS, and Realme UI restrict ADB and Shizuku shell permissions unless “Disable system optimization” (formerly “Disable permission monitoring”) is turned on in Developer options. Note that turning it on can affect Bluetooth sharing or stock APK installs on some builds. Click “Open” to review Developer options, or “Close” to continue in no-root mode.</string>
     <string name="local_network_permission_required">Local network permission required</string>
     <string name="local_network_permission_required_message">Android 17 requires the Local network permission before AppManagerNG can discover Wireless ADB pairing and connection services. Allow Local network access, then start Wireless debugging again.</string>
     <string name="local_network_permission_allow">Allow local network</string>
@@ -4649,7 +4652,9 @@
     <string name="adb_failure_stream_closed">ADB closed the connection as soon as it opened.</string>
     <string name="adb_failure_next_stream_closed">Try again. If it keeps happening, turn Wireless debugging off and back on.</string>
     <string name="adb_failure_launch_denied">ADB wouldn\'t start AppManagerNG\'s privileged server.</string>
-    <string name="adb_failure_next_launch_denied">Some phones block this. Turn off permission monitoring or USB debugging security settings in Developer options, then try again.</string>
+    <string name="adb_failure_next_launch_denied">Some phones block this. Turn on Disable system optimization (ColorOS/OxygenOS/Realme UI) or turn off permission monitoring or USB debugging security settings in Developer options, then try again.</string>
+    <string name="adb_failure_permission_restricted">The device restricted ADB shell permissions during connection.</string>
+    <string name="adb_failure_next_permission_restricted">On ColorOS, OxygenOS, or Realme UI, check “Disable system optimization” (formerly “Disable permission monitoring”) in Developer options; on MIUI or HyperOS, enable “USB debugging (Security settings)”.</string>
     <string name="adb_failure_launch_timeout">AppManagerNG\'s privileged server didn\'t start in time.</string>
     <string name="adb_failure_next_launch_timeout">Try again. If it keeps happening, restart the phone.</string>
     <string name="adb_failure_unknown">ADB mode failed for a reason AppManagerNG doesn\'t recognize.</string>

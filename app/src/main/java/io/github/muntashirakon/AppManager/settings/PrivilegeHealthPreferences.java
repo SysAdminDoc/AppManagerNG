@@ -37,7 +37,9 @@ import io.github.muntashirakon.AppManager.runner.RootManagerInfo;
 import io.github.muntashirakon.AppManager.runner.RootModuleInfo;
 import io.github.muntashirakon.AppManager.runner.RunnerUtils;
 import io.github.muntashirakon.AppManager.self.SelfBatteryOptimization;
+import io.github.muntashirakon.AppManager.self.SelfPermissions;
 import io.github.muntashirakon.AppManager.server.common.Shell;
+import io.github.muntashirakon.AppManager.servermanager.AdbFailure;
 import io.github.muntashirakon.AppManager.servermanager.LocalServer;
 import io.github.muntashirakon.AppManager.servermanager.ServerConfig;
 import io.github.muntashirakon.AppManager.shizuku.ShizukuBridge;
@@ -371,6 +373,11 @@ public class PrivilegeHealthPreferences extends PreferenceFragment {
             warning.append('\n').append(getString(R.string.privilege_health_shizuku_update_recommended,
                     ShizukuBridge.MIN_RECOMMENDED_MANAGER_VERSION));
         }
+        if (Ops.isShizuku() && SelfPermissions.isShellRuntimePermissionRestricted()) {
+            warning.append('\n').append(getString(ShizukuBridge.isOplusFamily()
+                    ? R.string.privilege_health_shell_restricted_oplus
+                    : R.string.privilege_health_shell_restricted_generic));
+        }
         mShizukuPref.setSummary(getString(R.string.privilege_health_shizuku_summary,
                 getString(statusRes), version, ShizukuBridge.getVersionOrZero(),
                 ShizukuBridge.MIN_USER_SERVICE_VERSION, ShizukuBridge.getUidOrSelf()) + warning.toString());
@@ -449,12 +456,23 @@ public class PrivilegeHealthPreferences extends PreferenceFragment {
                 : paired
                 ? R.string.mode_of_op_capability_status_paired
                 : R.string.mode_of_op_capability_status_inactive;
-        mAdbPref.setSummary(getString(R.string.privilege_health_adb_summary,
+        StringBuilder summary = new StringBuilder(getString(R.string.privilege_health_adb_summary,
                 getString(usbDebugging
                         ? R.string.mode_of_op_capability_status_enabled
                         : R.string.mode_of_op_capability_status_disabled),
                 getString(wirelessStatus),
                 paired ? String.valueOf(ServerConfig.getLastAdbPairingPort()) : getString(R.string.state_unknown)));
+        if (Ops.isAdb() && SelfPermissions.isShellRuntimePermissionRestricted()) {
+            summary.append('\n').append(getString(ShizukuBridge.isOplusFamily()
+                    ? R.string.privilege_health_shell_restricted_oplus
+                    : R.string.privilege_health_shell_restricted_generic));
+        } else {
+            AdbFailure lastFailure = AdbFailure.getLast();
+            if (lastFailure != null) {
+                summary.append('\n').append(lastFailure.explain(context));
+            }
+        }
+        mAdbPref.setSummary(summary.toString());
     }
 
     private void bindRemoteServices(@NonNull Context context) {

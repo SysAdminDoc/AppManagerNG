@@ -1144,7 +1144,9 @@ public class Ops {
                                                             @Nullable Runnable onDismiss) {
         new ScrollableDialogBuilder(activity)
                 .setTitle(R.string.adb_incomplete_usb_debugging_title)
-                .setMessage(R.string.adb_incomplete_usb_debugging_message)
+                .setMessage(ShizukuBridge.isOplusFamily()
+                        ? R.string.adb_incomplete_usb_debugging_message_oplus
+                        : R.string.adb_incomplete_usb_debugging_message)
                 .enableAnchors()
                 .setNegativeButton(R.string.close, null)
                 .setPositiveButton(R.string.open, (dialog, which, isChecked) -> {
@@ -1247,10 +1249,15 @@ public class Ops {
             sIsRoot = sIsAdb = false;
             ModeAnnouncer.announce(R.string.warning_working_on_system_mode, true);
         } else if (uid == SHELL_UID) { // ADB mode
-            if (!SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.GRANT_RUNTIME_PERMISSIONS)) {
+            SelfPermissions.ShellAccessState shellAccess = SelfPermissions.evaluateShellAccess();
+            if (shellAccess == SelfPermissions.ShellAccessState.INCOMPLETE) {
                 // USB debugging is incomplete, revert back to no-root
                 sIsAdb = sIsSystem = sIsRoot = false;
                 return STATUS_FAILURE_ADB_NEED_MORE_PERMS;
+            }
+            if (shellAccess == SelfPermissions.ShellAccessState.RESTRICTED_PERMISSIONS) {
+                Log.w(TAG, "ADB shell connected without GRANT_RUNTIME_PERMISSIONS (OEM permission monitoring / "
+                        + "system optimization active); keeping ADB mode with restricted permission edits.");
             }
             ModeAnnouncer.announce(R.string.working_on_adb_mode, false);
         } else {
@@ -1275,9 +1282,14 @@ public class Ops {
             sIsRoot = sIsAdb = false;
             ModeAnnouncer.announce(R.string.working_on_shizuku_system_mode, false);
         } else if (uid == SHELL_UID) {
-            if (!SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.GRANT_RUNTIME_PERMISSIONS)) {
+            SelfPermissions.ShellAccessState shellAccess = SelfPermissions.evaluateShellAccess();
+            if (shellAccess == SelfPermissions.ShellAccessState.INCOMPLETE) {
                 sIsAdb = sIsSystem = sIsRoot = sIsShizuku = false;
-                return STATUS_FAILURE;
+                return STATUS_FAILURE_ADB_NEED_MORE_PERMS;
+            }
+            if (shellAccess == SelfPermissions.ShellAccessState.RESTRICTED_PERMISSIONS) {
+                Log.w(TAG, "Shizuku shell connected without GRANT_RUNTIME_PERMISSIONS (OEM permission monitoring / "
+                        + "system optimization active); keeping Shizuku mode with restricted permission edits.");
             }
             sIsAdb = true;
             sIsRoot = sIsSystem = false;
