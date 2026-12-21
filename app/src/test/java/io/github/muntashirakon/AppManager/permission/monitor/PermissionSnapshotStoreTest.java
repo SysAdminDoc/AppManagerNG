@@ -10,6 +10,7 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -96,5 +97,36 @@ public class PermissionSnapshotStoreTest {
         Map<String, PermissionSnapshot> out = PermissionSnapshotStore.parse(
                 "{\"schema_version\":1,\"snapshots\":{}}");
         assertNull(out.get("com.absent"));
+    }
+
+    @Test
+    public void legacySchema2SnapshotWithoutGrantedFieldStillLoadsAndRoundTripsGrantedField() {
+        // Legacy snapshot saved before granted_dangerous_perms was added
+        String legacyJson = "{\"schema_version\":2,\"snapshots\":{"
+                + "\"com.legacy\":{\"version_code\":5,"
+                + "\"dangerous_perms\":[\"android.permission.ACCESS_COARSE_LOCATION\"],"
+                + "\"requested_perms\":[\"android.permission.ACCESS_COARSE_LOCATION\"]}}}";
+        Map<String, PermissionSnapshot> legacy = PermissionSnapshotStore.parse(legacyJson);
+        PermissionSnapshot before = legacy.get("com.legacy");
+        assertNotNull(before);
+        assertEquals(5, before.versionCode);
+        assertTrue(before.dangerousPermissions.contains("android.permission.ACCESS_COARSE_LOCATION"));
+        assertTrue(before.grantedDangerousPermissions.isEmpty());
+
+        // New snapshot carrying granted_dangerous_perms round-trips cleanly
+        Map<String, PermissionSnapshot> updated = new HashMap<>();
+        updated.put("com.legacy", new PermissionSnapshot(6,
+                new HashSet<>(Arrays.asList("android.permission.ACCESS_COARSE_LOCATION",
+                        "android.permission.ACCESS_FINE_LOCATION")),
+                new HashSet<>(Arrays.asList("android.permission.ACCESS_COARSE_LOCATION",
+                        "android.permission.ACCESS_FINE_LOCATION")),
+                Collections.emptyMap(),
+                new HashSet<>(Collections.singletonList("android.permission.ACCESS_FINE_LOCATION"))));
+        Map<String, PermissionSnapshot> roundTrip = PermissionSnapshotStore.parse(
+                PermissionSnapshotStore.serialize(updated));
+        PermissionSnapshot after = roundTrip.get("com.legacy");
+        assertNotNull(after);
+        assertEquals(Collections.singleton("android.permission.ACCESS_FINE_LOCATION"),
+                after.grantedDangerousPermissions);
     }
 }

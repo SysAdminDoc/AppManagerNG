@@ -531,13 +531,6 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
   Acceptance: ColorOS 16 fixtures parse to the same fields as the AOSP ones, or the parser marks a field unknown instead of returning a wrong value. One test per parser.
   Complexity: S
 
-- [ ] P2: Mark permissions an update brought in already granted
-  Why: Android grants a new permission without asking when the app already holds another in the same group. A 2026 study of 2.24 million apps with several versions found 17% gained permissions this way (arXiv 2605.27667, DIMVA 2026). NG's watcher reports new dangerous permissions after an update but not which ones arrived granted, and that's the part the user never saw.
-  Evidence: arXiv 2605.27667. `permission/monitor/PermissionChangeMonitor.java:95-132`. `permission/monitor/PermissionSnapshot.java` stores no grant state.
-  Touches: `PermissionChangeMonitor.java`, `PermissionSnapshot.java`, `PermissionChangeDiff.java`, the notification text, host tests.
-  Acceptance: after an update adds a permission to a group the app already held, the notification and its App Change Feed entry mark it granted without asking, with a revoke action. Snapshots saved before this change still load. A host test covers both.
-  Complexity: S
-
 - [ ] P2: Take the pending dependency updates
   Why: several pinned libraries have newer releases, and upstream already moved to Robolectric 4.17 (9dd048f26, 2026-10-19). The minSdk 23 move (2026-12-18) took the AndroidX, Material and Guava bumps but none of these.
   Evidence: Robolectric 4.17 or 4.18 (2026-11-13). gson 2.15.0 (2026-10-24), smali 3.0.10 (2026-08-20), zstd-jni 1.5.7-28 (2026-11-13), AndroidHiddenApiBypass 6.2 (2026-10-09), BouncyCastle 1.87 (2026-11-12). The test-only org.json 20251224 (`versions.gradle`) is inside GHSA-ghc9-756g-vrcv, fixed in 20260719, and 20260814 is the newest. It never ships in the APK, but the bump is free.

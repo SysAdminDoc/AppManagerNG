@@ -4977,6 +4977,7 @@
         <item quantity="one">%1$d new dangerous permission: %2$s</item>
         <item quantity="other">%1$d new dangerous permissions: %2$s</item>
     </plurals>
+    <string name="permission_change_monitor_granted_without_asking">Granted without asking: %1$s</string>
     <!-- Permission watcher -->
     <string name="permission_watcher_title">Watched permissions</string>
     <string name="permission_watcher_settings_summary">Keep chosen permissions and app ops allowed or denied, and see which ones you watch</string>

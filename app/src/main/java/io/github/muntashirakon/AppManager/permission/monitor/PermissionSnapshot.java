@@ -30,21 +30,33 @@ public final class PermissionSnapshot {
     /** Custom permissions declared by this package, keyed by name. */
     @NonNull
     public final Map<String, DeclaredPermission> declaredPermissions;
+    /** Subset of {@link #dangerousPermissions} that are currently granted to the package. */
+    @NonNull
+    public final Set<String> grantedDangerousPermissions;
 
     public PermissionSnapshot(long versionCode, @NonNull Set<String> dangerousPermissions) {
-        this(versionCode, dangerousPermissions, dangerousPermissions, Collections.emptyMap());
+        this(versionCode, dangerousPermissions, dangerousPermissions, Collections.emptyMap(), Collections.emptySet());
     }
 
     public PermissionSnapshot(long versionCode,
                               @NonNull Set<String> dangerousPermissions,
                               @NonNull Set<String> requestedPermissions,
                               @NonNull Map<String, DeclaredPermission> declaredPermissions) {
+        this(versionCode, dangerousPermissions, requestedPermissions, declaredPermissions, Collections.emptySet());
+    }
+
+    public PermissionSnapshot(long versionCode,
+                              @NonNull Set<String> dangerousPermissions,
+                              @NonNull Set<String> requestedPermissions,
+                              @NonNull Map<String, DeclaredPermission> declaredPermissions,
+                              @NonNull Set<String> grantedDangerousPermissions) {
         this.versionCode = versionCode;
         // Normalize to sorted, immutable collections so equals() and the on-disk representation
         // are deterministic regardless of insertion order.
         this.dangerousPermissions = Collections.unmodifiableSet(new TreeSet<>(dangerousPermissions));
         this.requestedPermissions = Collections.unmodifiableSet(new TreeSet<>(requestedPermissions));
         this.declaredPermissions = Collections.unmodifiableMap(new TreeMap<>(declaredPermissions));
+        this.grantedDangerousPermissions = Collections.unmodifiableSet(new TreeSet<>(grantedDangerousPermissions));
     }
 
     @VisibleForTesting

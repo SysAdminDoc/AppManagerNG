@@ -140,9 +140,10 @@ public final class PermissionSnapshotStore {
                 long versionCode = entry.optLong("version_code", -1);
                 Set<String> dangerous = readStringSet(entry.optJSONArray("dangerous_perms"));
                 Set<String> requested = readStringSet(entry.optJSONArray("requested_perms"));
+                Set<String> grantedDangerous = readStringSet(entry.optJSONArray("granted_dangerous_perms"));
                 if (requested.isEmpty()) requested = dangerous;
                 out.put(packageName, new PermissionSnapshot(versionCode, dangerous, requested,
-                        readDeclared(entry.optJSONObject("declared_perms"))));
+                        readDeclared(entry.optJSONObject("declared_perms")), grantedDangerous));
             }
         } catch (JSONException ignore) {
             // Treated as empty store, intentionally.
@@ -220,6 +221,7 @@ public final class PermissionSnapshotStore {
                 entry.put("dangerous_perms", toJsonArray(e.getValue().dangerousPermissions));
                 entry.put("requested_perms", toJsonArray(e.getValue().requestedPermissions));
                 entry.put("declared_perms", toDeclaredObject(e.getValue().declaredPermissions));
+                entry.put("granted_dangerous_perms", toJsonArray(e.getValue().grantedDangerousPermissions));
                 snapshots.put(e.getKey(), entry);
             }
             root.put("snapshots", snapshots);

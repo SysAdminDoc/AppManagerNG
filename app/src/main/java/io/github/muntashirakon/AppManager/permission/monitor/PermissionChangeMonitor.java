@@ -127,8 +127,7 @@ public final class PermissionChangeMonitor {
         if (diff.isInteresting()) {
             String label = resolveLabel(appContext, packageName);
             String title = appContext.getString(R.string.permission_change_monitor_title, label);
-            String body = appContext.getResources().getQuantityString(R.plurals.permission_change_monitor_body,
-                    diff.added.size(), diff.added.size(), shortJoin(diff.added));
+            String body = formatBody(appContext, diff.added, diff.addedAlreadyGranted);
             new AppChangeFeedStore(appContext).append(AppChangeFeedEntry.now("permissions", packageName, title, body));
             if (notify) {
                 try {
@@ -138,10 +137,10 @@ public final class PermissionChangeMonitor {
                             ? PermissionWatchDb.ignoredPermissions(appContext, packageName, userId)
                             : Collections.emptySet());
                     if (!alerting.isEmpty()) {
-                        String alertBody = alerting.size() == diff.added.size() ? body
-                                : appContext.getResources().getQuantityString(R.plurals.permission_change_monitor_body,
-                                alerting.size(), alerting.size(), shortJoin(alerting));
-                        postNotification(appContext, packageName, userId, title, alertBody, alerting);
+                        Set<String> alertingAlreadyGranted = intersect(alerting, diff.addedAlreadyGranted);
+                        String alertBody = formatBody(appContext, alerting, alertingAlreadyGranted);
+                        postNotification(appContext, packageName, userId, title, alertBody, alerting,
+                                alertingAlreadyGranted);
                     }
                 } catch (Exception t) {
                     Log.w(TAG, "Could not post permission-change notification for " + packageName, t);
@@ -230,15 +229,23 @@ public final class PermissionChangeMonitor {
         PackageManager pm = appContext.getPackageManager();
         long versionCode = PackageInfoCompat.getLongVersionCode(pi);
         Set<String> dangerous = new HashSet<>();
+        Set<String> grantedDangerous = new HashSet<>();
         Set<String> requested = new HashSet<>();
         if (pi.requestedPermissions != null) {
-            for (String name : pi.requestedPermissions) {
+            int[] flags = pi.requestedPermissionsFlags;
+            for (int i = 0; i < pi.requestedPermissions.length; ++i) {
+                String name = pi.requestedPermissions[i];
                 if (name == null || name.isEmpty()) continue;
                 requested.add(name);
+                boolean granted = flags != null && i < flags.length
+                        && (flags[i] & PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0;
                 try {
                     PermissionInfo info = pm.getPermissionInfo(name, 0);
                     if (PermissionInfoCompat.getProtection(info) == PermissionInfo.PROTECTION_DANGEROUS) {
                         dangerous.add(name);
+                        if (granted) {
+                            grantedDangerous.add(name);
+                        }
                     }
                 } catch (PackageManager.NameNotFoundException ignore) {
                     // Custom permission that no app declares (or signature/normal perm where the
@@ -255,7 +262,7 @@ public final class PermissionChangeMonitor {
                         PermissionInfoCompat.getProtection(info), signer));
             }
         }
-        return new PermissionSnapshot(versionCode, dangerous, requested, declared);
+        return new PermissionSnapshot(versionCode, dangerous, requested, declared, grantedDangerous);
     }
 
     /**
@@ -303,6 +310,31 @@ public final class PermissionChangeMonitor {
         return out;
     }
 
+    @VisibleForTesting
+    @NonNull
+    static String formatBody(@NonNull Context appContext,
+                             @NonNull Set<String> permissions,
+                             @NonNull Set<String> alreadyGranted) {
+        String base = appContext.getResources().getQuantityString(R.plurals.permission_change_monitor_body,
+                permissions.size(), permissions.size(), shortJoin(permissions));
+        Set<String> silent = intersect(permissions, alreadyGranted);
+        if (silent.isEmpty()) {
+            return base;
+        }
+        return base + "\n" + appContext.getString(R.string.permission_change_monitor_granted_without_asking,
+                shortJoin(silent));
+    }
+
+    @NonNull
+    private static Set<String> intersect(@NonNull Set<String> a, @NonNull Set<String> b) {
+        if (a.isEmpty() || b.isEmpty()) {
+            return Collections.emptySet();
+        }
+        Set<String> out = new TreeSet<>(a);
+        out.retainAll(b);
+        return out;
+    }
+
     /** One alert per app, so the buttons on it can dismiss it by tag once a rule is saved. */
     @VisibleForTesting
     @NonNull
@@ -316,9 +348,11 @@ public final class PermissionChangeMonitor {
                                          int userId,
                                          @NonNull String title,
                                          @NonNull String body,
-                                         @NonNull Set<String> permissions) {
+                                         @NonNull Set<String> permissions,
+                                         @NonNull Set<String> alreadyGranted) {
         NotificationUtils.displayHighPriorityNotification(appContext, notificationTag(packageName),
-                builder -> buildNotification(appContext, builder, packageName, userId, title, body, permissions));
+                builder -> buildNotification(appContext, builder, packageName, userId, title, body, permissions,
+                        alreadyGranted));
     }
 
     /**
@@ -333,6 +367,23 @@ public final class PermissionChangeMonitor {
                                           @NonNull String title,
                                           @NonNull String body,
                                           @NonNull Set<String> permissions) {
+        return buildNotification(appContext, builder, packageName, userId, title, body, permissions,
+                Collections.emptySet());
+    }
+
+    /**
+     * The alert, adding a direct Revoke action when any added permission arrived already granted.
+     */
+    @VisibleForTesting
+    @NonNull
+    static Notification buildNotification(@NonNull Context appContext,
+                                          @NonNull NotificationCompat.Builder builder,
+                                          @NonNull String packageName,
+                                          int userId,
+                                          @NonNull String title,
+                                          @NonNull String body,
+                                          @NonNull Set<String> permissions,
+                                          @NonNull Set<String> alreadyGranted) {
         Intent contentIntent = AppDetailsActivity.getIntent(appContext, packageName, userId, true);
         // A unique request code per notification: AppDetailsActivity.getIntent
         // produces intents that differ only in their extras, and PendingIntent
@@ -342,13 +393,19 @@ public final class PermissionChangeMonitor {
         PendingIntent pi = PendingIntentCompat.getActivity(appContext, sRequestCode.incrementAndGet(),
                 contentIntent, PendingIntent.FLAG_UPDATE_CURRENT, false);
         String tag = notificationTag(packageName);
-        return builder.setSmallIcon(R.drawable.ic_security)
+        builder.setSmallIcon(R.drawable.ic_security)
                 .setAutoCancel(true)
                 .setWhen(System.currentTimeMillis())
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-                .setContentIntent(pi)
+                .setContentIntent(pi);
+        Set<String> silent = intersect(permissions, alreadyGranted);
+        if (!silent.isEmpty()) {
+            builder.addAction(0, appContext.getString(R.string.revoke),
+                    WatchRuleActionReceiver.buildRevokePendingIntent(appContext, packageName, userId, silent, tag));
+        }
+        return builder
                 .addAction(0, appContext.getString(R.string.permission_watcher_always_deny),
                         WatchRuleActionReceiver.buildPendingIntent(appContext, packageName, userId, permissions,
                                 WatchRule.STATE_DENY, tag))

@@ -33,6 +33,12 @@ public final class PermissionChangeDiff {
         public final long afterVersionCode;
         @NonNull
         public final Set<String> added;
+        /**
+         * Subset of {@link #added} that arrived already granted (for instance because the app
+         * already held another runtime permission in the same permission group).
+         */
+        @NonNull
+        public final Set<String> addedAlreadyGranted;
         @NonNull
         public final Set<String> removed;
         /** Permissions newly requested that are not dangerous — custom and signature ones. */
@@ -59,10 +65,21 @@ public final class PermissionChangeDiff {
                @NonNull Set<String> newlyRequested, @NonNull Set<String> newlyDeclared,
                @NonNull Set<String> weakenedDeclarations, @NonNull Set<String> orphanedRequests,
                @NonNull Set<String> contestedOwnership) {
+            this(packageName, beforeVersionCode, afterVersionCode, added, Collections.emptySet(), removed,
+                    newlyRequested, newlyDeclared, weakenedDeclarations, orphanedRequests, contestedOwnership);
+        }
+
+        Result(@NonNull String packageName, long beforeVersionCode, long afterVersionCode,
+               @NonNull Set<String> added, @NonNull Set<String> addedAlreadyGranted,
+               @NonNull Set<String> removed,
+               @NonNull Set<String> newlyRequested, @NonNull Set<String> newlyDeclared,
+               @NonNull Set<String> weakenedDeclarations, @NonNull Set<String> orphanedRequests,
+               @NonNull Set<String> contestedOwnership) {
             this.packageName = packageName;
             this.beforeVersionCode = beforeVersionCode;
             this.afterVersionCode = afterVersionCode;
             this.added = new TreeSet<>(added);
+            this.addedAlreadyGranted = new TreeSet<>(addedAlreadyGranted);
             this.removed = new TreeSet<>(removed);
             this.newlyRequested = new TreeSet<>(newlyRequested);
             this.newlyDeclared = new TreeSet<>(newlyDeclared);
@@ -107,6 +124,8 @@ public final class PermissionChangeDiff {
                                  @NonNull Set<String> knownPermissions) {
         Set<String> added = new LinkedHashSet<>(after.dangerousPermissions);
         added.removeAll(before.dangerousPermissions);
+        Set<String> addedAlreadyGranted = new LinkedHashSet<>(added);
+        addedAlreadyGranted.retainAll(after.grantedDangerousPermissions);
         Set<String> removed = new LinkedHashSet<>(before.dangerousPermissions);
         removed.removeAll(after.dangerousPermissions);
 
@@ -142,8 +161,8 @@ public final class PermissionChangeDiff {
             }
         }
 
-        return new Result(packageName, before.versionCode, after.versionCode, added, removed,
-                newlyRequested, newlyDeclared, weakenedDeclarations, orphanedRequests,
+        return new Result(packageName, before.versionCode, after.versionCode, added, addedAlreadyGranted,
+                removed, newlyRequested, newlyDeclared, weakenedDeclarations, orphanedRequests,
                 contestedOwnership);
     }
 
