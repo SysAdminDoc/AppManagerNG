@@ -201,6 +201,30 @@ public class SpecialAccessCatalogTest {
         assertNull(SpecialAccessSnapshot.dndAccessFromSetting(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, null));
     }
 
+    @Test
+    public void networkPolicyProbeHandlesSecurityExceptionOnReadAndWrite() throws Exception {
+        SpecialAccessSnapshot snapshot = new SpecialAccessSnapshot(
+                androidx.test.core.app.ApplicationProvider.getApplicationContext(), true);
+        PackageInfo pi = app(Manifest.permission.INTERNET);
+        SpecialAccessCatalog.Entry unrestricted = SpecialAccessCatalog.findById("unrestricted_data");
+        SpecialAccessCatalog.Entry background = SpecialAccessCatalog.findById("background_data");
+        try {
+            io.github.muntashirakon.AppManager.compat.NetworkPolicyManagerCompat.setServiceForTesting(
+                    io.github.muntashirakon.AppManager.compat.NetworkPolicyManagerCompatTest.throwingService(true, true));
+            assertEquals(SpecialAccess.UNKNOWN, unrestricted.probe.status(pi, snapshot));
+            assertEquals(SpecialAccess.UNKNOWN, background.probe.status(pi, snapshot));
+            assertFalse(unrestricted.probe.set(pi, true, snapshot));
+
+            io.github.muntashirakon.AppManager.compat.NetworkPolicyManagerCompat.setServiceForTesting(
+                    io.github.muntashirakon.AppManager.compat.NetworkPolicyManagerCompatTest.throwingService(false, true));
+            assertEquals(SpecialAccess.DENIED, background.probe.status(pi, snapshot));
+            assertFalse(unrestricted.probe.set(pi, true, snapshot));
+            assertFalse(background.probe.set(pi, false, snapshot));
+        } finally {
+            io.github.muntashirakon.AppManager.compat.NetworkPolicyManagerCompat.setServiceForTesting(null);
+        }
+    }
+
     private static List<String> ids(List<SpecialAccessCatalog.Entry> entries) {
         String[] ids = new String[entries.size()];
         for (int i = 0; i < ids.length; i++) ids[i] = entries.get(i).id;

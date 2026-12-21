@@ -637,7 +637,7 @@ public class MainActivity extends BaseActivity implements AdvancedSearchView.OnQ
             Collection<ApplicationItem> applicationItems = viewModel.getSelectedPackages().values();
             Iterator<ApplicationItem> it = applicationItems.iterator();
             int selectedPolicies = applicationItems.size() == 1 && it.hasNext() ?
-                    NetworkPolicyManagerCompat.getUidPolicy(it.next().uid) : 0;
+                    NetworkPolicyManagerCompat.getUidPolicyOrDefault(it.next().uid, 0) : 0;
             for (int i = 0; i < netPolicyMap.size(); ++i) {
                 polices[i] = netPolicyMap.keyAt(i);
                 policyStrings[i] = netPolicyMap.valueAt(i);

@@ -34,6 +34,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Back closes the installer's prompts (install, reinstall and its warnings) the same way Cancel does. It used to do nothing, and it still does nothing while an install is running.
 - In No-root mode, leaving App Info before it finished loading could jam the app's shell. Backups, App Info and anything else that runs a command then waited forever until the app was force-stopped.
 - Playing audio in the background and waking the screen no longer crashes the audio process when WorkManager is not initialized there (issue #148).
+- Opening App Details or Permission Inspector in Shizuku mode no longer crashes with a `SecurityException` when `MANAGE_NETWORK_POLICY` is unavailable (issue #179).
 
 ### Security
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.

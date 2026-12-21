@@ -10,7 +10,9 @@ import android.os.UserHandleHidden;
 
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.RequiresPermission;
+import androidx.annotation.VisibleForTesting;
 import androidx.collection.ArrayMap;
 
 import java.lang.annotation.Retention;
@@ -88,13 +90,36 @@ public final class NetworkPolicyManagerCompat {
         }
     };
 
+    @Nullable
+    private static volatile INetworkPolicyManager sServiceOverride;
+
+    @VisibleForTesting
+    public static void setServiceForTesting(@Nullable INetworkPolicyManager service) {
+        sServiceOverride = service;
+    }
+
     @NetPolicy
     @RequiresPermission(ManifestCompat.permission.MANAGE_NETWORK_POLICY)
     public static int getUidPolicy(int uid) {
         try {
-            return getNetPolicyManager().getUidPolicy(uid);
+            INetworkPolicyManager service = getNetPolicyManager();
+            if (service == null) {
+                throw new SecurityException("NetworkPolicyManager service is unavailable");
+            }
+            return service.getUidPolicy(uid);
         } catch (RemoteException e) {
             return ExUtils.rethrowFromSystemServer(e);
+        }
+    }
+
+    @NetPolicy
+    @RequiresPermission(ManifestCompat.permission.MANAGE_NETWORK_POLICY)
+    public static int getUidPolicyOrDefault(int uid, @NetPolicy int defaultPolicy) {
+        try {
+            return getUidPolicy(uid);
+        } catch (SecurityException e) {
+            Log.w(TAG, "Unable to read network policy for uid %d", e, uid);
+            return defaultPolicy;
         }
     }
 
@@ -102,7 +127,11 @@ public final class NetworkPolicyManagerCompat {
     public static void setUidPolicy(int uid, int policies) {
         if (UserHandleHidden.isApp(uid)) {
             try {
-                getNetPolicyManager().setUidPolicy(uid, policies);
+                INetworkPolicyManager service = getNetPolicyManager();
+                if (service == null) {
+                    throw new SecurityException("NetworkPolicyManager service is unavailable");
+                }
+                service.setUidPolicy(uid, policies);
             } catch (RemoteException e) {
                 ExUtils.rethrowFromSystemServer(e);
             }
@@ -142,7 +171,12 @@ public final class NetworkPolicyManagerCompat {
         return readablePolicies;
     }
 
+    @Nullable
     private static INetworkPolicyManager getNetPolicyManager() {
+        INetworkPolicyManager override = sServiceOverride;
+        if (override != null) {
+            return override;
+        }
         return INetworkPolicyManager.Stub.asInterface(ProxyBinder.getService("netpolicy"));
     }
 

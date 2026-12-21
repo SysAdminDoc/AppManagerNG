@@ -1304,13 +1304,6 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
 
 ### P1
 
-- [ ] P1 — Handle SecurityException on NetworkPolicyManagerCompat.getUidPolicy() in Shizuku mode (#179)
-  Why: `NetworkPolicyManagerCompat.getUidPolicy()` catches only `RemoteException`, so when a Shizuku/ADB context lacks `MANAGE_NETWORK_POLICY` on Android 14+, App Details crashes with an unhandled `SecurityException`.
-  Evidence: fork `#179` (`2026-12-14`, stack trace in `INetworkPolicyManager$Stub$Proxy.getUidPolicy`); `compat/NetworkPolicyManagerCompat.java:93-99`; callers `details/info/AppInfoViewModel.java:458`, `details/info/AppInfoFragment.java:757`, `main/MainActivity.java:640`, `permissions/SpecialAccessCatalog.java:540,553`.
-  Touches: `compat/NetworkPolicyManagerCompat.java`, `AppInfoViewModel.java`, `AppInfoFragment.java`, `SpecialAccessCatalog.java`, unit tests.
-  Acceptance: `SecurityException` from `getUidPolicy()` and `setUidPolicy()` is caught and surfaced as unavailable rather than crashing, App Details loads all remaining sections, and unit tests cover `SecurityException` on both read and write paths.
-  Complexity: S
-
 - [ ] P1 — Fix Zstandard backup crash and clear stuck progress notifications on fatal errors (#132)
   Why: Creating a backup with Zstandard compression crashes silently on affected devices and leaves a stuck progress notification that loops on retry, while gzip and bzip2 succeed on the same app.
   Evidence: fork `#132` (`2026-12-07`, Android 14 arm64-v8a Root); `app/build.gradle:374` (`zstd-jni:1.5.7-11@aar`, no keep rules in `app/proguard-rules.pro`); `utils/TarUtils.java:321,338`; `luben/zstd-jni` releases through `v1.6.0-2` with JNI boundary fixes (`#451`, `#452`, `#454`).

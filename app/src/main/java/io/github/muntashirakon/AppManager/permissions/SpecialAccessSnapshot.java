@@ -111,6 +111,24 @@ final class SpecialAccessSnapshot {
         return new SpecialAccessSnapshot(context, appOps);
     }
 
+    @androidx.annotation.VisibleForTesting
+    SpecialAccessSnapshot(@NonNull Context context, boolean canUseNetworkPolicy) {
+        this.context = context;
+        this.appOps = new AppOpsManagerCompat();
+        this.canModifyAppOps = false;
+        this.canChangeBatteryOptimization = false;
+        this.canUseNetworkPolicy = canUseNetworkPolicy;
+        this.accessibilityServices = Collections.emptyMap();
+        this.notificationListeners = Collections.emptyMap();
+        this.vpnServices = Collections.emptyMap();
+        this.deviceAdmins = Collections.emptyMap();
+        this.enabledAccessibility = Collections.emptySet();
+        this.enabledListeners = Collections.emptySet();
+        this.activeAdmins = Collections.emptySet();
+        this.dndAccess = Collections.emptySet();
+        this.notificationPolicy = null;
+    }
+
     @NonNull
     private static Map<String, List<ComponentName>> services(@NonNull PackageManager pm, @NonNull String action,
                                                              @NonNull String bindPermission) {

@@ -537,9 +537,13 @@ public final class SpecialAccessCatalog {
         int status(@NonNull PackageInfo pi, @NonNull SpecialAccessSnapshot s) {
             // Android only shows the policy to apps that may manage it
             if (!s.canUseNetworkPolicy) return SpecialAccess.UNKNOWN;
-            int policy = NetworkPolicyManagerCompat.getUidPolicy(pi.applicationInfo.uid);
-            return unrestricted ? SpecialAccess.unrestrictedDataStatus(policy)
-                    : SpecialAccess.backgroundDataStatus(policy);
+            try {
+                int policy = NetworkPolicyManagerCompat.getUidPolicy(pi.applicationInfo.uid);
+                return unrestricted ? SpecialAccess.unrestrictedDataStatus(policy)
+                        : SpecialAccess.backgroundDataStatus(policy);
+            } catch (SecurityException e) {
+                return SpecialAccess.UNKNOWN;
+            }
         }
 
         @Override
@@ -550,11 +554,15 @@ public final class SpecialAccessCatalog {
         @Override
         boolean set(@NonNull PackageInfo pi, boolean allow, @NonNull SpecialAccessSnapshot s) {
             int uid = pi.applicationInfo.uid;
-            int policy = NetworkPolicyManagerCompat.getUidPolicy(uid);
-            NetworkPolicyManagerCompat.setUidPolicy(uid, unrestricted
-                    ? SpecialAccess.withUnrestrictedData(policy, allow)
-                    : SpecialAccess.withBackgroundData(policy, allow));
-            return true;
+            try {
+                int policy = NetworkPolicyManagerCompat.getUidPolicy(uid);
+                NetworkPolicyManagerCompat.setUidPolicy(uid, unrestricted
+                        ? SpecialAccess.withUnrestrictedData(policy, allow)
+                        : SpecialAccess.withBackgroundData(policy, allow));
+                return true;
+            } catch (SecurityException e) {
+                return false;
+            }
         }
 
         @NonNull
