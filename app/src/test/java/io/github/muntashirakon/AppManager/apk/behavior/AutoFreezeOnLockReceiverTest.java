@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 
 import androidx.annotation.NonNull;
@@ -36,7 +37,9 @@ import org.robolectric.annotation.Config;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import io.github.muntashirakon.AppManager.AppManager;
 import io.github.muntashirakon.AppManager.utils.AppPref;
 
 @RunWith(RobolectricTestRunner.class)
@@ -68,10 +71,28 @@ public class AutoFreezeOnLockReceiverTest {
         }
 
         AutoFreezeOnLockReceiver receiver = new AutoFreezeOnLockReceiver();
+        receiver.onReceive(mContext, null);
         receiver.onReceive(mContext, new Intent(Intent.ACTION_SCREEN_ON));
         receiver.onReceive(mContext, new Intent(Intent.ACTION_USER_PRESENT));
         AppPref.set(AppPref.PrefKey.PREF_AUTO_FREEZE_ON_LOCK_BOOL, true);
         receiver.onReceive(mContext, new Intent(Intent.ACTION_SCREEN_OFF));
+    }
+
+    @Test
+    public void secondaryProcessSkipsMainProcessReceiverAndWorkManagerRegistration() {
+        AtomicBoolean ranInSecondary = new AtomicBoolean(false);
+        Context secondaryProcessContext = new ContextWrapper(mContext) {
+            @Override
+            public String getPackageName() {
+                return mContext.getPackageName() + ".other";
+            }
+        };
+        assertFalse(AppManager.runIfMainProcess(secondaryProcessContext, () -> ranInSecondary.set(true)));
+        assertFalse(ranInSecondary.get());
+
+        AtomicBoolean ranInMain = new AtomicBoolean(false);
+        assertTrue(AppManager.runIfMainProcess(mContext, () -> ranInMain.set(true)));
+        assertTrue(ranInMain.get());
     }
 
     @Test

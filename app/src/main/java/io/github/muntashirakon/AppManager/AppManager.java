@@ -14,6 +14,7 @@ import android.sun.security.provider.JavaKeyStoreProvider;
 
 import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.content.ContextCompat;
 import androidx.window.embedding.RuleController;
 
@@ -92,10 +93,7 @@ public class AppManager extends Application {
         AppearanceUtils.init(this);
         DeferredLogAccess.register(this);
         ModeAnnouncer.register(this);
-        boolean mainProcess = PackageEventSync.isMainProcess(this);
-        if (mainProcess) {
-            registerAutoFreezeOnLockReceiver();
-        }
+        boolean mainProcess = runIfMainProcess(this, this::registerAutoFreezeOnLockReceiver);
         Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME);
         Security.addProvider(new JavaKeyStoreProvider());
         Security.addProvider(new BouncyCastleProvider());
@@ -122,6 +120,15 @@ public class AppManager extends Application {
                 ThreadUtils.postOnBackgroundThread(() -> FailedScheduleRevival.reviveFailedSchedules(this));
             }
         }
+    }
+
+    @VisibleForTesting
+    public static boolean runIfMainProcess(@NonNull Context context, @NonNull Runnable mainProcessWork) {
+        if (!PackageEventSync.isMainProcess(context)) {
+            return false;
+        }
+        mainProcessWork.run();
+        return true;
     }
 
     @Override
