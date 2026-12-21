@@ -267,6 +267,15 @@ public class DebloatObject {
         mInstalled = installed;
     }
 
+    @VisibleForTesting
+    void setStateForTesting(@Nullable String removal, boolean installed, @Nullable Boolean systemApp,
+                            @Nullable Boolean frozen) {
+        mRemoval = removal;
+        mInstalled = installed;
+        mSystemApp = systemApp;
+        mFrozen = frozen;
+    }
+
     public boolean isSystemApp() {
         return Boolean.TRUE.equals(mSystemApp);
     }

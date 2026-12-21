@@ -1311,13 +1311,6 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
   Acceptance: identify the exact blocked step in ADB and Shizuku modes when the toggle is off, adopt a launch/binder path that connects without the toggle where OS policy allows (or report the exact failing step and "Disable system optimization" toggle name in Privilege Health when blocked), with unit tests for the failure classification.
   Complexity: M
 
-- [ ] P2 — Fix Debloater filter logic when only one filter category is selected (#134)
-  Why: `DebloaterViewModel.filter()` rejects all packages whenever a user selects a List without a Removal type (or a Removal type without a List), displaying a false empty list.
-  Evidence: fork `#134` (`2026-12-07`); `debloat/DebloaterViewModel.java:448-480`.
-  Touches: `debloat/DebloaterViewModel.java`, `DebloaterViewModelTest`.
-  Acceptance: list filters apply only when at least one `FILTER_LIST_*` bit is set and removal filters apply only when at least one `FILTER_REMOVAL_*` bit is set; unit tests cover single-category selections across List, Removal, and App-State groups.
-  Complexity: S
-
 - [ ] P2 — Break No-root Force Stop back-navigation loop and fix App Details process-kill restore (#126)
   Why: Canceling No-root Force Stop in system App Info re-launches Settings in an endless loop, returning to App Details after process death shows an empty `...` screen, Providers/Services Root-only filters disagree with button states, and the "OS reverted your change" dialog text is non-selectable.
   Evidence: fork `#126` (`2026-12-06`); `details/info/AppInfoFragment.java:2284-2289`; `details/AppDetailsActivity.java`; `details/AppDetailsComponentsFragment.java`.

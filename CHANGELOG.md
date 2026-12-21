@@ -37,6 +37,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Opening App Details or Permission Inspector in Shizuku mode no longer crashes with a `SecurityException` when `MANAGE_NETWORK_POLICY` is unavailable (issue #179).
 - Zstandard backups no longer crash in release builds when R8 shrinks `zstd-jni` JNI classes, and native load errors fail cleanly instead of leaving stuck notifications (issue #132).
 - Null or pathless URIs delivered to File Manager, Scanner, SAF document helpers, or Code Editor no longer crash with a `NullPointerException` on `getLastPathSegment()` (issue #128).
+- Selecting only a list, removal, or app-state filter category in Debloater no longer rejects every package into an empty list (issue #134).
 
 ### Security
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.

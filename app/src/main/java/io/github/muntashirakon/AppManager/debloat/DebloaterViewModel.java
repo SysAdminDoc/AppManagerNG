@@ -438,6 +438,16 @@ public class DebloaterViewModel extends AndroidViewModel {
         return loaded;
     }
 
+    private static final int FILTER_LIST_MASK = DebloaterListOptions.FILTER_LIST_AOSP
+            | DebloaterListOptions.FILTER_LIST_OEM
+            | DebloaterListOptions.FILTER_LIST_CARRIER
+            | DebloaterListOptions.FILTER_LIST_GOOGLE
+            | DebloaterListOptions.FILTER_LIST_MISC;
+    private static final int FILTER_REMOVAL_MASK = DebloaterListOptions.FILTER_REMOVAL_SAFE
+            | DebloaterListOptions.FILTER_REMOVAL_REPLACE
+            | DebloaterListOptions.FILTER_REMOVAL_CAUTION
+            | DebloaterListOptions.FILTER_REMOVAL_UNSAFE;
+
     @SuppressLint("WrongThreadInterprocedural") // AdvancedSearchView's matcher is pure and does not touch the widget.
     @WorkerThread
     @NonNull
@@ -448,36 +458,42 @@ public class DebloaterViewModel extends AndroidViewModel {
         if (filterFlags == DebloaterListOptions.FILTER_NO_FILTER) {
             debloatObjects.addAll(allDebloatObjects);
         } else {
+            boolean filterByList = (filterFlags & FILTER_LIST_MASK) != 0;
+            boolean filterByRemoval = (filterFlags & FILTER_REMOVAL_MASK) != 0;
             for (DebloatObject debloatObject : allDebloatObjects) {
-                // List
-                if ((filterFlags & DebloaterListOptions.FILTER_LIST_AOSP) == 0 && "aosp".equals(debloatObject.type)) {
-                    continue;
+                // List: apply only when at least one list filter is selected (#134).
+                if (filterByList) {
+                    if ((filterFlags & DebloaterListOptions.FILTER_LIST_AOSP) == 0 && "aosp".equals(debloatObject.type)) {
+                        continue;
+                    }
+                    if ((filterFlags & DebloaterListOptions.FILTER_LIST_CARRIER) == 0 && "carrier".equals(debloatObject.type)) {
+                        continue;
+                    }
+                    if ((filterFlags & DebloaterListOptions.FILTER_LIST_GOOGLE) == 0 && "google".equals(debloatObject.type)) {
+                        continue;
+                    }
+                    if ((filterFlags & DebloaterListOptions.FILTER_LIST_MISC) == 0 && "misc".equals(debloatObject.type)) {
+                        continue;
+                    }
+                    if ((filterFlags & DebloaterListOptions.FILTER_LIST_OEM) == 0 && "oem".equals(debloatObject.type)) {
+                        continue;
+                    }
                 }
-                if ((filterFlags & DebloaterListOptions.FILTER_LIST_CARRIER) == 0 && "carrier".equals(debloatObject.type)) {
-                    continue;
-                }
-                if ((filterFlags & DebloaterListOptions.FILTER_LIST_GOOGLE) == 0 && "google".equals(debloatObject.type)) {
-                    continue;
-                }
-                if ((filterFlags & DebloaterListOptions.FILTER_LIST_MISC) == 0 && "misc".equals(debloatObject.type)) {
-                    continue;
-                }
-                if ((filterFlags & DebloaterListOptions.FILTER_LIST_OEM) == 0 && "oem".equals(debloatObject.type)) {
-                    continue;
-                }
-                // Removal
-                int removalType = debloatObject.getRemoval();
-                if ((filterFlags & DebloaterListOptions.FILTER_REMOVAL_SAFE) == 0 && removalType == DebloatObject.REMOVAL_SAFE) {
-                    continue;
-                }
-                if ((filterFlags & DebloaterListOptions.FILTER_REMOVAL_REPLACE) == 0 && removalType == DebloatObject.REMOVAL_REPLACE) {
-                    continue;
-                }
-                if ((filterFlags & DebloaterListOptions.FILTER_REMOVAL_CAUTION) == 0 && removalType == DebloatObject.REMOVAL_CAUTION) {
-                    continue;
-                }
-                if ((filterFlags & DebloaterListOptions.FILTER_REMOVAL_UNSAFE) == 0 && removalType == DebloatObject.REMOVAL_UNSAFE) {
-                    continue;
+                // Removal: apply only when at least one removal filter is selected (#134).
+                if (filterByRemoval) {
+                    int removalType = debloatObject.getRemoval();
+                    if ((filterFlags & DebloaterListOptions.FILTER_REMOVAL_SAFE) == 0 && removalType == DebloatObject.REMOVAL_SAFE) {
+                        continue;
+                    }
+                    if ((filterFlags & DebloaterListOptions.FILTER_REMOVAL_REPLACE) == 0 && removalType == DebloatObject.REMOVAL_REPLACE) {
+                        continue;
+                    }
+                    if ((filterFlags & DebloaterListOptions.FILTER_REMOVAL_CAUTION) == 0 && removalType == DebloatObject.REMOVAL_CAUTION) {
+                        continue;
+                    }
+                    if ((filterFlags & DebloaterListOptions.FILTER_REMOVAL_UNSAFE) == 0 && removalType == DebloatObject.REMOVAL_UNSAFE) {
+                        continue;
+                    }
                 }
                 // Filter others
                 if ((filterFlags & DebloaterListOptions.FILTER_INSTALLED_APPS) != 0 && !debloatObject.isInstalled()) {

@@ -178,6 +178,53 @@ public class DebloaterViewModelTest {
     }
 
     @Test
+    public void selectingOnlyListFilterDoesNotRejectByRemoval() {
+        DebloatObject oemSafe = debloatObject("com.example.oem.safe", "oem", "safe", true, true, false);
+        DebloatObject oemCaution = debloatObject("com.example.oem.caution", "oem", "caution", true, true, false);
+        DebloatObject aospSafe = debloatObject("com.example.aosp.safe", "aosp", "safe", true, true, false);
+        DebloaterViewModel viewModel = new DebloaterViewModel(app(),
+                new FakeSource(oemSafe, oemCaution, aospSafe), Runnable::run);
+        viewModel.clearFilters();
+        viewModel.addFilterFlag(OEM);
+        idleMainLooper();
+
+        assertEquals(Arrays.asList("com.example.oem.caution", "com.example.oem.safe"), packages(viewModel));
+    }
+
+    @Test
+    public void selectingOnlyRemovalFilterDoesNotRejectByList() {
+        DebloatObject oemSafe = debloatObject("com.example.oem.safe", "oem", "safe", true, true, false);
+        DebloatObject aospSafe = debloatObject("com.example.aosp.safe", "aosp", "safe", true, true, false);
+        DebloatObject googleUnsafe = debloatObject("com.example.google.unsafe", "google", "unsafe", true, true, false);
+        DebloaterViewModel viewModel = new DebloaterViewModel(app(),
+                new FakeSource(oemSafe, aospSafe, googleUnsafe), Runnable::run);
+        viewModel.clearFilters();
+        viewModel.addFilterFlag(DebloaterListOptions.FILTER_REMOVAL_SAFE);
+        idleMainLooper();
+
+        assertEquals(Arrays.asList("com.example.aosp.safe", "com.example.oem.safe"), packages(viewModel));
+    }
+
+    @Test
+    public void selectingOnlyAppStateFilterDoesNotRejectByListOrRemoval() {
+        DebloatObject installedFrozen = debloatObject("com.example.frozen", "oem", "safe", true, true, true);
+        DebloatObject installedActive = debloatObject("com.example.active", "aosp", "replace", true, false, false);
+        DebloatObject uninstalled = debloatObject("com.example.uninstalled", "google", "unsafe", false, true, false);
+        DebloaterViewModel viewModel = new DebloaterViewModel(app(),
+                new FakeSource(installedFrozen, installedActive, uninstalled), Runnable::run);
+        viewModel.clearFilters();
+        viewModel.addFilterFlag(DebloaterListOptions.FILTER_INSTALLED_APPS);
+        idleMainLooper();
+
+        assertEquals(Arrays.asList("com.example.active", "com.example.frozen"), packages(viewModel));
+
+        viewModel.addFilterFlag(DebloaterListOptions.FILTER_FROZEN_APPS);
+        idleMainLooper();
+
+        assertEquals(Collections.singletonList("com.example.frozen"), packages(viewModel));
+    }
+
+    @Test
     public void rapidChangesOnTheRealExecutorEndOnTheLatestStateWithOneLoadAtATime() throws Exception {
         Executor executor = DebloaterViewModel.newLoadExecutor();
         FakeSource source = threeLists();
@@ -475,6 +522,13 @@ public class DebloaterViewModelTest {
         DebloatObject debloatObject = new DebloatObject();
         debloatObject.packageName = packageName;
         debloatObject.type = type;
+        return debloatObject;
+    }
+
+    private static DebloatObject debloatObject(String packageName, String type, String removal,
+                                               boolean installed, boolean systemApp, boolean frozen) {
+        DebloatObject debloatObject = debloatObject(packageName, type);
+        debloatObject.setStateForTesting(removal, installed, systemApp, frozen);
         return debloatObject;
     }
 
