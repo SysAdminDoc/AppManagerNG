@@ -4,16 +4,23 @@ package io.github.muntashirakon.AppManager.apk;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
+import android.content.Context;
+import android.os.Looper;
+
 import androidx.annotation.NonNull;
+import androidx.test.core.app.ApplicationProvider;
 
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
+import org.robolectric.shadows.ShadowToast;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -26,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -92,11 +100,6 @@ public class SavedApkNameTest {
         Path dir = Paths.get(mTemp.newFolder("apks"));
         byte[] first = "first build".getBytes(StandardCharsets.UTF_8);
         String sha = DigestUtils.getHexDigest(DigestUtils.SHA_256, first);
-        // An older file already under the final name is replaced
-        try (OutputStream out = dir.createNewFile("Example_" + sha.substring(0, 8) + ".apk", null)
-                .openOutputStream()) {
-            out.write("stale".getBytes(StandardCharsets.UTF_8));
-        }
 
         Path saved = save(dir, "%label%_%sha256_short%", first);
 
@@ -109,6 +112,81 @@ public class SavedApkNameTest {
 
         Path second = save(dir, "%label%_%sha256_short%", "second build".getBytes(StandardCharsets.UTF_8));
         assertNotEquals(saved.getName(), second.getName());
+        assertEquals(2, dir.listFiles().length);
+    }
+
+    @Test
+    public void sameNameWithDifferentBytesKeepsOldFileAndWritesNumberedCopy() throws IOException {
+        Path dir = Paths.get(mTemp.newFolder("apks"));
+        byte[] first = "version one".getBytes(StandardCharsets.UTF_8);
+        byte[] second = "version two".getBytes(StandardCharsets.UTF_8);
+        byte[] third = "version three".getBytes(StandardCharsets.UTF_8);
+
+        ApkUtils.SaveResult r1 = saveResult(dir, "%label%", null, first);
+        ApkUtils.SaveResult r2 = saveResult(dir, "%label%", null, second);
+        ApkUtils.SaveResult r3 = saveResult(dir, "%label%", null, third);
+
+        assertFalse(r1.alreadySaved);
+        assertFalse(r2.alreadySaved);
+        assertFalse(r3.alreadySaved);
+        assertEquals("Example.apk", r1.path.getName());
+        assertEquals("Example (2).apk", r2.path.getName());
+        assertEquals("Example (3).apk", r3.path.getName());
+        assertArrayEquals(first, read(dir.findFile("Example.apk")));
+        assertArrayEquals(second, read(dir.findFile("Example (2).apk")));
+        assertArrayEquals(third, read(dir.findFile("Example (3).apk")));
+        assertEquals(3, dir.listFiles().length);
+    }
+
+    @Test
+    public void sameNameWithSameSha256KeepsExistingFileWithoutWritingDuplicate() throws IOException {
+        Path dir = Paths.get(mTemp.newFolder("apks"));
+        byte[] payload = "identical apk bytes".getBytes(StandardCharsets.UTF_8);
+        String sha = DigestUtils.getHexDigest(DigestUtils.SHA_256, payload);
+
+        ApkUtils.SaveResult initial = saveResult(dir, "%label%", null, payload);
+        assertFalse(initial.alreadySaved);
+        assertEquals("Example.apk", initial.path.getName());
+
+        // Precomputed SHA-256 (plain APK path) skips writing altogether
+        AtomicBoolean writerCalled = new AtomicBoolean(false);
+        ApkUtils.SaveResult duplicatePrecomputed = ApkUtils.saveNamedResult(dir, "%label%", s -> "Example",
+                ApkUtils.EXT_APK, sha, out -> writerCalled.set(true));
+        assertTrue(duplicatePrecomputed.alreadySaved);
+        assertFalse("Writer must not be called when precomputed SHA-256 matches existing file", writerCalled.get());
+        assertEquals("Example.apk", duplicatePrecomputed.path.getName());
+        assertEquals(1, dir.listFiles().length);
+
+        // Unprecomputed path (e.g. .apks bundle) also detects matching SHA-256 and leaves existing untouched
+        ApkUtils.SaveResult duplicateBundle = saveResult(dir, "%label%", null, payload);
+        assertTrue(duplicateBundle.alreadySaved);
+        assertEquals("Example.apk", duplicateBundle.path.getName());
+        assertArrayEquals(payload, read(dir.findFile("Example.apk")));
+        assertEquals(1, dir.listFiles().length);
+    }
+
+    @Test
+    public void checksumFormatPreservesCollidingDifferentFileWithNumberedCopyAndDedupsIdentical() throws IOException {
+        Path dir = Paths.get(mTemp.newFolder("apks"));
+        byte[] first = "first build".getBytes(StandardCharsets.UTF_8);
+        String sha = DigestUtils.getHexDigest(DigestUtils.SHA_256, first);
+        byte[] stale = "stale".getBytes(StandardCharsets.UTF_8);
+        try (OutputStream out = dir.createNewFile("Example_" + sha.substring(0, 8) + ".apk", null)
+                .openOutputStream()) {
+            out.write(stale);
+        }
+
+        ApkUtils.SaveResult numbered = saveResult(dir, "%label%_%sha256_short%", null, first);
+        assertFalse(numbered.alreadySaved);
+        assertEquals("Example_" + sha.substring(0, 8) + " (2).apk", numbered.path.getName());
+        assertArrayEquals(stale, read(dir.findFile("Example_" + sha.substring(0, 8) + ".apk")));
+        assertArrayEquals(first, read(numbered.path));
+        assertEquals(2, dir.listFiles().length);
+
+        // Saving the same bytes again matches the numbered copy and does not create (3)
+        ApkUtils.SaveResult deduped = saveResult(dir, "%label%_%sha256_short%", sha, first);
+        assertTrue(deduped.alreadySaved);
+        assertEquals("Example_" + sha.substring(0, 8) + " (2).apk", deduped.path.getName());
         assertEquals(2, dir.listFiles().length);
     }
 
@@ -192,8 +270,15 @@ public class SavedApkNameTest {
 
     @NonNull
     private static Path save(@NonNull Path dir, @NonNull String format, @NonNull byte[] bytes) throws IOException {
-        return ApkUtils.saveNamed(dir, format, sha -> ApkUtils.formatApkFilename(format, "Example", "com.example",
-                "1.0", 1, 35, 23, "2026-11-21", "universal", sha), ApkUtils.EXT_APK, out -> {
+        return saveResult(dir, format, null, bytes).path;
+    }
+
+    @NonNull
+    private static ApkUtils.SaveResult saveResult(@NonNull Path dir, @NonNull String format,
+                                                  @androidx.annotation.Nullable String precomputedSha256,
+                                                  @NonNull byte[] bytes) throws IOException {
+        return ApkUtils.saveNamedResult(dir, format, sha -> ApkUtils.formatApkFilename(format, "Example", "com.example",
+                "1.0", 1, 35, 23, "2026-11-21", "universal", sha), ApkUtils.EXT_APK, precomputedSha256, out -> {
             try (OutputStream os = out.openOutputStream()) {
                 os.write(bytes);
             }

@@ -1086,6 +1086,11 @@
         <item quantity="one">Saved APK from %1$d app</item>
         <item quantity="other">Saved APKs from %1$d apps</item>
     </plurals>
+    <string name="apk_already_saved">APK is already saved.</string>
+    <plurals name="apk_already_saved_count">
+        <item quantity="one">%1$d APK is already saved.</item>
+        <item quantity="other">%1$d APKs are already saved.</item>
+    </plurals>
     <plurals name="alert_succeeded_restore">
         <item quantity="one">Restored %1$d app</item>
         <item quantity="other">Restored %1$d apps</item>

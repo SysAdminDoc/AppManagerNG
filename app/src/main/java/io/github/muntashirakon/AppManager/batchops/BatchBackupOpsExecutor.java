@@ -33,6 +33,7 @@ import io.github.muntashirakon.AppManager.utils.ContextUtils;
 import io.github.muntashirakon.AppManager.utils.MultithreadedExecutor;
 import io.github.muntashirakon.AppManager.utils.PackageUtils;
 import io.github.muntashirakon.AppManager.utils.ThreadUtils;
+import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.io.Path;
 import io.github.muntashirakon.io.Paths;
 
@@ -48,6 +49,7 @@ final class BatchBackupOpsExecutor {
     static BatchOpsManager.Result opBackupApk(@NonNull BatchOpsManager manager, @NonNull BatchOpsInfo info) {
         List<UserPackagePair> failedPackages = new ArrayList<>();
         int max = info.size();
+        int alreadySavedCount = 0;
         float lastProgress = manager.getLastProgress();
         Context context = ContextUtils.getContext();
         for (int i = 0; i < max; ++i) {
@@ -55,7 +57,10 @@ final class BatchBackupOpsExecutor {
             manager.updateProgress(lastProgress, i + 1);
             boolean failed = false;
             try {
-                ApkUtils.backupApk(context, pair.getPackageName(), pair.getUserId());
+                ApkUtils.SaveResult saveResult = ApkUtils.backupApk(context, pair.getPackageName(), pair.getUserId());
+                if (saveResult.alreadySaved) {
+                    ++alreadySavedCount;
+                }
             } catch (Exception e) {
                 failed = true;
                 failedPackages.add(pair);
@@ -63,7 +68,21 @@ final class BatchBackupOpsExecutor {
             }
             manager.recordTargetFinished(pair, failed);
         }
+        if (alreadySavedCount > 0) {
+            notifyAlreadySavedApks(context, alreadySavedCount, max);
+        }
         return new BatchOpsManager.Result(failedPackages);
+    }
+
+    static void notifyAlreadySavedApks(@NonNull Context context, int alreadySavedCount, int totalCount) {
+        if (alreadySavedCount <= 0) {
+            return;
+        }
+        CharSequence message = totalCount == 1
+                ? context.getString(R.string.apk_already_saved)
+                : context.getResources().getQuantityString(
+                        R.plurals.apk_already_saved_count, alreadySavedCount, alreadySavedCount);
+        ThreadUtils.postOnMainThread(() -> UIUtils.displayShortToast(message));
     }
 
     @NonNull

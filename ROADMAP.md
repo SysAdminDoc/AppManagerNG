@@ -1180,12 +1180,6 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
 
 ## Found During Device Pass 4 (2026-12-05)
 
-- [ ] P2: Save APK replaces an existing file with the same name without a word
-  Why: on the S22, saving an app whose file name was already in the save folder overwrote the earlier file (an `.apks` of the same app and version). With a format that leaves out the version or checksum, that loses a different file.
-  Touches: the Save APK writer (`ApkUtils` naming and the export destination).
-  Acceptance: a same-name save keeps the old file and writes a numbered copy, unless the old file has the same SHA-256, in which case nothing is written and the toast says it's already saved, with tests for both.
-  Complexity: S
-
 - [ ] P3: Device checks owed from v0.10.0
   Why: pass 4 couldn't run these. #124 sandbox install, Promote and Purge need an emulator in ADB mode (the machine had under 3 GB free). #32 unsnooze after deleting a rule and Re-evaluate notifications weren't run. The Don't keep activities half of #60/#100 needs an emulator, since the S22 ignores `always_finish_activities`. #118's final "App installed" line was blocked by Play Protect on the S22.
   Acceptance: each one seen working on a device or emulator, with the result in the repo notes.

@@ -108,7 +108,7 @@ public final class ApkUtils {
             boolean bundle = isSplitApk(info) || hasObbFiles(info.packageName, UserHandleHidden.getUserId(info.uid));
             Path cacheDir = Paths.get(FileUtils.getBestExternalPathWithRoot(
                     ContextUtils.getContext().getExternalCacheDirs()));
-            return saveApk(ctx, packageInfo, cacheDir, bundle);
+            return saveApk(ctx, packageInfo, cacheDir, bundle).path;
         }
     }
 
@@ -117,7 +117,8 @@ public final class ApkUtils {
      * that these are saved at /sdcard/AppManager/apks
      */
     @WorkerThread
-    public static void backupApk(@NonNull Context ctx, @NonNull String packageName, @UserIdInt int userId)
+    @NonNull
+    public static SaveResult backupApk(@NonNull Context ctx, @NonNull String packageName, @UserIdInt int userId)
             throws IOException, PackageManager.NameNotFoundException, RemoteException {
         Path backupPath = BackupItems.getApkBackupDirectory();
         // Fetch package info
@@ -125,7 +126,22 @@ public final class ApkUtils {
                 MATCH_UNINSTALLED_PACKAGES | PackageManager.GET_SHARED_LIBRARY_FILES
                         | PackageManagerCompat.MATCH_STATIC_SHARED_AND_SDK_LIBRARIES, userId);
         boolean bundle = isSplitApk(packageInfo.applicationInfo) || hasObbFiles(packageName, userId);
-        saveApk(ctx, packageInfo, backupPath, bundle);
+        return saveApk(ctx, packageInfo, backupPath, bundle);
+    }
+
+    /**
+     * Result of saving an APK or .apks bundle to a directory.
+     */
+    public static final class SaveResult {
+        @NonNull
+        public final Path path;
+        /** {@code true} when an existing file with the same SHA-256 was kept instead of writing a duplicate. */
+        public final boolean alreadySaved;
+
+        SaveResult(@NonNull Path path, boolean alreadySaved) {
+            this.path = path;
+            this.alreadySaved = alreadySaved;
+        }
     }
 
     /**
@@ -134,8 +150,8 @@ public final class ApkUtils {
      */
     @WorkerThread
     @NonNull
-    private static Path saveApk(@NonNull Context context, @NonNull PackageInfo packageInfo, @NonNull Path dir,
-                                boolean bundle) throws IOException {
+    private static SaveResult saveApk(@NonNull Context context, @NonNull PackageInfo packageInfo, @NonNull Path dir,
+                                      boolean bundle) throws IOException {
         ApplicationInfo info = packageInfo.applicationInfo;
         String format = AppPref.getString(AppPref.PrefKey.PREF_SAVED_APK_FORMAT_STR);
         Integer minSdk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N ? info.minSdkVersion : null;
@@ -146,11 +162,18 @@ public final class ApkUtils {
         ApkNamer namer = sha256Short -> apkBaseName(format, label, packageInfo.packageName,
                 packageInfo.versionName, PackageInfoCompat.getLongVersionCode(packageInfo), info.targetSdkVersion,
                 minSdk, datetime, abi, sha256Short);
-        return saveNamed(dir, format, namer, bundle ? EXT_APKS : EXT_APK, out -> {
+        Path plainSource = bundle ? null : Paths.get(info.publicSourceDir);
+        String precomputedSha256 = null;
+        if (plainSource != null) {
+            try (InputStream in = plainSource.openInputStream()) {
+                precomputedSha256 = FileNameChecksum.sha256Hex(in);
+            }
+        }
+        return saveNamedResult(dir, format, namer, bundle ? EXT_APKS : EXT_APK, precomputedSha256, out -> {
             if (bundle) {
                 SplitApkExporter.saveApks(packageInfo, out);
             } else {
-                IoUtils.copy(Paths.get(info.publicSourceDir), out);
+                IoUtils.copy(plainSource, out);
             }
         });
     }
@@ -220,55 +243,158 @@ public final class ApkUtils {
         void writeTo(@NonNull Path out) throws IOException;
     }
 
+    private static final int MAX_NUMBERED_COPIES = 10_000;
+
     /**
-     * Writes a file in {@code dir} and names it. With {@link #TOKEN_SHA256_SHORT} in the format,
-     * the file goes under a temporary name first, since its checksum is known only once it's
-     * written, and is then hashed as stored and renamed. A file already under the final name is
-     * replaced, as one under a plain name always was.
+     * Writes a file in {@code dir} and names it. An existing file under the target name is never
+     * overwritten: if its SHA-256 matches the new file, the existing file is kept and nothing new
+     * is written; otherwise a numbered copy ({@code name (2).apk}, etc.) is written alongside it.
      */
     @WorkerThread
     @NonNull
     @VisibleForTesting
     static Path saveNamed(@NonNull Path dir, @NonNull String format, @NonNull ApkNamer namer, @NonNull String ext,
                           @NonNull ApkWriter writer) throws IOException {
-        if (!format.contains(TOKEN_SHA256_SHORT)) {
-            Path out = dir.createNewFile(namer.nameFor(null) + ext, null);
-            writer.writeTo(out);
-            return out;
+        return saveNamedResult(dir, format, namer, ext, null, writer).path;
+    }
+
+    @WorkerThread
+    @NonNull
+    @VisibleForTesting
+    static SaveResult saveNamedResult(@NonNull Path dir, @NonNull String format, @NonNull ApkNamer namer,
+                                      @NonNull String ext, @Nullable String precomputedSha256,
+                                      @NonNull ApkWriter writer) throws IOException {
+        boolean usesChecksum = format.contains(TOKEN_SHA256_SHORT);
+        if (!usesChecksum) {
+            String baseName = namer.nameFor(null);
+            String primaryName = baseName + ext;
+            Path existing = dir.findFileOrNull(primaryName);
+            if (existing == null) {
+                return new SaveResult(writeDirect(dir, primaryName, writer), false);
+            }
+            if (precomputedSha256 != null) {
+                return resolveWithKnownHash(dir, baseName, ext, precomputedSha256, null, null, writer);
+            }
+            return stageAndResolve(dir, ext, sha256 -> baseName, writer);
         }
-        Path pending = dir.createNewFile(".pending-" + System.nanoTime() + ext, null);
-        boolean renamed = false;
+        if (precomputedSha256 != null) {
+            String baseName = namer.nameFor(precomputedSha256.substring(0, 8));
+            return resolveWithKnownHash(dir, baseName, ext, precomputedSha256, null, null, writer);
+        }
+        return stageAndResolve(dir, ext, sha256 -> namer.nameFor(sha256.substring(0, 8)), writer);
+    }
+
+    @WorkerThread
+    @NonNull
+    private static Path writeDirect(@NonNull Path dir, @NonNull String fileName, @NonNull ApkWriter writer)
+            throws IOException {
+        Path out = dir.createNewFile(fileName, null);
+        boolean written = false;
         try {
-            writer.writeTo(pending);
-            String sha256;
-            try (InputStream in = pending.openInputStream()) {
-                sha256 = FileNameChecksum.sha256Hex(in);
-            }
-            String name = namer.nameFor(sha256.substring(0, 8)) + ext;
-            Path existing = dir.findFileOrNull(name);
-            if (existing != null && !existing.delete()) {
-                throw new IOException("Could not replace " + name);
-            }
-            if (pending.renameTo(name)) {
-                renamed = true;
-                return dir.findFile(name);
-            }
-            // Some document providers can't rename
-            Path out = dir.createNewFile(name, null);
-            boolean copied = false;
-            try {
-                IoUtils.copy(pending, out);
-                copied = true;
-            } finally {
-                if (!copied) {
-                    out.delete();
-                }
-            }
+            writer.writeTo(out);
+            written = true;
             return out;
         } finally {
-            if (!renamed) {
+            if (!written) {
+                out.delete();
+            }
+        }
+    }
+
+    @WorkerThread
+    @NonNull
+    private static SaveResult stageAndResolve(@NonNull Path dir, @NonNull String ext, @NonNull ApkNamer baseNamer,
+                                              @NonNull ApkWriter writer) throws IOException {
+        Path pending = dir.createNewFile(".pending-" + System.nanoTime() + ext, null);
+        boolean[] renamed = {false};
+        try {
+            writer.writeTo(pending);
+            String sha256 = sha256Of(pending);
+            String baseName = baseNamer.nameFor(sha256);
+            return resolveWithKnownHash(dir, baseName, ext, sha256, pending, renamed, writer);
+        } finally {
+            if (!renamed[0]) {
                 pending.delete();
             }
+        }
+    }
+
+    @WorkerThread
+    @NonNull
+    private static SaveResult resolveWithKnownHash(@NonNull Path dir, @NonNull String baseName, @NonNull String ext,
+                                                   @NonNull String sha256, @Nullable Path staged,
+                                                   @Nullable boolean[] stagedRenamed,
+                                                   @NonNull ApkWriter writer) throws IOException {
+        for (int copyIndex = 1; copyIndex <= MAX_NUMBERED_COPIES; ++copyIndex) {
+            String candidateName = numberedFileName(baseName, ext, copyIndex);
+            Path existing = dir.findFileOrNull(candidateName);
+            if (existing == null) {
+                if (staged == null) {
+                    return new SaveResult(writeDirect(dir, candidateName, writer), false);
+                }
+                return new SaveResult(publishStaged(dir, staged, candidateName, stagedRenamed), false);
+            }
+            if (hasSameSha256(existing, sha256)) {
+                return new SaveResult(existing, true);
+            }
+        }
+        throw new IOException("Could not find a free filename for " + baseName + ext);
+    }
+
+    @NonNull
+    private static String numberedFileName(@NonNull String baseName, @NonNull String ext, int copyIndex) {
+        if (copyIndex <= 1) {
+            return baseName + ext;
+        }
+        String suffix = " (" + copyIndex + ")" + ext;
+        if (baseName.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+                + suffix.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 255) {
+            return baseName + suffix;
+        }
+        String trimmed = ExportFilenameUtils.sanitizeUnicodeBaseName(baseName, suffix, "apk");
+        return trimmed + suffix;
+    }
+
+    @WorkerThread
+    @NonNull
+    private static Path publishStaged(@NonNull Path dir, @NonNull Path staged, @NonNull String targetName,
+                                      @Nullable boolean[] stagedRenamed)
+            throws IOException {
+        if (staged.renameTo(targetName)) {
+            if (stagedRenamed != null) {
+                stagedRenamed[0] = true;
+            }
+            return dir.findFile(targetName);
+        }
+        // Some document providers can't rename
+        Path out = dir.createNewFile(targetName, null);
+        boolean copied = false;
+        try {
+            IoUtils.copy(staged, out);
+            copied = true;
+            return out;
+        } finally {
+            if (!copied) {
+                out.delete();
+            }
+        }
+    }
+
+    @WorkerThread
+    @NonNull
+    private static String sha256Of(@NonNull Path file) throws IOException {
+        try (InputStream in = file.openInputStream()) {
+            return FileNameChecksum.sha256Hex(in);
+        }
+    }
+
+    @WorkerThread
+    private static boolean hasSameSha256(@NonNull Path existing, @NonNull String targetSha256) {
+        try {
+            return targetSha256.equalsIgnoreCase(sha256Of(existing));
+        } catch (IOException e) {
+            Log.w(TAG, "Could not hash existing APK %s", e, existing.getName());
+            return false;
         }
     }
 
