@@ -3076,7 +3076,7 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         synchronized (mListItems) {
             mListItems.add(ListItem.newGroupStart(appContext.getString(R.string.exit_history)));
             for (ApplicationExitInfo info : exits) {
-                String reasonLabel = ExitHistoryDiagnostics.isMemoryLimiterDescription(info.getDescription())
+                String reasonLabel = ExitHistoryDiagnostics.isMemoryLimiterExit(info.getReason(), info.getDescription())
                         ? appContext.getString(R.string.exit_reason_memory_limiter)
                         : getExitReasonLabel(appContext, info.getReason());
                 String timestamp = getTime(appContext, info.getTimestamp());
@@ -3112,8 +3112,9 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         }
     }
 
+    @VisibleForTesting
     @NonNull
-    private static String getExitReasonLabel(@NonNull Context context, int reason) {
+    static String getExitReasonLabel(@NonNull Context context, int reason) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             return String.valueOf(reason);
         }
@@ -3150,6 +3151,8 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                 return context.getString(R.string.exit_reason_package_state_change);
             case 16: // REASON_PACKAGE_UPDATED (API 34)
                 return context.getString(R.string.exit_reason_package_updated);
+            case ExitHistoryDiagnostics.REASON_MEMORY_LIMITER: // REASON_MEMORY_LIMITER (API 37.2)
+                return context.getString(R.string.exit_reason_memory_limiter);
             default:
                 return context.getString(R.string.exit_reason_unknown, reason);
         }

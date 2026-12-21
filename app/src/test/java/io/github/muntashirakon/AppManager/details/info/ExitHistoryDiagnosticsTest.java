@@ -28,6 +28,18 @@ public class ExitHistoryDiagnosticsTest {
     }
 
     @Test
+    public void recognizesAndroid17Qpr2ReasonMemoryLimiterWithOrWithoutDescription() {
+        Context context = RuntimeEnvironment.getApplication();
+        assertTrue(ExitHistoryDiagnostics.isMemoryLimiterExit(17, null));
+        assertTrue(ExitHistoryDiagnostics.isMemoryLimiterExit(17, ""));
+        assertTrue(ExitHistoryDiagnostics.isMemoryLimiterExit(10, "MemoryLimiter:AnonSwap"));
+        assertFalse(ExitHistoryDiagnostics.isMemoryLimiterExit(10, "low memory"));
+        assertFalse(ExitHistoryDiagnostics.isMemoryLimiterExit(16, null));
+        assertEquals(context.getString(R.string.exit_reason_memory_limiter),
+                AppInfoFragment.getExitReasonLabel(context, 17));
+    }
+
+    @Test
     public void bracketedExitDetailsAreTranslated() {
         // Issue 31: the samples from the report
         Context context = RuntimeEnvironment.getApplication();

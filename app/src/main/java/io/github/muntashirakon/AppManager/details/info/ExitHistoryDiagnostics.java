@@ -18,6 +18,8 @@ import io.github.muntashirakon.AppManager.R;
 
 /** Small, host-testable classifiers for recent process exit diagnostics. */
 public final class ExitHistoryDiagnostics {
+    /** {@code ApplicationExitInfo.REASON_MEMORY_LIMITER} introduced in Android 17 QPR2 (API 37.2). */
+    static final int REASON_MEMORY_LIMITER = 17;
     private static final String MEMORY_LIMITER_MARKER = "MemoryLimiter";
     /** Android writes the exit's detail as {@code [TAG] text}, for example {@code [REMOVE TASK] remove task}. */
     private static final Pattern SUBREASON_PREFIX = Pattern.compile("^\\[([A-Za-z0-9 _]+)\\]\\s*(.*)$",
@@ -63,6 +65,10 @@ public final class ExitHistoryDiagnostics {
 
     static boolean isMemoryLimiterDescription(@Nullable String description) {
         return description != null && description.contains(MEMORY_LIMITER_MARKER);
+    }
+
+    static boolean isMemoryLimiterExit(int reason, @Nullable String description) {
+        return reason == REASON_MEMORY_LIMITER || isMemoryLimiterDescription(description);
     }
 
     /**
