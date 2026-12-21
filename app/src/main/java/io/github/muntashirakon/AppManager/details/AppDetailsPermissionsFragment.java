@@ -465,14 +465,32 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
         String packageName = viewModel.getPackageName();
         android.content.Context context = getContext();
         if (context == null) return;
+        launchPrivacyDashboard(packageName, this::startActivity);
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static android.content.Intent buildPrivacyDashboardIntent() {
+        // ACTION_REVIEW_PERMISSION_USAGE does not accept a package: data URI; attaching one
+        // causes PermissionController to reject the intent on Android 12–16 (#137).
+        return new android.content.Intent("android.intent.action.REVIEW_PERMISSION_USAGE")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    @VisibleForTesting
+    @androidx.annotation.StringRes
+    static int getPrivacyDashboardFallbackMessageRes(int sdkInt) {
+        return sdkInt >= android.os.Build.VERSION_CODES.S
+                ? R.string.privacy_dashboard_unavailable
+                : R.string.privacy_dashboard_fallback_hint;
+    }
+
+    @VisibleForTesting
+    static void launchPrivacyDashboard(@NonNull String packageName,
+                                       @NonNull java.util.function.Consumer<android.content.Intent> starter) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            // ACTION_REVIEW_PERMISSION_USAGE — Android 12+ per-app timeline view.
-            android.content.Intent intent = new android.content.Intent(
-                    "android.intent.action.REVIEW_PERMISSION_USAGE");
-            intent.setData(android.net.Uri.parse("package:" + packageName));
-            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
             try {
-                startActivity(intent);
+                starter.accept(buildPrivacyDashboardIntent());
                 return;
             } catch (Exception ignored) {
                 // Some OEM ROMs strip the action; fall through to app-details intent.
@@ -483,8 +501,8 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
         fallback.setData(android.net.Uri.parse("package:" + packageName));
         fallback.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            startActivity(fallback);
-            UIUtils.displayShortToast(R.string.privacy_dashboard_fallback_hint);
+            starter.accept(fallback);
+            UIUtils.displayShortToast(getPrivacyDashboardFallbackMessageRes(android.os.Build.VERSION.SDK_INT));
         } catch (Exception ignored) {
             UIUtils.displayShortToast(R.string.privacy_dashboard_unavailable);
         }
