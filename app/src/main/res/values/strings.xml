@@ -3282,7 +3282,7 @@
     <string name="shizuku_autostart_configure">Configure auto-start in Shizuku</string>
     <string name="shizuku_autostart_open_failed">Could not open Shizuku auto-start settings.</string>
     <string name="onboarding_mode_shizuku_root_backed_warning">Shizuku is currently started through root. Some banking and Play Integrity-strict apps can crash just because the root-backed Shizuku service is present. Tap here to switch AppManagerNG to ADB mode when possible.</string>
-    <string name="onboarding_mode_shizuku_android17_warning">Shizuku has reported compatibility issues on Android 17. If privileged actions fail or the app list is blank, use Wireless ADB pairing until Shizuku ships a fixed release. Tap here to start Wireless ADB setup.</string>
+    <string name="onboarding_mode_shizuku_android17_warning">Shizuku is not answering or has not authorized AppManagerNG on Android 17. If Shizuku cannot authorize apps on this build, use Wireless ADB pairing instead. Tap here to start Wireless ADB setup.</string>
     <string name="onboarding_mode_adb_wifi_title">Wireless ADB (Android 11+)</string>
     <string name="onboarding_mode_adb_wifi_summary">Shell access after one-time pairing.</string>
     <string name="onboarding_mode_adb_tcp_title">ADB over TCP</string>
@@ -3458,7 +3458,7 @@
     <string name="privilege_health_shizuku_user_service_unavailable">running, UserService unavailable</string>
     <string name="privilege_health_shizuku_authorized">authorized</string>
     <string name="privilege_health_shizuku_permission_required">permission required</string>
-    <string name="privilege_health_shizuku_android17_warning">Android 17 compatibility risk is still open; use Wireless ADB if Shizuku actions fail.</string>
+    <string name="privilege_health_shizuku_android17_warning">Shizuku is not answering or has not authorized AppManagerNG on Android 17; use Wireless ADB if Shizuku authorization fails.</string>
     <string name="privilege_health_shizuku_root_backed_warning">Shizuku is root-backed. Prefer ADB-backed Shizuku or AppManagerNG ADB mode when available to avoid banking-app and Play Integrity side effects.</string>
     <string name="privilege_health_shizuku_update_recommended">Update Shizuku to <xliff:g id="version" example="13.6.0">%1$s</xliff:g> or newer for Android 16 QPR1 and trusted-WLAN auto-start support.</string>
     <string name="privilege_health_shell_restricted_oplus">Connected with restricted shell permissions: install, freeze, force-stop, and cache/data actions remain available, while runtime permission edits are blocked by ColorOS/OxygenOS/Realme UI unless “Disable system optimization” (formerly “Disable permission monitoring”) is enabled in Developer options.</string>

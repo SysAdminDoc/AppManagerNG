@@ -363,13 +363,23 @@ public final class ShizukuBridge {
     @AnyThread
     public static boolean hasAndroid17CompatibilityRisk(@NonNull Context context) {
         return hasAndroid17CompatibilityRisk(Build.VERSION.SDK_INT, getInstalledVersionName(context),
-                MIN_ANDROID_17_COMPATIBLE_VERSION);
+                MIN_ANDROID_17_COMPATIBLE_VERSION, isBinderAlive(), hasPermission());
     }
 
     @VisibleForTesting
     static boolean hasAndroid17CompatibilityRisk(int sdkInt, @Nullable String versionName,
                                                  @Nullable String compatibleVersionName) {
+        return hasAndroid17CompatibilityRisk(sdkInt, versionName, compatibleVersionName, false, false);
+    }
+
+    @VisibleForTesting
+    static boolean hasAndroid17CompatibilityRisk(int sdkInt, @Nullable String versionName,
+                                                 @Nullable String compatibleVersionName,
+                                                 boolean binderAlive, boolean hasPermission) {
         if (sdkInt < ANDROID_17_SDK_INT) {
+            return false;
+        }
+        if (binderAlive && hasPermission) {
             return false;
         }
         if (compatibleVersionName == null) {

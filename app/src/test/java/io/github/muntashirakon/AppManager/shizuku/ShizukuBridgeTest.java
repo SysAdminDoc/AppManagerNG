@@ -35,6 +35,22 @@ public class ShizukuBridgeTest {
     }
 
     @Test
+    public void android17RiskJudgesByWhetherServerAnswersAndAuthorizesApp() {
+        // Server missing or binder dead -> warn
+        assertTrue(ShizukuBridge.hasAndroid17CompatibilityRisk(37, null, null, false, false));
+        assertTrue(ShizukuBridge.hasAndroid17CompatibilityRisk(37, "13.6.0", null, false, false));
+        // Binder alive but permission missing / request couldn't complete -> warn
+        assertTrue(ShizukuBridge.hasAndroid17CompatibilityRisk(37, "13.6.0", null, true, false));
+        assertTrue(ShizukuBridge.hasAndroid17CompatibilityRisk(37, null, null, true, false));
+        // Binder answers and NG holds permission -> no warning, even on 13.6.0 or compatible server
+        assertFalse(ShizukuBridge.hasAndroid17CompatibilityRisk(37, "13.6.0", null, true, true));
+        assertFalse(ShizukuBridge.hasAndroid17CompatibilityRisk(37, null, null, true, true));
+        assertFalse(ShizukuBridge.hasAndroid17CompatibilityRisk(37, "13.6.0", "13.7.0", true, true));
+        // Below API 37 -> never warn
+        assertFalse(ShizukuBridge.hasAndroid17CompatibilityRisk(36, "13.6.0", null, false, false));
+    }
+
+    @Test
     public void compareVersionNormalizesPrefixesAndSuffixes() {
         assertEquals(0, ShizukuBridge.compareVersion("v13.6.0.r1086.2650830c", "13.6.0"));
         assertTrue(ShizukuBridge.compareVersion("13.6.1", "13.6.0") > 0);

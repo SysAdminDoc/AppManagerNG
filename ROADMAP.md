@@ -505,13 +505,6 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
   Acceptance: rotating while a track plays leaves one dialog that keeps playing the same track from about the same spot. A test recreates the activity and finds one fragment with that tag.
   Complexity: S
 
-- [ ] P2: Judge Shizuku on Android 17 by whether the server answers
-  Why: NG warns every Shizuku user on Android 17 and points them at Wireless ADB, because `MIN_ANDROID_17_COMPATIBLE_VERSION` is null. That's right for the official 13.6.0, which shows an empty authorized-apps list there. It's noise for anyone on a Shizuku-API server that works, such as Porter's compatibility mode (SD Maid SE 2.2.0, 2026-09-29) or one of the forks awesome-shizuku lists.
-  Evidence: `shizuku/ShizukuBridge.java:50` and `:342-357`, `onboarding/OnboardingFragment.java:350`, `settings/PrivilegeHealthPreferences.java:345`. RikkaApps/Shizuku #2180 (25 upvotes) and #2681 (2026-11-11). r/ShizukuforAndroid 1xbl3af (2026-10-21) shows users split across forks.
-  Touches: `ShizukuBridge.java`, the two warning call sites, `onboarding_mode_shizuku_android17_warning` and `privilege_health_shizuku_android17_warning`, `ShizukuBridgeTest.java`.
-  Acceptance: on API 37 the warning shows when the server is missing, its binder is dead, or NG's permission request can't complete, and stays off when the binder answers and NG holds the permission. The copy names no third-party fork until the owner picks one (RESEARCH.md, Open Questions). `ShizukuBridgeTest` covers each case. Related: "Validate privileged-mode binding on Android 17".
-  Complexity: S
-
 - [ ] P2: Say why a work profile is out of reach in ADB mode
   Why: when a work profile sets `DISALLOW_DEBUGGING_FEATURES`, which managed profiles often do, Android refuses shell calls for that user. ADB mode then lists the main profile's apps and nothing from the work profile, with no reason. Upstream #2059 (2026-10-03, One UI 8.5, wireless ADB) is this report.
   Evidence: `UserController.handleIncomingUser` at android-16.0.0_r4 refuses shell for a user with that restriction. `users/Users.java`.
