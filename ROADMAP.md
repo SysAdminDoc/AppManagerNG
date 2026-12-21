@@ -403,6 +403,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Touches: Shizuku bridge diagnostics, Privilege Health, support bundle, binder-death classification, OEM fixture tests.
   Acceptance: a failed Shizuku operation records SDK, manufacturer, provider package and version, binder alive state, permission state, remote UID, and one stable failure code without device identifiers or command contents; Privilege Health distinguishes provider missing, permission denied, binder dead, incompatible provider, and operation failure; no open upstream patch is vendored by this item; tests redact user data and cover MediaTek or HyperOS signatures only as diagnostic inputs.
   Research 2026-11-13: realme's ColorOS 16 shell lacks `CREATE_VIRTUAL_DISPLAY` (ccch1mneyyy/dsh-Go #1153), and ColorOS 16 changed dumpsys output (Verlintas/NOIR #19). Both belong in the OEM codes, and fork discussion #5 is from a ColorOS 16 user.
+  Research 2026-12-21: ColorOS 16/17 renamed "Disable permission monitoring" to "Disable system optimization", and fork #180 reports both ADB and Shizuku fail to connect without it on ColorOS 17 even while `Shizuku-Next` connects over TCP; include this toggle state in OEM diagnostics.
   Complexity: S
 
 - [ ] P2: Keep UI Tracker focused and bound its event work
@@ -423,15 +424,6 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Complexity: M
 
 ## Audit Findings — 2026-09-25
-
-### P1
-
-- [ ] P1: Stop root restores from staging APKs in /data/local/tmp
-  Category: Security
-  Where: `app/src/main/java/io/github/muntashirakon/AppManager/backup/RestoreOp.java:570-600`; `app/src/main/java/io/github/muntashirakon/AppManager/utils/PackageUtils.java:107,990-1014`
-  Problem: In root mode a restore creates the APK files in /data/local/tmp as root and then extracts the backup into them by name. The shell user owns that folder, so it can replace a created file with a link between `createNewFile` and `TarUtils.extract`, and root writes the APK's bytes through it into any file on the device. It can also swap the finished APK before the install session reads it. `ensurePackageStagingDirectoryPrivileged` also resets the folder to 0711, which changes the shell user's own folder for no reason the restore needs.
-  Fix: Stage restore APKs in the app's private staging (`mStaging.newDirectory("apk-")`), which the root fallback already uses when /data/local/tmp isn't writable, and stop chmodding /data/local/tmp. Check the installer still reads a private path in root mode (it streams the files into the session).
-  Acceptance: WHEN a backup with APKs is restored in root mode, the system SHALL create and write no file in /data/local/tmp and SHALL leave its mode and owner as they were, and the restore SHALL still install the app. A test pins the staging folder, and a rooted emulator run with a link planted in /data/local/tmp confirms nothing writes through it.
 
 - [ ] P2 — Represent complete routes in Settings search
   Category: Navigation
@@ -550,6 +542,7 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
   Evidence: `PackageManagerShellCommand.java` at android-17.0.0_r1. `debloat/RootlessDebloat.java:33-63` builds `pm uninstall --user`. Callers: `batchops/BatchOpsManager.java:1211-1224` and `debloat/DebloaterActivity.java:480`. The freeze fallback at `DebloaterActivity.java:617` (`rootless_debloat_oem_disable_fallbacks`) covers a fixed OEM list only.
   Touches: `RootlessDebloat.java`, `BatchOpsManager.java`, `DebloaterActivity.java`, the removal ledger, host tests with a recorded refusal.
   Acceptance: on API 37 in ADB or Shizuku mode, a refused system app uninstall offers freeze for the same apps as an action on the result, records which action ran in the ledger, and doesn't count the refusal as a removal. API 36 and below behave as today. A host test feeds the API 37 failure text and checks the fallback.
+  Research 2026-12-21: `samolego/Canta` #423 (HyperOS 4.0 / Android 17) and #419 (OxygenOS/ColorOS Android 17) confirm shell (UID 2000) is refused for both `pm uninstall --user` and `pm disable-user`, while `Suspend` still works; when Disable is also refused, fall back to Suspend.
   Complexity: M
 
 - [ ] P2: Leave other tools' pauses alone
@@ -592,6 +585,7 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
   Evidence: Robolectric 4.17 or 4.18 (2026-11-13). gson 2.15.0 (2026-10-24), smali 3.0.10 (2026-08-20), zstd-jni 1.5.7-28 (2026-11-13), AndroidHiddenApiBypass 6.2 (2026-10-09), BouncyCastle 1.87 (2026-11-12). The test-only org.json 20251224 (`versions.gradle`) is inside GHSA-ghc9-756g-vrcv, fixed in 20260719, and 20260814 is the newest. It never ships in the APK, but the bump is free.
   Touches: `versions.gradle`, lockfiles, `gradle/verification-metadata.xml`, the backup round-trip tests, the reproducible-build check.
   Acceptance: each bump lands on its own with the unit suite and the backup round-trip tests green, and `scripts/verify-dependency-floor.sh` still passes at minSdk 23.
+  Research 2026-12-21: newer releases now available are `zstd-jni 1.6.0-2`, `org.json 20261213`, `Guava 33.8.0-android`, `androidx.window 1.5.1` (still minSdk 23), and `DependencyCheck 13.1.0`; `androidx.core 1.20.0`, `work 2.12.0`, `biometric 1.4.0`, and `webkit 1.18.0` now require minSdk 24 and stay pinned until the floor moves.
   Complexity: S
 
 - [ ] P2: Stop passing log messages in as format strings
@@ -719,6 +713,7 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
   Evidence: The Hacker News, 2026-10-02, quoting Google. `compat/AdvancedProtectionCompat.java` already reads the state. Privilege Health's row only mentions sideloading (`strings.xml:2966`). Toast history and the bubble say "Turn on the accessibility service" (`strings.xml:2159`, `:3419`). `res/xml/accessibility_service_config.xml` has no `isAccessibilityTool`, and it shouldn't get one, because NG isn't an assistive tool.
   Touches: `compat/AdvancedProtectionCompat.java`, `accessibility/NoRootAccessibilityService.java` (or one shared availability helper), the toast history and top-app bubble prompts, UI tracker's prompt, `settings/PrivilegeHealthPreferences.java`, strings, tests.
   Acceptance: first, on an API 37 image or phone with Advanced Protection on, record in the repo `CLAUDE.md` whether an already-enabled NG service is switched off or can only no longer be turned on. Then, on API 37+ with Advanced Protection on, Privilege Health's row names the features it stops (toast history, the bubble, UI tracker, no-root cache clearing), and those screens say Advanced Protection is the reason instead of sending the user to accessibility settings. With Advanced Protection off nothing changes. A Robolectric test drives the helper through on, off and unavailable.
+  Research 2026-12-21: `rushiranpise/Shizuku-Next` #319 confirms Advanced Protection grays out the accessibility toggle, and `d4rken-org/sdmaid-se` PR #2942 shows Android 17 Settings hides the storage "Clear cache" button from accessibility services even without Advanced Protection (requiring an ADB path when available).
   Complexity: S
 
 - [ ] P2: Find why some apps won't update through NG's installer but will through Android's
@@ -1169,6 +1164,7 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
   Why: Dhizuku 2.12.0 and later can run as a work profile's owner, and the request in discussion #5 came from ColorOS 16, where ADB permissions are restricted. Both paths are untested; the 2026-11-22 walk ran Dhizuku 2.13.0 as device owner on a single-user API 35 emulator.
   Evidence: `dhizuku/DhizukuOps.java` `canRun` only allows the current user; `apk/installer/InstallerPrivilegeCascade.java` uses Dhizuku for the current user or a single-user device.
   Acceptance: in a work profile with Dhizuku as profile owner, NG running in that profile hides, suspends, grants and installs through Dhizuku, and NG in the main profile says Dhizuku isn't available there; on a ColorOS 16 phone (a user report counts) the same operations work in No root mode.
+  Research 2026-12-21: `wxxsfxyzm/InstallerX-Revived` #971 reports Dhizuku in profile-owner mode hanging installs indefinitely; pair this device check with the `Dhizuku-API 2.8.0` timeout/error listener item below.
   Complexity: S
 
 ## Found During the v0.9.0 Release (2026-11-22)
@@ -1301,3 +1297,202 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
   Touches: `scripts/update_definitions.py`, the release procedure.
   Acceptance: every release ships lists refreshed from their sources, and the release notes say which lists changed.
   Complexity: S
+
+## Research-Driven Additions (2026-12-21)
+
+Sources and reasoning: RESEARCH.md (2026-12-21).
+
+### P1
+
+- [ ] P1 — Upgrade Gradle wrapper from 9.9.1 to 9.9.4 for six security advisories
+  Why: Gradle `9.9.1` is inside six high/critical advisories published 2026-11-19 and 2026-12-10, including `GHSA-7f7r-77ff-fr6f` (dependency verification skips transitive snapshot dependencies) and `GHSA-35pj-rg5r-8rpv` (daemon registry creation race).
+  Evidence: `gradle/wrapper/gradle-wrapper.properties:4` (`gradle-9.9.1-bin.zip`); Gradle advisories `GHSA-586q-8676-p43g`, `GHSA-882j-w269-vr32`, `GHSA-7f7r-77ff-fr6f`, `GHSA-35pj-rg5r-8rpv`, `GHSA-99wf-vhq9-wm2x`, `GHSA-4mf6-7pm2-6wm8` (all patched in `9.9.4`, published `2026-12-10`).
+  Touches: `gradle/wrapper/gradle-wrapper.properties`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/verification-metadata.xml` if needed.
+  Acceptance: `gradle-wrapper.properties` pins `gradle-9.9.4-bin.zip` with its official SHA-256, `scripts/release_gate.py` passes unit tests and reproducible builds, and no open Gradle advisory affects the pinned wrapper.
+  Complexity: S
+
+- [ ] P1 — Add missing Linux aapt2-9.3.3 checksum to dependency verification metadata (PR #182)
+  Why: `gradle/verification-metadata.xml` records only `aapt2-9.3.3-15703166-windows.jar`, breaking Gradle verification on Linux contributor machines and `.github/workflows/pr-check.yml` (`ubuntu-latest`).
+  Evidence: `gradle/verification-metadata.xml:3034-3041`; `.github/workflows/pr-check.yml:21`; open fork PR `#182` (`2026-12-21`).
+  Touches: `gradle/verification-metadata.xml`, AGP bump verification notes.
+  Acceptance: `aapt2-9.3.3-15703166-linux.jar` (verified against Google Maven's `.sha256`) is present in `gradle/verification-metadata.xml`, and `.github/workflows/pr-check.yml` passes dependency verification on `ubuntu-latest`.
+  Complexity: S
+
+- [ ] P1 — Guard secondary processes against WorkManager and main-process startup hooks (#148)
+  Why: `AppManager.onCreate()` registers `AutoFreezeOnLockReceiver` and schedules WorkManager jobs outside `PackageEventSync.isMainProcess(this)`, so `:audio_player` receives `ACTION_SCREEN_ON` and crashes with `IllegalStateException: WorkManager is not initialized properly`.
+  Evidence: fork `#148` (`2026-12-09`, stack trace); `AppManager.java:95,105-109,114`; `AndroidManifest.xml:1699` (`:audio_player`), `:1947` (`:thumbnails`); `apk/behavior/AutoFreezeOnLockReceiver.java:25-26,45-47`.
+  Touches: `AppManager.java`, `apk/behavior/AutoFreezeOnLockReceiver.java`, unit tests.
+  Acceptance: `AutoFreezeOnLockReceiver` registration and startup WorkManager schedulers run only in the main process, `AutoFreezeOnLockReceiver.cancel()` safely no-ops when WorkManager is uninitialized or auto-freeze is disabled, and a host test verifies `ACTION_SCREEN_ON` in a non-main process does not throw.
+  Complexity: S
+
+- [ ] P1 — Handle SecurityException on NetworkPolicyManagerCompat.getUidPolicy() in Shizuku mode (#179)
+  Why: `NetworkPolicyManagerCompat.getUidPolicy()` catches only `RemoteException`, so when a Shizuku/ADB context lacks `MANAGE_NETWORK_POLICY` on Android 14+, App Details crashes with an unhandled `SecurityException`.
+  Evidence: fork `#179` (`2026-12-14`, stack trace in `INetworkPolicyManager$Stub$Proxy.getUidPolicy`); `compat/NetworkPolicyManagerCompat.java:93-99`; callers `details/info/AppInfoViewModel.java:458`, `details/info/AppInfoFragment.java:757`, `main/MainActivity.java:640`, `permissions/SpecialAccessCatalog.java:540,553`.
+  Touches: `compat/NetworkPolicyManagerCompat.java`, `AppInfoViewModel.java`, `AppInfoFragment.java`, `SpecialAccessCatalog.java`, unit tests.
+  Acceptance: `SecurityException` from `getUidPolicy()` and `setUidPolicy()` is caught and surfaced as unavailable rather than crashing, App Details loads all remaining sections, and unit tests cover `SecurityException` on both read and write paths.
+  Complexity: S
+
+- [ ] P1 — Fix Zstandard backup crash and clear stuck progress notifications on fatal errors (#132)
+  Why: Creating a backup with Zstandard compression crashes silently on affected devices and leaves a stuck progress notification that loops on retry, while gzip and bzip2 succeed on the same app.
+  Evidence: fork `#132` (`2026-12-07`, Android 14 arm64-v8a Root); `app/build.gradle:374` (`zstd-jni:1.5.7-11@aar`, no keep rules in `app/proguard-rules.pro`); `utils/TarUtils.java:321,338`; `luben/zstd-jni` releases through `v1.6.0-2` with JNI boundary fixes (`#451`, `#452`, `#454`).
+  Touches: `app/proguard-rules.pro`, `versions.gradle` (`zstd-jni`), `utils/TarUtils.java`, `batchops/BatchOpsService.java`, backup tests.
+  Acceptance: a release-shrunk build creates and restores a Zstandard backup on device/emulator without crashing, `LinkageError`/`UnsatisfiedLinkError` in `TarUtils` is caught and recorded as a failed backup, and `BatchOpsService` clears or marks failed its progress notification on fatal error.
+  Complexity: M
+
+- [ ] P1 — Null-guard Uri.getLastPathSegment() in LiveData observers and path helpers (#128)
+  Why: Unchecked `uri.getLastPathSegment()` calls throw `NullPointerException` when a `LiveData` observer or document-picker callback receives a null `Uri`.
+  Evidence: fork `#128` (`2026-12-06`, stack trace in `androidx.lifecycle` observer -> `Uri.getLastPathSegment()`); `viewer/audio/AudioPlayerViewModel.java:140,157`, `androidx/documentfile/provider/DocumentFileUtils.java:40`, `apk/installer/InstallSessionDetails.java:79`, `utils/StorageUtils.java:96`.
+  Touches: all `Uri.getLastPathSegment()` call sites and `LiveData` observers receiving nullable `Uri`/`Path`, unit tests.
+  Acceptance: no production `LiveData` observer or path helper invokes `getLastPathSegment()` on an unchecked `Uri`, and Robolectric tests emitting null `Uri` values complete without throwing `NullPointerException`.
+  Complexity: S
+
+### P2
+
+- [ ] P2 — Fix ColorOS 17 ADB and Shizuku connection when "Disable system optimization" is off (#180)
+  Why: On ColorOS 16/17 (and OxygenOS/Realme UI), turning on "Disable system optimization" breaks Bluetooth sharing and stock APK installs, yet AppManagerNG fails to connect in both ADB and Shizuku modes without it even while `Shizuku-Next` connects over TCP.
+  Evidence: fork `#180` (`2026-12-16`, OPPO Find X9 Pro ColorOS 17); `rushiranpise/Shizuku-Next`; `servermanager/LocalServerManager.java`, `shizuku/ShizukuBridge.java`.
+  Touches: `servermanager/LocalServerManager.java`, `shizuku/ShizukuBridge.java`, `settings/PrivilegeHealthPreferences.java`, OEM diagnostic tests.
+  Acceptance: identify the exact blocked step in ADB and Shizuku modes when the toggle is off, adopt a launch/binder path that connects without the toggle where OS policy allows (or report the exact failing step and "Disable system optimization" toggle name in Privilege Health when blocked), with unit tests for the failure classification.
+  Complexity: M
+
+- [ ] P2 — Fix Debloater filter logic when only one filter category is selected (#134)
+  Why: `DebloaterViewModel.filter()` rejects all packages whenever a user selects a List without a Removal type (or a Removal type without a List), displaying a false empty list.
+  Evidence: fork `#134` (`2026-12-07`); `debloat/DebloaterViewModel.java:448-480`.
+  Touches: `debloat/DebloaterViewModel.java`, `DebloaterViewModelTest`.
+  Acceptance: list filters apply only when at least one `FILTER_LIST_*` bit is set and removal filters apply only when at least one `FILTER_REMOVAL_*` bit is set; unit tests cover single-category selections across List, Removal, and App-State groups.
+  Complexity: S
+
+- [ ] P2 — Break No-root Force Stop back-navigation loop and fix App Details process-kill restore (#126)
+  Why: Canceling No-root Force Stop in system App Info re-launches Settings in an endless loop, returning to App Details after process death shows an empty `...` screen, Providers/Services Root-only filters disagree with button states, and the "OS reverted your change" dialog text is non-selectable.
+  Evidence: fork `#126` (`2026-12-06`); `details/info/AppInfoFragment.java:2284-2289`; `details/AppDetailsActivity.java`; `details/AppDetailsComponentsFragment.java`.
+  Touches: `AppInfoFragment.java`, `accessibility/NoRootAccessibilityService.java`, `AppDetailsActivity.java`, `AppDetailsComponentsFragment.java`, revert-alert dialog, Robolectric tests.
+  Acceptance: pressing Back from system App Info returns once to App Info without relaunching Settings; `AppDetailsActivity` restores the target package from saved state after process death or exits cleanly; Providers/Services Root-only filter matches button enabled state in Root mode; the revert dialog text is selectable; tests cover all four fixes.
+  Complexity: M
+
+- [ ] P2 — Quick-sync changed packages before reading the main app list (PR #181, #138)
+  Why: Pull-to-refresh reads the stale Room database and queues a slow full refresh in the background, so installed, updated, frozen, or uninstalled apps do not appear until minutes later in root mode, and an empty initial DB with no filters stays blank.
+  Evidence: open fork PR `#181` (`2026-12-21` by `yashikada`); fork `#138` (`2026-12-07`); `db/utils/AppDb.java`, `main/MainViewModel.java`.
+  Touches: `db/utils/AppDb.java`, `main/MainViewModel.java`, unit tests.
+  Acceptance: before emitting the main list, a lightweight package scan without component or signature flags syncs added, removed, and changed rows into Room while leaving the full background refresh intact, and an empty database with no active filters triggers a refresh automatically; host tests verify delta detection.
+  Complexity: M
+
+- [ ] P2 — Enable silent self-updates in No-root mode on Android 12+ via setAppPackageName (#178)
+  Why: AppManagerNG declares `UPDATE_PACKAGES_WITHOUT_USER_ACTION` and calls `setRequireUserAction(USER_ACTION_NOT_REQUIRED)`, but never calls `sessionParams.setAppPackageName()`, so Android 12+ always forces a confirmation dialog even for updates to packages AppManagerNG installed.
+  Evidence: fork `#178` (`2026-12-13`); `AndroidManifest.xml:154`; `apk/installer/PackageInstallerCompat.java:1204-1275`.
+  Touches: `apk/installer/PackageInstallerCompat.java`, installer unit tests.
+  Acceptance: `createSession` sets `sessionParams.setAppPackageName(packageName)` on API 31+ for single-package installs/updates while preserving signer-pin checks, and a unit test verifies both `setAppPackageName` and `USER_ACTION_NOT_REQUIRED` on `SessionParams`.
+  Complexity: S
+
+- [ ] P2 — Fix Running Apps overflow menu in No-root mode and restore PPID/SELinux metadata visibility (#174, #175)
+  Why: Tapping a process row's three-dot menu in No-root mode silently does nothing when every privileged action is hidden, while `item_running_app.xml` hides `selinux_context` and `RunningAppsAdapter` omits `ppid` from displayed text.
+  Evidence: fork `#174` and `#175` (`2026-12-11`); `runningapps/RunningAppsAdapter.java:261-264,290-330`; `res/layout/item_running_app.xml:81,100,124`.
+  Touches: `RunningAppsAdapter.java`, `item_running_app.xml`, `strings.xml`, Robolectric adapter tests.
+  Acceptance: the overflow menu always offers applicable No-root actions (such as Open App Details / Copy PID) or hides the overflow button when zero actions apply, and process rows display PID, PPID, and SELinux context when available (with a clear placeholder when restricted); tests cover No-root and Root rows.
+  Complexity: S
+
+- [ ] P2 — Fix infinite loading spinner in App Usage details dialog (#173)
+  Why: `AppUsageDetailsDialog` sets `displayLoaderByDefault() = true` and hides the loader only via `view.postDelayed(mFinishLoadingRunnable, 300)` at the end of `onBodyInitialized()`, so any early error or detached view leaves the spinner stuck indefinitely.
+  Evidence: fork `#173` (`2026-12-11`); `usage/AppUsageDetailsDialog.java:64-66,69-152`.
+  Touches: `usage/AppUsageDetailsDialog.java`, `usage/AppUsageActivity.java`, Robolectric dialog test.
+  Acceptance: `onBodyInitialized()` unconditionally clears the loader on completion or error without depending on a delayed runnable, handles partial/null `PackageUsageInfo` and `SecurityException` gracefully, and a Robolectric test verifies the loader dismisses in success and error cases.
+  Complexity: S
+
+- [ ] P2 — Recognize Android 17 QPR2 REASON_MEMORY_LIMITER (17) in Exit History
+  Why: Android 17 QPR2 (API 37.2) reports memory-limiter kills via `ApplicationExitInfo.getReason() == 17` (`REASON_MEMORY_LIMITER`) without requiring `"MemoryLimiter:AnonSwap"` in `getDescription()`, which `AppInfoFragment.getExitReasonLabel()` currently renders as unknown reason `17`.
+  Evidence: `https://developer.android.com/about/versions/17/behavior-changes-all`; `details/info/AppInfoFragment.java:3079-3081,3116-3156`; `details/info/ExitHistoryDiagnostics.java:21,64-66`.
+  Touches: `details/info/AppInfoFragment.java`, `details/info/ExitHistoryDiagnostics.java`, `ExitHistoryDiagnosticsTest`.
+  Acceptance: both `reason == 17` and the legacy `"MemoryLimiter"` description marker map to `R.string.exit_reason_memory_limiter`, and unit tests cover API 37.0/37.1 description-only records and API 37.2 reason-17 records with empty descriptions.
+  Complexity: S
+
+- [ ] P2 — Record single-app network policy changes from App Info in Operation History (#141)
+  Why: Changing an app's network policy from the main list batch action records an Operation History entry, whereas changing it from App Info records only a mutation image and shows a toast with no history entry.
+  Evidence: fork `#141` (`2026-12-07`, by `zputnyq`); `details/info/AppInfoFragment.java:797-808`.
+  Touches: `details/info/AppInfoFragment.java`, `history/ops/`, Robolectric test.
+  Acceptance: saving a network policy change in App Info records a completed or failed entry in Operation History with the package, user, and policy flags, verified by a host test.
+  Complexity: S
+
+- [ ] P2 — Fix "Open in Privacy Dashboard" intent and fallback copy on Android 12–16 (#137)
+  Why: `openPrivacyDashboardForInspectedPackage()` attaches a `package:` URI to `ACTION_REVIEW_PERMISSION_USAGE`, which PermissionController rejects, falling into a catch block that displays a false "requires Android 12+" toast on Android 14.
+  Evidence: fork `#137` (`2026-12-07`, Android 14 API 34); `details/AppDetailsPermissionsFragment.java:468-475`.
+  Touches: `details/AppDetailsPermissionsFragment.java`, `strings.xml`, Robolectric intent test.
+  Acceptance: on API 31+, the intent launches Privacy Dashboard without an invalid `package:` data URI, and if no handler resolves on API 31+, the fallback toast reports that Privacy Dashboard is unavailable on this device rather than claiming Android 12+ is required.
+  Complexity: S
+
+- [ ] P2 — Fix Checksum screen duplicate OIDs, broken Haraka hashes, and silent clipboard verification (#156)
+  Why: `ChecksumsDialogFragment.getAlgorithms()` exposes raw BouncyCastle OID aliases alongside canonical names and includes fixed-input `Haraka-256`/`Haraka-512` digests that fail on arbitrary files, while tapping clipboard verify with non-hash text gives zero feedback.
+  Evidence: fork `#156` (`2026-12-10`); `fm/dialogs/ChecksumsDialogFragment.java:101-116,154-175`.
+  Touches: `fm/dialogs/ChecksumsDialogFragment.java`, `strings.xml`, unit tests.
+  Acceptance: `getAlgorithms()` filters out numeric/`OID.*` duplicate aliases and fixed-block Haraka digests, and tapping Verify from clipboard always reports matched algorithm, mismatch, or no valid hash on clipboard; unit tests pin both.
+  Complexity: S
+
+- [ ] P2 — Keep existing home screen shortcuts pointing to AppManagerNG when changing app icon (#129)
+  Why: Switching launcher icon aliases in Settings turns pre-existing home screen shortcuts into File Manager shortcuts and reverting to default does not repair them.
+  Evidence: fork `#129` (`2026-12-06`); `main/LauncherIconAliasPlan.java`, `AndroidManifest.xml`.
+  Touches: `AndroidManifest.xml`, `main/LauncherIconAliasPlan.java`, icon-switching settings, Robolectric test.
+  Acceptance: switching launcher icon aliases enables the target alias cleanly without redirecting pinned shortcuts to `FmActivity`, and warns users on launchers that drop pinned shortcuts when disabling an alias; unit tests verify component enablement order.
+  Complexity: M
+
+### P3
+
+- [ ] P3 — Upgrade AGP from 9.3.3 to 9.5.3 (and track 9.6.0 stable for Kotlin 2.5.0)
+  Why: AGP `9.5.3` is the current stable API 37 line and adds `android.newDsl.optOut` preparation for AGP 10's mandatory Variant API, while `AGP 9.6.0-rc01` moves built-in Kotlin to `2.5.0` (which will allow dropping `CVE-2026-53914` from `config/owasp-suppressions.xml`).
+  Evidence: Google Maven `com.android.tools.build:gradle` (`9.5.3` stable, `9.6.0-rc01` POM with `kotlin-gradle-plugin:2.5.0`); `developer.android.com/build/releases/agp-9-4-0-release-notes`, `agp-9-5-0-release-notes`; `versions.gradle:14`; `config/owasp-suppressions.xml:83-85`.
+  Touches: `versions.gradle`, `gradle/verification-metadata.xml` (both Linux and Windows `aapt2`), `buildscript-gradle.lockfile`, `config/owasp-suppressions.xml` (on `9.6.0` stable).
+  Acceptance: unit tests and the reproducible release gate pass on AGP `9.5.3` with both Linux and Windows `aapt2` hashes verified; once `9.6.0` releases stable, moving to `9.6.0` removes the `CVE-2026-53914` suppression cleanly.
+  Complexity: S
+
+- [ ] P3 — Fix EUPL-1.2 misdetection as GPL-3.0 and allow viewing/copying APK license files (#149)
+  Why: `LicenseDetector.identify()` lacks EUPL rules so `eupl-1.2.txt`'s GPL-3 compatibility clause triggers a false `GPL-3.0` match, and users cannot open or copy detected license files from "Inside the APK".
+  Evidence: fork `#149` (`2026-12-09`); `details/info/LicenseDetector.java:95-160`.
+  Touches: `details/info/LicenseDetector.java`, `details/info/AppInfoFragment.java`, `LicenseDetectorTest`.
+  Acceptance: `LicenseDetector` matches `EUPL-1.1`/`EUPL-1.2` (plus `BSL-1.0`, `Zlib`, `CC0-1.0`, `Unlicense`, `EPL-2.0`, `0BSD`) before generic GPL mentions so `eupl-1.2.txt` reports `EUPL-1.2`, tapping a license entry opens it in the built-in viewer, and unit tests pin each added rule.
+  Complexity: S
+
+- [ ] P3 — Fix Code Editor dark-theme invisible character contrast and JSON syntax highlighting (#143)
+  Why: Invisible/control character markers are unreadable against dark backgrounds, and `.json` files highlight brackets without applying token syntax colors.
+  Evidence: fork `#143` (`2026-12-08`); `editor/EditorThemes.java`, `editor/Languages.java`.
+  Touches: `editor/EditorThemes.java`, `editor/Languages.java`, TextMate JSON grammar/scope assets, editor unit tests.
+  Acceptance: invisible-character markers maintain legible contrast in dark and pure-black themes, `.json` files color keys, strings, numbers, and booleans distinctly, and unit tests verify dark-theme marker contrast and JSON grammar loading.
+  Complexity: S
+
+- [ ] P3 — Fix File Manager legacy icon, archive "Analyze" label, `.ogg` playback, and Hex Viewer scrollbar (#157, #158)
+  Why: `FmActivity` displays the legacy upstream icon in Recents, archives show "Analyze" instead of "Open archive", the built-in audio player fails on `.ogg` files, and the Hex Viewer hides its horizontal scrollbar in portrait mode.
+  Evidence: fork `#157` and `#158` (`2026-12-10`); `AndroidManifest.xml`, `fm/`, `viewer/audio/AudioPlayerViewModel.java`, Hex Viewer layout.
+  Touches: `AndroidManifest.xml`, `fm/`, `viewer/audio/`, Hex Viewer layout, `strings.xml`, unit tests.
+  Acceptance: `FmActivity` displays AppManagerNG's icon, archive Open-With labels read as opening an archive, valid `.ogg` fixtures prepare and play (or report a clear unsupported-codec error), and Hex Viewer keeps its horizontal scrollbar visible in portrait orientation.
+  Complexity: S
+
+- [ ] P3 — Bound DEX scanner memory with a fixed-size Bloom filter for large multi-DEX APKs
+  Why: Scanning large multi-DEX APKs retains unbounded class/superclass sets in memory, increasing OOM risk on constrained devices; Blocker `v3.0.7105` solved this with a fixed 2 MiB negative-membership Bloom filter and lazy verification.
+  Evidence: `lihenggui/blocker` PR `#1759` (`2026-12-19`, `v3.0.7105`); `scanner/ScannerViewModel.java`, `dex/DexClasses.java`.
+  Touches: `scanner/`, `dex/`, large-APK scanner unit tests.
+  Acceptance: auxiliary DEX scanner tracking structures stay bounded under a fixed memory ceiling on multi-DEX fixture APKs while preserving identical tracker and library matches across the existing scanner test suite.
+  Complexity: M
+
+- [ ] P3 — Upgrade Dhizuku-API to 2.8.0 and surface structured user-service bind errors
+  Why: `Dhizuku-API 2.7.0` gives no typed timeout or rejection callback when binding user services (seen hanging in `InstallerX-Revived #971`), whereas `2.8.0` (`2026-11-26`) adds `DhizukuUserServiceErrorListener` and client-side `timeoutMs`.
+  Evidence: `iamr0s/Dhizuku-API` `v2.8.0` (`2026-11-26`); `wxxsfxyzm/InstallerX-Revived #971` (`2026-12-20 EST`); `versions.gradle:28`; `dhizuku/DhizukuSession.java`.
+  Touches: `versions.gradle`, `gradle/verification-metadata.xml`, `dhizuku/`, `settings/PrivilegeHealthPreferences.java`, Dhizuku unit tests.
+  Acceptance: `Dhizuku-API` is upgraded to `2.8.0`, binds pass an explicit timeout and error listener mapping `TIMEOUT`, `REJECTED`, `START_FAILED`, `DIED`, and `SERVER_DIED` to user-visible diagnostics, and host tests cover each error state.
+  Complexity: S
+
+- [ ] P3 — Add an opt-in "Reduce tab and screen animations" accessibility setting (upstream #2084)
+  Why: Rapid `ViewPager2` tab slides in App Details cause motion discomfort on large displays/TVs and when jumping across non-adjacent tabs, with no in-app switch independent of system animator scale.
+  Evidence: upstream `MuntashirAkon/AppManager #2084` (`2026-12-08`); `details/AppDetailsActivity.java`.
+  Touches: Appearance preferences, `details/AppDetailsActivity.java`, Robolectric preference/navigation test.
+  Acceptance: a "Reduce animations" setting in Appearance (also honoring system `ANIMATOR_DURATION_SCALE == 0`) jumps directly between App Details tabs (`setCurrentItem(pos, false)`), verified by a Robolectric test.
+  Complexity: S
+
+- [ ] P3 — Add space-for-underscore AppOps search and list declared-but-unrecorded AppOps
+  Why: Searching `run in background` misses `RUN_IN_BACKGROUND`, and permissions an app declares whose AppOp has never been recorded yet can be absent from the AppOps tab until first invocation.
+  Evidence: `1zumiii/AppOpsNext` `v1.7.2` (`2026-12-16`) and `#39` (`2026-12-11`); `details/AppDetailsPermissionsFragment.java`, `details/AppDetailsViewModel.java`.
+  Touches: AppOps search filter and list builder in `details/`, unit tests.
+  Acceptance: AppOps search treats spaces and underscores as equivalent, declared permissions with mapped AppOps appear before first runtime recording with their default mode, and unit tests cover both behaviors.
+  Complexity: S
+
+- [ ] P3 — Support root-mode Play-UID install sessions for Android 17 installer attribution (upstream #2085, fork #86/#109)
+  Why: Standard installer-package spoofing (`-i com.android.vending`) reads back as `null` on Android 13–17, whereas creating and committing the `pm install` session as `com.android.vending`'s UID in root mode sets both installer and initiating package cleanly on Android 17.
+  Evidence: upstream `MuntashirAkon/AppManager #2085` (`2026-12-09`, verified on Android 17 SDK 37); fork `#86` (`2026-11-24`), `#109` (`2026-11-25`); `trinadhthatakula/Thor` `v1.98.3`–`v1.99.0` (`2026-12-18`).
+  Touches: `apk/installer/PackageInstallerCompat.java`, `apk/installer/InstallerOptions.java`, root-mode installer tests.
+  Acceptance: in root mode only, when the user selects an installed store as installer package on API 33+, the opt-in UID-scoped `pm install-create`/`install-write`/`install-commit` path runs as that store's UID (falling back cleanly if the store is absent), covered by host command tests and a rooted Android 17 check.
+  Complexity: M

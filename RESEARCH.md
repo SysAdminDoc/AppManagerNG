@@ -1,209 +1,195 @@
-# Research: AppManagerNG
-
-Date: 2026-11-14. Replaces all prior research.
-Reviewed source: `main` at 7ff61d2c3. Latest published release: v0.7.0 (2026-11-08). Upstream App Manager's latest release is still v4.1.1 (2026-09-04), and its master was read through dc4154f4c (2026-11-03).
+<!-- SPDX-License-Identifier: GPL-3.0-or-later OR CC-BY-SA-4.0 -->
+# Research — AppManagerNG
+Date: 2026-12-21 — replaces all prior research.
 
 ## Executive Summary
+AppManagerNG (`SysAdminDoc/AppManagerNG`, GPL-3.0-or-later, Java + Android Views, `minSdk 23`, `targetSdk 36`, `compileSdk 37`, latest published release `v0.10.0` / `versionCode 36` on `2026-12-06`, `main` at `745af97ea` on `2026-12-18`) is a hardened, offline-first continuation of `MuntashirAkon/AppManager` (`v4.1.1`, last commit `dc4154f4c` on `2026-11-03`). Since the `2026-11-14` research pass, AppManagerNG shipped three major releases (`v0.8.0`–`v0.10.0`), lifted `minSdk` from 21 to 23 (`2026-12-18`), landed Dhizuku support, signer pins, LAN sync, notification filtering, community language files, isolated sandbox installs, and Android 15+ Recent starts (`Verified`). Its strongest advantage over single-purpose competitors is combining deep inspection, backup/restore, component/tracker blocking, installer hardening, and rootless privilege paths in one reproducible, offline-default codebase. The highest-value direction now is stabilizing the post-`v0.10.0` bug cluster (109 open fork issues including six reproducible crashes/hangs), closing six Gradle `9.9.1` security advisories via `9.9.4`, fixing the broken Linux verification build (`PR #182`), and keeping pace with Android 17 QPR2 (`REASON_MEMORY_LIMITER`) and OEM shell lockouts (ColorOS 17, HyperOS 4.0).
 
-AppManagerNG is an offline-first Android package manager that continues upstream App Manager. It works through root, ADB, Shizuku, Dhizuku or no-root, and pairs deep package inspection with guarded changes, backups and an audit trail. The 2026-11-13 pass put Android 17 at the center, and most of that work has since landed or been checked: Shizuku binds on the S25 at API 37, and the foreground-start and audio player crashes are fixed (75e985848, 618c7296d). This pass found the next weak spot somewhere less visible, in the build toolchain behind the reproducible release promise. The Gradle wrapper sits inside six published Gradle advisories, and the pinned AGP lacks an R8 fix for non-deterministic dex output, the very property the byte-identical release gate rests on. Beyond that, Android 17's Advanced Protection quietly takes NG's accessibility features away, one Local sync user can't update about eight apps through NG's installer, and NG's translations stopped at the fork while upstream's kept coming.
-
-Top opportunities, in priority order:
-
-1. **Verified, P1:** move the Gradle wrapper from 9.7.0 to 9.9.1. Six advisories cover 9.7.0, and five of them reach this build (daemon deserialization, registry trust, port squatting, a repository that fails SSL staying enabled).
-2. **Verified, P1:** move AGP from 9.3.1 to 9.3.3 for its R8 fixes: non-deterministic dex and mapping output (#554586985), dex that fails verification and crashes on launch (#485558707), and an outliner VerifyError (#551348855).
-3. **Likely, P2:** say when Android 17's Advanced Protection has taken NG's accessibility service away. Toast history, the top-app bubble, UI tracker and no-root cache clearing all depend on it, and NG's Advanced Protection row only talks about sideloading.
-4. **Verified report, P2:** find out why WhatsApp and about seven other apps fail to update through NG's installer but install through Android's (fork #22, 2026-11-09).
-5. **Verified, P2:** bring in the translations upstream's Weblate added after the fork. About 2,100 strings whose English NG never changed are translated upstream and missing here, 1,085 of them Swedish (NG has 44 Swedish strings), and 366 more have been revised upstream.
-6. **Verified, P3:** say in words, and to TalkBack, when a component is disabled outside NG. Today the switch reads "Component allowed" and only a stroke color tells the difference (upstream #2071, #2072).
-7. **Verified, P3:** sort the app list by cache size (upstream #1524). The getter already exists.
-8. **Verified, P3:** offer to put an app's saved blocking rules back when it's reinstalled (AppOpsNext 1.6.7 restores settings after a reinstall).
+Top opportunities in priority order:
+1. **Upgrade Gradle wrapper to `9.9.4`** to close six high/critical advisories affecting `9.9.1`, including `GHSA-7f7r-77ff-fr6f` (transitive snapshot verification bypass) and `GHSA-35pj-rg5r-8rpv` (daemon registry race) (`Verified`).
+2. **Restore Linux/CI dependency verification (`PR #182`)** by adding the missing `aapt2-9.3.3-15703166-linux.jar` SHA-256 to `gradle/verification-metadata.xml` (`Verified`).
+3. **Eliminate the four active post-`v0.10.0` crashes** (`#148` `:audio_player` WorkManager crash on `SCREEN_ON`, `#179` Shizuku `NetworkPolicyManager.getUidPolicy()` `SecurityException`, `#132` Zstandard backup crash + stuck notification, `#128` null `Uri.getLastPathSegment()`) (`Verified`).
+4. **Fix high-visibility functional bugs on `v0.10.0`** (`#134` Debloater single-category empty list, `#126` No-root Force Stop back loop and process-death restore, `#173` App Usage infinite spinner, `#174`/`#175` Running Apps empty No-root menu and hidden PPID/SELinux, `#129` icon switch hijacking shortcuts, `#137` Privacy Dashboard intent, `#141` App Info net policy history gap, `#156` Checksum OID duplicates and broken Haraka) (`Verified`).
+5. **Unblock Android 17 OEM rootless paths** — ColorOS 17 ADB/Shizuku failure without "Disable system optimization" (`#180`), HyperOS 4.0 / ColorOS 17 rejecting both `uninstall` and `disable-user` while allowing `Suspend` (`samolego/Canta #423`, `#419`), and `Dhizuku-API 2.8.0` bind timeouts (`wxxsfxyzm/InstallerX-Revived #971`) (`Verified`).
+6. **Land quick-sync main-list loading (`PR #181`)** and **No-root silent self-updates (`#178`)** via `SessionParams.setAppPackageName()` (`Verified`).
+7. **Support Android 17 QPR2 `REASON_MEMORY_LIMITER` (`17`)** in `AppInfoFragment.getExitReasonLabel()` and prepare for the `AGP 9.5.3` -> `9.6.0` (Kotlin `2.5.0`) transition (`Verified`).
 
 ## Product Map
-
-### Core workflows
-
-- Inventory and search apps, then inspect identity, signing, permissions, AppOps, special app access, components, trackers, native libraries, storage, usage and exit reasons.
-- Change package, permission, AppOps, component, freeze, suspend, archive and debloat state through any access mode, one app or a batch at a time, with profiles, routines and previews.
-- Install APKs and split bundles through a queue with signer, ABI and permission-change preflight, and move apps between phones with Local sync (`sync/lan/`).
-- Back up and restore app data on demand or on a schedule with charging and network conditions (`backup/schedule/AutoBackupScheduler.java:184-185`).
-- Watch the device: permission watcher with instant revoke, App Change Feed, notification filter and history, toast history, top-app and overlay history, logcat, terminal and file manager.
-
-### User personas
-
-- Privacy-minded users who want evidence before changing permissions or AppOps.
-- Power users managing many packages, users and profiles, often without root.
-- Users chasing adware or noisy apps (fork #26, #27, #32).
-- People keeping two or more phones in step (fork #22).
-
-### Platforms and distribution
-
-- Android API 21 through 37 (compile 37, target 36), Java and Android Views, Material 1.13. AGP 9.3.1 and Gradle 9.7.0 (`versions.gradle:14`, `gradle/wrapper/gradle-wrapper.properties`).
-- `floss` and `full` flavors as signed universal APKs on GitHub Releases. Each release is built twice and published only when the APKs and R8 mappings are byte-identical (README, `scripts/release_gate.py`).
-
-### Key integrations and data flows
-
-- Privileged calls go from `settings/Ops.java` to the local server and binder services. ADB uses libadb-android 3.1.1 against 127.0.0.1, Shizuku uses Shizuku-API 13.1.5, root uses libsu 6.0.0. Dhizuku-API 2.7.0 runs hide, suspend, runtime permission, clear-data, install and uninstall calls through Dhizuku next to any mode (`dhizuku/`).
-- The server process sends its status and relay broadcasts through an NG package context (`server/.../BroadcastSender.java`, `ipc/RootServiceServer.java:143-153`).
-- One AccessibilityService (`accessibility/NoRootAccessibilityService.java`) feeds toast history, the top-app bubble, UI tracker and no-root cache clearing.
+- **Core workflows:**
+  - Package inventory, deep inspection (App Info, components, permissions, AppOps, signatures, DEX/tracker/library scanner, Recent starts, Exit history, Inside the APK) across Root, ADB/Wireless ADB, Shizuku, Dhizuku, and No-root modes (`Verified`).
+  - Privilege-aware mutations with rollback/history: freeze/suspend/hide, component/tracker IFW blocking, runtime permission & AppOps control, per-app internet blocking (`connectivity` chain), batch operations, profiles, and Debloater (`Verified`).
+  - Encrypted/compressed app backup & restore (AES, RSA, OpenPGP, ECC; gzip, bzip2, zstd), cross-tool backup converters, and settings snapshots (`Verified`).
+  - Hardened APK/bundle installer (`.apk`, `.apks`, `.xapk`, `.apkm`, `.zip`), signer pins, LAN Local Sync, isolated sandbox installs, plus built-in File Manager, Code Editor, Terminal, Logcat, Toast/Notification History, Notification Filter, and Labs Settings Editor (`Verified`).
+- **User personas:** Rooted Android power users migrating off upstream App Manager; rootless privacy-focused users on Shizuku/Wireless ADB/Dhizuku; OEM-restricted users on Samsung One UI, OPPO/OnePlus ColorOS/OxygenOS, Xiaomi HyperOS, and Huawei EMUI; non-English power users relying on offline community language packs (`Verified`).
+- **Platforms and distribution:** Android 6.0+ (`minSdk 23`, `targetSdk 36`, `compileSdk 37`), two flavors (`floss` default with zero network calls; `full` with opt-in online integrations). Distribution is GitHub Releases / direct sideload only (owner standing rule excludes Google Play, F-Droid, Developer Verification registration, and Wear OS) (`Verified`).
+- **Key integrations and data flows:** Local privileged server (`libserver`/`server` over loopback with UID/token verification), `libsu` (`6.0.0`), `libadb-android` (`3.1.1`), `Shizuku-API` (`13.1.5`), `Dhizuku-API` (`2.7.0`), SAF document trees, Room DB (schema 15), WorkManager (`2.11.2`), Exodus/LibChecker/UAD-ng bundled offline definitions (`Verified`).
 
 ## Competitive Landscape
-
-| Product | Does well | Learn | Avoid |
-|---|---|---|---|
-| [Upstream App Manager](https://github.com/MuntashirAkon/AppManager) | Shared code base. Master adds an Actions engine (through dc4154f4c, 2026-11-03), unreleased | Its tracker still surfaces real confusion (#2071, #2072, #1524) | Porting an unreleased engine that would fork the profile model |
-| [AppOpsNext](https://github.com/1zumiii/AppOpsNext) | 1.6.7 (2026-11-14) marks every permission it changed, notices outside changes and offers "restore previous" or "keep current", and can restore an app's settings after a reinstall (kept 30 days, off by default) | Ownership marks for NG's own changes, and reinstall restore | MIUI and HyperOS private ops NG can't test |
-| [LibChecker](https://github.com/LibChecker/LibChecker) | 2.5.5 (2026-11-05) identifies APK Signature Scheme v3.2, R8 build metadata (version, Full or Compatibility mode) and AppFunctions, and snapshots now record DEX and resource sizes. It's the last release for Android 7 | Cheap static signals (already queued) | Snapshot size diffs, a different product |
-| [PermissionManagerX](https://github.com/mirfatif/PermissionManagerX) | Permission and AppOps manager with its own ADB daemon | Its #83 (2026-11-12) shows Android 17 refusing a uid 2000 call that names the app's own package | A daemon that names the app's package from shell |
-| [Canta](https://github.com/samolego/Canta) and [Hail](https://github.com/aistra0528/Hail) | Canta 4.1.0 (2026-10-29) installs and cleans inside a work profile. Canta #148 "Allow disabling apps" has 17 reactions. Hail #266 asks for one tile to freeze a chosen set | One-tap freeze of a chosen set fits NG's queued freeze widget | Splitting debloat and freeze into two apps |
-| [Thor](https://github.com/trinadhthatakula/Thor) | v1.97.1 stable (2026-10-06). The v1.97.4 dev build (2026-11-09) adds navigation customization and optional combined user and system lists | Little new for NG this cycle | Navigation cosmetics |
-| [InstallerX Revived](https://github.com/wxxsfxyzm/InstallerX-Revived) | 26.11 preview (2026-11-12) makes uninstall requests respect the target user | Per-user correctness in every uninstall path | Duplicating an installer UI skin |
-| [Shizuku](https://github.com/RikkaApps/Shizuku), [Porter](https://github.com/d4rken-org/porter) and [Dhizuku](https://github.com/iamr0s/Dhizuku) | Shizuku is still v13.6.0 (2025-05-25) with Android 17 reports #2180 and #2681 open (the latter updated 2026-11-14). Porter v0.8.2-rc0 (2026-11-09). Dhizuku v2.13.0 (2026-10-30) | Judge a server by whether it answers (already queued) | Naming one fork as the answer |
-| [Inure](https://github.com/Hamza417/Inure) and [Blocker](https://github.com/lihenggui/blocker) | Inure build107.3.1 (2026-11-02) adds filters to its Untagged panel. Blocker v2.0.6447 (2026-10-22) | Nothing NG lacks this cycle | |
-| [Neo Backup](https://github.com/NeoApplications/Neo-Backup) | 8.3.18 (2026-05-03). #195 (15 reactions) asks for more schedule conditions | NG already has charging and network conditions | Root-only assumptions |
-| [UAD-ng](https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation), [ShizuWall](https://github.com/AhmetCanArslan/ShizuWall), [Thanox](https://github.com/Tornaco/Thanox), [Obtainium](https://github.com/ImranR98/Obtainium), [LocalSend](https://github.com/localsend/localsend) | Latest: UAD-ng v1.3.1 (2026-11-02, a Windows package-list fix), ShizuWall v4.7.1 (2026-11-08), Thanox v9.6 (2026-09-17), Obtainium v1.7.4 (2026-11-01), LocalSend v1.18.2 (2026-08-21) | No new NG gaps since 2026-11-13 | |
+- **MuntashirAkon/AppManager (`v4.1.1`, 10,027★, last commit `2026-11-03`):** Upstream foundation with broad features and an active `Actions` refactor on `master`. *Learn:* upstream issue `#2085` (Play-UID root install session for Android 17 installer attribution) and `#2084` (disable tab animations for TV/VR/vestibular comfort). *Avoid:* leaving Android 16/17 bugs and `minSdk 21` security ceilings unpatched on slow release cycles (`Verified`).
+- **1zumiii/AppOpsNext (`v1.8.0` on `2026-12-21`, 263★):** Fast-moving Android 15+ AppOps manager entering stable maintenance. *Learn:* showing AppOps for declared permissions even before first runtime recording (`#39`), space-for-underscore AppOps search (`v1.7.2`), and SHA-256 + certificate-verified updates (`v1.8.0`). *Avoid:* narrowing scope to AppOps-only or adding mandatory online update checks to `floss` (`Verified`).
+- **trinadhthatakula/Thor (`v1.99.0` on `2026-12-18`, 722★):** GPL-3.0 app manager, freezer, and installer with Root/Shizuku/Dhizuku/WADB modes. *Learn:* preferred installer selection with per-install override (`v1.98.3`), cross-profile freezing, and tracking SAF double-extension export bugs (`#679`). *Avoid:* coupling work modes tightly to Play-distributed variants (`Verified`).
+- **wxxsfxyzm/InstallerX-Revived (`26.12.4c51e23` on `2026-12-15`, 8,145★):** Leading OSS Android installer. *Learn:* deferring dialog backgrounding until biometric auth completes (`#960`) and explicitly guarding against Dhizuku profile-owner install hangs (`#971`). *Avoid:* Jetpack Compose rewrite (`Verified`).
+- **lihenggui/blocker (`v3.0.7108` on `2026-12-20`, 2,572★):** Component and SDK controller. *Learn:* bounding DEX SDK scanner memory with a fixed 2 MiB negative-membership Bloom filter and lazy Pass-2 verification (`#1759`) to prevent OOM on large APKs. *Avoid:* requiring a separate companion extension APK (`Verified`).
+- **samolego/Canta (`v4.1.0`, 8,724★) & UAD-ng (`v1.3.1`, 10,859★):** Rootless debloaters backed by UAD lists. *Learn:* Canta `#423` (`2026-12-20 EST`) and `#419` (`2026-12-18 EST`) prove HyperOS 4.0 and OxygenOS/ColorOS on Android 17 reject both `pm uninstall --user` and `pm disable-user` for shell (`UID 2000`) while `Suspend` still works. *Avoid:* treating debloat safety as static without OEM/build qualification (`Verified`).
+- **d4rken-org/sdmaid-se (`v2.3.0-rc0` on `2026-12-11`, 8,758★) & d4rken-org/porter (`v0.8.2-rc0`, 457★):** System cleaner and maintained Shizuku-compatible broker. *Learn:* SD Maid SE `#2942` confirms Android 17 Settings hides the "Clear cache" button from accessibility services, requiring an ADB path when available; Porter's Shizuku-API compatibility mode confirms NG must judge Shizuku by binder readiness rather than official package version. *Avoid:* IAP paywalls for core automation (`Verified`).
+- **rushiranpise/Shizuku-Next (`v14.0.47-next` on `2026-12-19`, 4,111★) & RikkaApps/Shizuku (`v13.6.0`, 37,451★, stagnant since `2025-06-18`):** Official Shizuku is stalled; users split across `Shizuku-Next` (active successor to `thedjchi/Shizuku`), `Porter`, and `kirizuku`. *Learn:* `Shizuku-Next` connects on ColorOS 17 over TCP even without "Disable system optimization" (fork `#180`) and tracks Advanced Protection graying out accessibility toggles (`Shizuku-Next #319`). *Avoid:* hard-coding one third-party fork recommendation without maintainer approval (`Verified`).
+- **AhmetCanArslan/ShizuWall (`v4.7.2` on `2026-11-21`, 2,686★):** GPL-3.0 firewall using Android's OEM deny chain plus a new local VPN mode (`v4.7.2`), Wi-Fi-only / mobile-data-only toggles, and a lightweight built-in ADB client. *Learn:* lightweight built-in wireless ADB UX and per-transport blocking ergonomics. *Avoid:* occupying Android's sole VPN slot inside a general package manager (`Verified`).
+- **mirfatif/PermissionManagerX (`v1.36-pro` on `2026-12-15`, 834★):** Permission/AppOps specialist. *Learn:* Android 17 ADB pairing fixes (`v1.35-pro`) and direct ADB-dialog shortcuts to enable Developer Options, USB Debugging, and Wireless Debugging (`v1.36-pro`). *Avoid:* closed Pro splits (`Verified`).
+- **NeoApplications/Neo-Backup (`8.4.0-1` on `2026-11-27`, 3,989★) & Hamza417/Inure (`build107.3.4` on `2026-12-17`, 2,047★):** Active backup and all-in-one rivals. *Learn:* Neo-Backup's per-restore password override and hanging-shell fixes; Inure's direct lightweight usage loading (`build107.3.3`) and full-split VirusTotal uploads (`build107.3.4`). *Avoid:* Inure's trial/unlocker paywall and heavy visual chrome (`Verified`).
+- **Commercial / closed-source (AppDash `v3.17` on `2026-10-31`, Swift Backup):** Paywalled value centers on cloud/SFTP/WebDAV/S3 backup targets, permission-change diffs across app versions, Android 15+ archive/unarchive tied to backups, and rootless Shizuku Wi-Fi backup. *Learn:* permission-change visibility across updates (already on NG's roadmap with `arXiv:2605.27667` silent-grant tracking) and rootless Wi-Fi backup. *Avoid:* proprietary cloud SDKs in `floss` (`Verified`).
+- **Adjacent tools (ImranR98/Obtainium `v1.7.6`, zacharee/Tweaker, LibChecker `2.5.5.1`, LocalSend `v1.19.1`, KernelSU `v3.3.2`):** Obtainium `v1.7.6` (`2026-12-18`) reads real APK versions and warns on TV installs; `zacharee/Tweaker` (`1,809★`) models OEM-gated `Settings` catalogs with safe bounds (referenced in fork `#176`); `awesome-shizuku` (`11,371★`) documents the broader Shizuku ecosystem (`Verified`).
 
 ## Reported Issues
+`SysAdminDoc/AppManagerNG` has **109 open issues**, **2 open PRs** (`#181`, `#182`, both `2026-12-21` by `yashikada`), and **4 discussions** (`#4`, `#5`, `#29`, `#58`). Approximately 95 of the 109 open issues were filed by one power tester (`antiframe`), mixing crisp bug reports with stack traces alongside broad feature proposals (`Verified`).
 
-### Fork tracker (SysAdminDoc/AppManagerNG)
+**Open bugs worth fixing (traced to code):**
+- **`PR #182` (Linux build failure):** `gradle/verification-metadata.xml:3034-3041` lacks `aapt2-9.3.3-15703166-linux.jar`, breaking Linux builds and `.github/workflows/pr-check.yml` (`Verified`).
+- **`#148` (Crash on `SCREEN_ON` during background audio):** `AppManager.java:95` registers `AutoFreezeOnLockReceiver` outside `PackageEventSync.isMainProcess(this)`, so `:audio_player` (`AndroidManifest.xml:1699`) calls `WorkManager.getInstance()` in `AutoFreezeOnLockReceiver.java:46` where WorkManager is uninitialized (`Verified`).
+- **`#179` (Crash in Shizuku mode on `getUidPolicy`):** `compat/NetworkPolicyManagerCompat.java:93-99` catches only `RemoteException`, letting `SecurityException` (missing `MANAGE_NETWORK_POLICY`) crash `AppInfoViewModel.java:458` and `AppInfoFragment.java:757` (`Verified`).
+- **`#132` (Silent crash on Zstandard backup + stuck notification):** `app/build.gradle:374` ships `zstd-jni:1.5.7-11@aar` with no `app/proguard-rules.pro` rules and `TarUtils.java:321,338` does not isolate native/linkage errors from `BatchOpsService` notification cleanup (`Verified`; device repro needed for exact JNI stack — `Needs live validation`).
+- **`#128` (`NullPointerException` on `Uri.getLastPathSegment()`):** Unchecked `Uri.getLastPathSegment()` calls in `AudioPlayerViewModel.java:140,157`, `DocumentFileUtils.java:40`, `InstallSessionDetails.java:79`, and `StorageUtils.java:96` (`Verified`).
+- **`#180` (ColorOS 17 ADB/Shizuku connect failure):** Fails when "Disable system optimization" (formerly "Disable permission monitoring") is off, while `Shizuku-Next` connects over TCP; traces to `servermanager/LocalServerManager.java` / `shizuku/ShizukuBridge.java` (`Needs live validation` on ColorOS 17).
+- **`#134` (Debloater empty list on single filter):** `debloat/DebloaterViewModel.java:448-480` applies both List and Removal bitmasks whenever any flag is non-zero (`Verified`).
+- **`#126` (Four App Details bugs):** No-root Force Stop back loop (`AppInfoFragment.java:2284-2289` + `NoRootAccessibilityService`), empty `...` screen after process kill (`AppDetailsActivity`), Providers/Services Root-only filter mismatch (`AppDetailsComponentsFragment`), non-selectable revert dialog text (`Verified`).
+- **`#174`, `#175` (Running Apps No-root overflow & metadata):** `RunningAppsAdapter.java:290-330` can inflate an empty `PopupMenu` in No-root; `item_running_app.xml:100,124` sets `selinux_context` and `memory_usage` `visibility="gone"`, and `RunningAppsAdapter.java:262` drops `ppid` from displayed text (`Verified`).
+- **`#173` (App Usage infinite spinner):** `usage/AppUsageDetailsDialog.java:64-66,151` depends on `view.postDelayed(mFinishLoadingRunnable, 300)` to dismiss its default loader (`Verified`).
+- **`#129` (Icon change hijacks home shortcuts to File Manager):** `LauncherIconAliasPlan.java` and `AndroidManifest.xml` launcher alias transitions (`Verified`).
+- **`#137` ("Open in Privacy Dashboard" fails on Android 14):** `AppDetailsPermissionsFragment.java:468-475` sets `package:` data URI on `ACTION_REVIEW_PERMISSION_USAGE` and displays a misleading "requires Android 12+" fallback toast (`Verified`).
+- **`#141` (App Info net policy missing from Operation History, by `zputnyq`):** `AppInfoFragment.java:797-808` calls `setNetPolicyWithImage` without recording an `OperationHistoryManager` entry (`Verified`).
+- **`#156` (Checksum OID duplicates, broken Haraka, silent paste):** `fm/dialogs/ChecksumsDialogFragment.java:101-116,154-175` exposes raw BouncyCastle OID aliases and fixed-block Haraka digests and ignores null clipboard parses (`Verified`).
+- **`#149` (EUPL-1.2 misdetected as GPL-3.0):** `details/info/LicenseDetector.java:95-160` lacks EUPL signatures and falls through to `"gnu general public license"` (`Verified`).
+- **`#143`, `#157`, `#158` (Editor/FM/Audio/Hex polish bugs):** Dark-theme invisible-char contrast and JSON syntax highlighting (`#143`), `.ogg` playback and Hex Viewer horizontal scrollbar (`#157`), legacy `FmActivity` icon and archive "Analyze" label (`#158`) (`Verified`).
 
-- Open on 2026-11-14: #15, #19, #22, #26, #27, #30, #31, #32 and #33. Every feature request has a build and a reply. What's left is device proof, already on the ROADMAP under "Issue Drain Left Open".
-- #22 (comment by antiframe, 2026-11-09), item 8: "several applications, including WhatsApp, failed to update through the normal AppManagerNG installation process", about eight of them, while "installing them through Android's built-in package installer worked successfully". The 2026-11-13 reply says the installer fallback is built but hasn't run between two phones. The root cause is unknown. Local sync sends the base and split APKs of the host's install (`sync/lan/AndroidPackageCatalog.java:172-173`), so host splits that don't fit the receiving phone are one candidate and update ownership is another. New P2.
-- #30 is a distribution request. It's left to the owner and isn't part of this plan.
-- #31 (community translations through language files, open, updated 2026-11-13): importable language packs ship (`i18n/LanguagePackManager`). The hosted project it would feed still doesn't exist: Weblate's API returned 404 for `appmanagerng` and 200 for upstream's `app-manager` on 2026-11-14. That stays in Roadmap_Blocked.md. Syncing upstream's translations doesn't need it (see Architecture Assessment).
+**Feature requests with real demand:** `PR #181` (quick-sync main list before display), `#178` (No-root silent self-updates via `setAppPackageName`), `#149` (license file viewer/export), `#176` (curated OEM-aware Settings catalog extending Labs Settings Editor), `#86`/`#109` + upstream `#2085` (reliable Play Store installer attribution on Android 17), upstream `#2084` (disable tab animations), `#121` (7z support — already in `ROADMAP.md:1293`), `#70` (automated list refresh — already in `ROADMAP.md:1299`).
 
-### Upstream tracker (shared code)
-
-- #2071 and #2072 (2026-11-02, closed): a component with `android:enabled="false"` shows its switch on. The maintainer answered that the switch is App Manager's own block state (FAQ). NG has the same design. `details/AppDetailsComponentsFragment.java:743-746` sets the switch from NG's rule and reads "Component allowed" to TalkBack (`strings.xml:2708`), and `:792-797` marks a disabled component with a stroke color only. `AppDetailsViewModel.isComponentDisabled()` (`:1989-2010`) already knows whether the app is frozen, the state was set explicitly, or the manifest default is off. New P3.
-- #1524 (opened 2025-02-13, updated 2026-11-03): sort by cache size. `main/MainListOptions.java:77-95` has no cache sort, and `main/ApplicationItem.java:1064` already returns the cache size. New P3.
-- #2070 (2026-11-01): root-mode crash on devices without telephony. Doesn't apply: NG's `compat/SubscriptionManagerCompat.java` treats a missing `isub` or `iphonesubinfo` service as no subscriber data.
-- #2028 (Disabled and Frozen chips): NG has a Frozen chip (`res/layout/activity_main.xml:103-107`, `FILTER_FROZEN_APPS`). Covered.
-- #2043 (archived apps on Android 17): NG lists and labels archived apps (`main/ApplicationItem.java:789-811`, `apk/installer/AppArchiveManager.java`). Covered.
-- #2066 and #2064, both P1s in the 2026-11-13 pass, are fixed here (75e985848, 618c7296d).
-- #2068 (Android/data automation) stays under consideration. #2065 is a help request.
+**Stale, already-handled, or non-actionable reports:** `#147` (user support question on Uber Driver audio ducking, answered `2026-12-18`); `#30` (F-Droid listing — out of scope under standing no-stores rule); `#44`, `#46` (owner-blocked in `Roadmap_Blocked.md`); `#62`, `#101`, `#102`, `#103`, `#107` (core bugs fixed in `v0.10.0`, only small UX follow-ups remain); `#22`, `#26`, `#27`, `#31`, `#32`, `#39`, `#48`, `#120`, `#124` (core features shipped in `v0.8.0`–`v0.10.0`, follow-ups tracked in `ROADMAP.md` or waiting on device checks); scope-creeping requests (`#71`, `#72`, `#77`, `#84`, `#113`, `#114`, `#115`, `#142`, `#164`, `#166`) belong in Rejected Ideas (`Verified`).
 
 ## Security, Privacy, and Reliability
-
-### Bugs and risks found
-
-- **Gradle wrapper 9.7.0** (`gradle/wrapper/gradle-wrapper.properties`) is inside six Gradle advisories. Fixed in 9.8.1 (2026-10-07): GHSA-j5m7-59rp-24f5 (a repository that fails SSL isn't disabled), GHSA-xwqc-3h47-hg64 (client-daemon deserialization before authentication) and GHSA-mvvg-497x-hmj8 (worker-to-daemon deserialization). Fixed in 9.9.1 (2026-11-10): GHSA-gqrr-4j89-5267 (daemon registry trust), GHSA-pcp8-98xm-c6pr (stale registry port squatting) and GHSA-3cfg-jpcr-gfp3 (critical, version catalog values run as code). NG has no TOML catalog (`gradle/` holds only `verification-metadata.xml` and `wrapper/`), so the critical one doesn't reach this build. The other five do, on the machine that builds releases.
-- **AGP 9.3.1** (`versions.gradle:14`) misses 9.3.3's R8 fixes (published 2026-09-17): #554586985 "identical input produces different dex/mapping", #485558707 "dex files that fail verification and crash app on launch", #551348855 (outliner VerifyError) and #522844908 (duplicate mapping), plus 9.3.2's lint crash on JDK 17 (#522845800). The release gate compares two builds byte for byte, so R8 non-determinism shows up as a gate failure that looks like a source problem. No R8 version is pinned separately (`build.gradle:18`).
-- **org.json 20251224** is a test-only dependency (`app/build.gradle:360`, `versions.gradle:33`) inside GHSA-ghc9-756g-vrcv (CVE-2026-59171, JSONTokener numeric string DoS, fixed in 20260719). It never ships in the APK. Note on the existing dependency item.
-
-### Android 17 checks this pass
-
-- **Calling package from shell (PermissionManagerX #83):** on Android 17 build CP4A.261105.040.A1, a uid 2000 `IActivityManager.startService()` call that names the app's own package fails in `ActivityManagerService.enforceCallingPackage`. NG's `compat/ActivityManagerCompat.java:106-145` takes its calling package from `self/SelfPermissions.java:386-394`, which returns `com.android.shell` for root and shell uids, so those paths don't hit it. NG's server process does send broadcasts through an NG package context (`ipc/RootServiceServer.java:143-153`, `server/BroadcastSender.java`), and ADB mode hasn't run on API 37 yet. Note on the existing P1 "Validate privileged-mode binding on Android 17".
-- **QPR2 self-broadcasts:** from Android 17 QPR2 (Beta 7.1, 2026-10-16), a broadcast whose receivers all live in the sending process is delivered by that process on its main thread. It doesn't raise importance, waits while the process is frozen, and is lost if the process dies. NG's self-sent signals (`utils/BroadcastUtils.java:37-43`, `batchops/BatchOpsService.java:285-300`, `apk/installer/PackageInstallerCompat.java:2075-2122`) are package-scoped, come from a foreground service or a visible screen, and land on main-thread receivers that hand the work to an executor (`types/PackageChangeReceiver.java:160-166`). The server's status broadcasts come from another process and are exempt. A frozen UI only refreshes later. No item needed.
-- **Advanced Protection:** "In Android 17, enabling Advanced Protection automatically restricts AccessibilityService access exclusively to verified applications categorized as Accessibility Tools" (The Hacker News, 2026-10-02, quoting Google). NG's service config (`res/xml/accessibility_service_config.xml`) declares no `isAccessibilityTool`, and it shouldn't, because NG isn't an assistive tool. NG already reads the state (`compat/AdvancedProtectionCompat.java`), but Privilege Health only says sideloading is blocked (`strings.xml:2966`), and toast history and the bubble still tell the user to turn the service on (`strings.xml:2159`, `:3419`). New P2. Whether a sideloaded service gets switched off or only can't be turned on needs live validation.
-
-### Missing guardrails
-
-- Toolchain bumps need fresh checksums in `gradle/verification-metadata.xml` (1,059 components, metadata verification on, signatures off), so each bump regenerates it and the diff gets read before commit.
-
-### Recovery and rollback
-
-- A reinstalled app comes back with none of NG's component rules applied, though its `conf/<package>.tsv` is still there to read (`rules/compontents/ComponentsBlocker.java:198-212`; no code found that deletes it on uninstall). `self/PackageEventSync.java` already spots a reinstall by its new first-install time. New P3.
+- **Gradle `9.9.1` advisories (P1):** Six repository advisories published `2026-11-19` and `2026-12-10` affect `<= 9.9.1` (`GHSA-586q-8676-p43g` critical Kotlin DSL accessor injection, `GHSA-882j-w269-vr32` high `includeModule` regex filter, `GHSA-7f7r-77ff-fr6f` high dependency verification skipping transitive snapshots, `GHSA-35pj-rg5r-8rpv` high daemon registry creation race, `GHSA-99wf-vhq9-wm2x` high TestKit temp dir, `GHSA-4mf6-7pm2-6wm8` high SFTP host-key check). AppManagerNG does not use `includeModule` or Kotlin DSL (`Verified`), but `GHSA-7f7r-77ff-fr6f` and `GHSA-35pj-rg5r-8rpv` directly affect verified local/CI builds. All six are patched in Gradle `9.9.4` (`2026-12-10`) (`Verified`).
+- **OSV runtime dependency scan (`2026-12-21`):** Zero known runtime CVEs across `guava 33.7.2-android`, `bouncycastle 1.86`, `gson 2.14.0`, `zstd-jni 1.5.7-11`, `protobuf 3.25.5`, `room 2.8.5`, `work 2.11.2`, `webkit 1.15.0`, `core 1.19.1`, `material 1.14.0`, `sora-editor 0.24.6`, and `smali 3.0.9`. Only test-only `org.json:20251224` matches `GHSA-ghc9-756g-vrcv` (fixed in `20260719`; latest `20261213`, already on `ROADMAP.md:590`) (`Verified`).
+- **AGP built-in Kotlin CVE (`CVE-2026-53914`):** `AGP 9.5.3` still bundles `kotlin-gradle-plugin:2.2.10` (`Verified` via Google Maven POM), so the host-only suppression in `config/owasp-suppressions.xml:83-85` remains required. `AGP 9.6.0-rc01` moves to `kotlin-gradle-plugin:2.5.0`, which will allow dropping the suppression once `9.6.0` is stable (`Verified`).
+- **Multi-process and privilege-boundary guardrails:** Secondary processes (`:audio_player`, `:thumbnails` in `AndroidManifest.xml:1699,1947`) still execute main-process startup hooks in `AppManager.java:95-110` (`#148`). Privileged binder calls such as `NetworkPolicyManagerCompat.getUidPolicy()` lack `SecurityException` guards for reduced-capability Shizuku/ADB sessions (`#179`).
+- **Android 17 platform hardening & OEM shifts:** Android 17 QPR2 (`API 37.2`) adds `ApplicationExitInfo.REASON_MEMORY_LIMITER` (`17`) (`developer.android.com/about/versions/17/behavior-changes-all`); Android 17 Advanced Protection grays out non-Accessibility-Tool services (`Shizuku-Next #319`) and Settings hides "Clear cache" from accessibility services (`sdmaid-se #2942`); HyperOS 4.0 and ColorOS 17 block both shell `uninstall` and `disable-user` on system apps (`Canta #423`, `#419`). Academic work (`arXiv:2605.27667`, 19.3M APKs) confirms 17% of multi-version apps silently gain permissions within granted groups, reinforcing existing `ROADMAP.md:583` (`Verified`).
 
 ## Architecture Assessment
-
-### Module and boundary improvements
-
-- Build toolchain upgrades have no owner item. Library bumps have one ("Take the dependency updates that keep API 21"), Gradle and AGP don't, and that's how the wrapper drifted past two security releases. The two new P1s fill the gap.
-- Translations stopped at the fork. Upstream merged 53 Weblate commits on 2026-05-29 (540c30cac3 is 78 commits past NG's base 3d11bcb), and NG took none of them. Its `values-sv/strings.xml` hasn't changed since the initial commit, and `values-de` only lost the Pithus strings (eea413a50). The comparison (upstream master dc4154f4c against NG, 2026-11-14) counts only keys whose English text is identical in both repos and reads NG's base locales, since 3d716430f folded `es-rES`, `uk-rUA` and `cs-rCZ` into `es`, `uk` and `cs`. Missing here: Swedish 1,085 (NG has 44), Latvian 307 (NG has 125), Indonesian 225, Spanish 159, Ukrainian 100, and 271 more across eight other locales. Another 366 existing translations differ from upstream's current text. CONTRIBUTING.md asks contributors to hold broad catch-up until a hosted project exists, but these strings were already reviewed on upstream's Weblate under the same GPL. New P2.
-- Each accessibility-dependent feature words its own "turn on the service" prompt. One shared availability check (service on, blocked by Advanced Protection, held by restricted settings) would serve toast history, the bubble and UI tracker.
-
-### Refactor candidates
-
-- `details/AppDetailsComponentsFragment.java` repeats the indicator chain in four row builders (`:797`, `:912`, `:1076`, `:1148`). The disabled label belongs in one helper used by all four.
-
-### Test and documentation gaps
-
-- No test asserts the component row's content description for a disabled component without an NG rule.
-- No test covers sorting by cache size, or rules coming back after a reinstall.
-- README "Build from source" names Gradle 9.7 and AGP 9.3.1, so it changes with the toolchain items.
-- Counts on 7ff61d2c3: 1,125 main Java files, 652 unit test files, 9 instrumented tests.
+- **New `minSdk 24` dependency wall:** Lifting `minSdk` to 23 (`2026-12-18`) unlocked `guava 33.7.2-android`, `material 1.14.0`, `room 2.8.5`, `work 2.11.2`, and `core 1.19.1`, but Google Maven AAR inspection on `2026-12-21` shows `androidx.core:1.20.0`, `androidx.work:2.12.0`, `androidx.biometric:1.4.0`, and `androidx.webkit:1.18.0` have all raised `minSdk` to **24** (only `androidx.window:1.5.1` stays at 23) (`Verified`). Keep `minSdk 23` until a security trigger or `docs/policy/` review justifies moving to 24.
+- **AGP 10 Variant API readiness:** `AGP 9.4` introduced `android.newDsl.optOut` ahead of AGP 10 making the new Variant API mandatory (`developer.android.com/build/releases/agp-9-4-0-release-notes`). `AGP 9.5` also introduced experimental `testOptions.backupTests` (`agp-9-5-0-release-notes`), worth tracking for future device-level backup verification (`Verified`).
+- **Process-boundary & verification hygiene:** `AppManager.onCreate()` should centralize all main-process-only initialization under `PackageEventSync.isMainProcess(this)`. Dependency-update tooling should record both Windows and Linux SHA-256 checksums for OS-classified artifacts (`aapt2`) so `.github/workflows/pr-check.yml` (`ubuntu-latest`) never breaks when AGP bumps (`Verified`).
+- **Refactor & performance candidates:** `details/info/AppInfoFragment.java` (~3,578 lines even after the `2026-12-18` controller split) remains the densest UI hotspot; `scanner/` / `dex/DexClasses.java` can adopt bounded Bloom-filter tracking (`lihenggui/blocker #1759`) to cap memory on large multi-DEX APKs; `db/utils/AppDb.java` + `main/MainViewModel.java` benefit from delta quick-sync (`PR #181`) (`Verified`).
+- **Test & documentation gaps:** 1,249 main Java files, 892 unit test files, and only 10 instrumented `androidTest` files (`Verified`). `CLAUDE.md` still needs its JDK note aligned with the `2026-12-06` finding (release gate tests run on Android Studio JBR while other stages run on Temurin 21), and `docs/policy/minsdk-21-ceiling.md` should eventually note the new `minSdk 24` AndroidX boundary (`Verified`).
 
 ## Rejected Ideas
-
-- A new item for PermissionManagerX #83's pattern: NG names `com.android.shell` from shell (`self/SelfPermissions.java:386-394`). It's a note on the Android 17 binding item instead.
-- A QPR2 self-broadcast refactor: NG's self-broadcasts don't carry background work (see above).
-- Declaring `isAccessibilityTool` to get past Advanced Protection: NG isn't an assistive tool, and claiming to be one misstates what the service does.
-- Stopping at Gradle 9.8.1: it leaves the two November registry advisories open.
-- LibChecker's DEX and resource size snapshot diffs (2.5.5): a snapshot feature NG doesn't have, for little gain.
-- AppOpsNext's MIUI and HyperOS private ops: no device to test them on.
-- Thor v1.97.4 navigation customization: cosmetic.
-- Upstream #2028, #2043 and Neo Backup #195: already shipped here (see Reported Issues and Product Map).
-- Robolectric 4.18 (2026-11-13) and BouncyCastle 1.87: wait until they're two weeks old, as the dependency item already says.
-- Carried from 2026-11-13 and earlier (commit b806587f9): upstream's Actions engine and VirusTotal rewrite, PDF and image viewers, a Guava bump past API 21, commons-compress DUMP and Pack200 fixes, the dependency installer, `service.adb.tls.port`, Dhizuku as an ADB replacement, Porter's SDK, Shizuku stealth packages, Android 17 App Lock, sora-editor 0.24.7, cloud backup, a VPN firewall, a plugin runtime, universal debloat labels, a Compose migration, a default-installer toggle and distribution listings (owner policy).
-
-### Under consideration (not on the ROADMAP yet)
-
-- Systemless debloat through a root module (upstream PR #1017). It needs a bootloop recovery story first.
-- A one-time LAN page to send an APK to a phone without NG (LocalSend). It needs a threat model.
-- Android/data automation rules (upstream #2068), after the Android 17 Android/data check.
+- **Offline C/C++/Python compilers and Socratic tutor in Code Editor** (fork `#77`): Far outside a package manager's mission; adds huge native toolchains and maintenance burden.
+- **Programmable auto-clicker / UI stress-testing tool** (fork `#166`): Duplicates dedicated automation apps and increases AccessibilityService abuse/policy surface.
+- **Cell tower / IMSI-catcher monitor & 2G/3G/4G radio switcher** (fork `#142`): Unrelated baseband/telephony domain with high OEM fragility.
+- **Fake Wi-Fi state spoofing & Screen-off casting / virtual second display** (fork `#114`, `#115`): Specialized Xposed/display-projection utilities outside package management.
+- **Bluetooth HID Android TV remote & button remapper overlay** (fork `#84`): Unrelated input-device peripheral tool.
+- **Optional Home Screen Launcher mode** (fork `#72`): High UX and reliability surface with no package-management necessity.
+- **Built-in FTP/WebDAV/SFTP/SMB file servers and network storage clients** (fork `#164`): Adds network daemons and credential storage conflicting with the offline-first `floss` model (SAF document providers already cover external storage).
+- **Local VPN-based non-root firewall** (fork `#113`, `ShizuWall v4.7.2`): Occupies Android's single VPN slot and duplicates dedicated firewalls (NetGuard, RethinkDNS, ShizuWall); NG's privileged `connectivity` chain firewall avoids VPN conflict.
+- **On-the-fly APK cloner / bytecode repacker** (fork `#71`): Breaks upstream signatures and conflicts with NG's verification and signer-pinning trust model.
+- **On-device LLM / Gemma / BERT runtime** (fork `#46`, `Roadmap_Blocked.md`): Tens to thousands of MB of native dependencies for capabilities already served offline by Related words search; also `arXiv:2612.17683v1` highlights LLM reliability limits in Android security analysis.
+- **Jetpack Compose rewrite** (`LibChecker #2299`, `InstallerX-Revived`): Explicitly contradicts `CLAUDE.md` and `CONTRIBUTING.md` (Java + Android Views).
+- **Google Play / F-Droid / Wear OS / Android Developer Verification items** (fork `#30`, vault rule): Explicitly excluded by owner standing rule (`2026-08-31`).
 
 ## Sources
 
-### OSS competitors and trackers
-- https://github.com/MuntashirAkon/AppManager/issues/2071
-- https://github.com/MuntashirAkon/AppManager/issues/2072
-- https://github.com/MuntashirAkon/AppManager/issues/1524
-- https://github.com/MuntashirAkon/AppManager/issues/2028
-- https://github.com/MuntashirAkon/AppManager/issues/2043
-- https://github.com/MuntashirAkon/AppManager/issues/2070
-- https://github.com/MuntashirAkon/AppManager/commit/dc4154f4c
-- https://github.com/MuntashirAkon/AppManager/commit/540c30cac3
-- https://github.com/MuntashirAkon/AppManager/compare/3d11bcbc399d3a4f995b544e26d86bd80487fd32...540c30cac3
-- https://github.com/MuntashirAkon/AppManager/tree/master/app/src/main/res
-- https://hosted.weblate.org/api/projects/appmanagerng/
-- https://hosted.weblate.org/api/projects/app-manager/
-- https://github.com/1zumiii/AppOpsNext/releases/tag/v1.6.7
-- https://github.com/LibChecker/LibChecker/releases/tag/2.5.5
-- https://github.com/mirfatif/PermissionManagerX/issues/83
-- https://github.com/samolego/Canta/releases/tag/v4.1.0
-- https://github.com/samolego/Canta/issues/148
-- https://github.com/aistra0528/Hail/issues/266
-- https://github.com/trinadhthatakula/Thor/releases/tag/v1.97.4-dev-162
-- https://github.com/wxxsfxyzm/InstallerX-Revived/releases/tag/26.11.caccb78
-- https://github.com/RikkaApps/Shizuku/issues/2180
-- https://github.com/RikkaApps/Shizuku/issues/2681
-- https://github.com/d4rken-org/porter/releases
-- https://github.com/iamr0s/Dhizuku/releases
-- https://github.com/Hamza417/Inure/releases/tag/build107.3.1
-- https://github.com/lihenggui/blocker/releases
-- https://github.com/NeoApplications/Neo-Backup/issues/195
-- https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation/releases/tag/v1.3.1
-- https://github.com/AhmetCanArslan/ShizuWall/releases
-- https://github.com/Tornaco/Thanox/releases
-- https://github.com/ImranR98/Obtainium/releases
-- https://github.com/localsend/localsend/releases
+### Repo & Issue Trackers
+- https://github.com/SysAdminDoc/AppManagerNG
+- https://github.com/SysAdminDoc/AppManagerNG/issues/180
+- https://github.com/SysAdminDoc/AppManagerNG/issues/179
+- https://github.com/SysAdminDoc/AppManagerNG/issues/178
+- https://github.com/SysAdminDoc/AppManagerNG/issues/176
+- https://github.com/SysAdminDoc/AppManagerNG/issues/175
+- https://github.com/SysAdminDoc/AppManagerNG/issues/174
+- https://github.com/SysAdminDoc/AppManagerNG/issues/173
+- https://github.com/SysAdminDoc/AppManagerNG/issues/158
+- https://github.com/SysAdminDoc/AppManagerNG/issues/157
+- https://github.com/SysAdminDoc/AppManagerNG/issues/156
+- https://github.com/SysAdminDoc/AppManagerNG/issues/149
+- https://github.com/SysAdminDoc/AppManagerNG/issues/148
+- https://github.com/SysAdminDoc/AppManagerNG/issues/143
+- https://github.com/SysAdminDoc/AppManagerNG/issues/141
+- https://github.com/SysAdminDoc/AppManagerNG/issues/137
+- https://github.com/SysAdminDoc/AppManagerNG/issues/134
+- https://github.com/SysAdminDoc/AppManagerNG/issues/132
+- https://github.com/SysAdminDoc/AppManagerNG/issues/129
+- https://github.com/SysAdminDoc/AppManagerNG/issues/128
+- https://github.com/SysAdminDoc/AppManagerNG/issues/126
+- https://github.com/SysAdminDoc/AppManagerNG/pull/181
+- https://github.com/SysAdminDoc/AppManagerNG/pull/182
+- https://github.com/MuntashirAkon/AppManager
+- https://github.com/MuntashirAkon/AppManager/issues/2084
+- https://github.com/MuntashirAkon/AppManager/issues/2085
+- https://github.com/MuntashirAkon/AppManager/issues/2088
 
-### Fork tracker
-- https://github.com/SysAdminDoc/AppManagerNG/issues/22
-- https://github.com/SysAdminDoc/AppManagerNG/issues/31
+### OSS & Commercial Competitors
+- https://github.com/1zumiii/AppOpsNext
+- https://github.com/1zumiii/AppOpsNext/issues/39
+- https://github.com/trinadhthatakula/Thor
+- https://github.com/trinadhthatakula/Thor/issues/679
+- https://github.com/wxxsfxyzm/InstallerX-Revived
+- https://github.com/wxxsfxyzm/InstallerX-Revived/issues/971
+- https://github.com/lihenggui/blocker
+- https://github.com/lihenggui/blocker/pull/1759
+- https://github.com/samolego/Canta
+- https://github.com/samolego/Canta/issues/419
+- https://github.com/samolego/Canta/issues/423
+- https://github.com/d4rken-org/sdmaid-se
+- https://github.com/d4rken-org/sdmaid-se/pull/2942
+- https://github.com/d4rken-org/porter
+- https://github.com/rushiranpise/Shizuku-Next
+- https://github.com/rushiranpise/Shizuku-Next/issues/319
+- https://github.com/RikkaApps/Shizuku
+- https://github.com/thedjchi/Shizuku
+- https://github.com/iamr0s/Dhizuku
+- https://github.com/iamr0s/Dhizuku-API
+- https://github.com/AhmetCanArslan/ShizuWall
+- https://github.com/mirfatif/PermissionManagerX
+- https://github.com/NeoApplications/Neo-Backup
+- https://github.com/Hamza417/Inure
+- https://github.com/LibChecker/LibChecker
+- https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation
+- https://github.com/ImranR98/Obtainium
+- https://github.com/zacharee/Tweaker
+- https://github.com/localsend/localsend
+- https://github.com/tiann/KernelSU
+- https://appdash.app/changelog/
+- https://swiftbackup.app/
 
-### Platform
-- https://developer.android.com/about/versions/17/qpr2/release-notes
-- https://thehackernews.com/2026/10/android-17-advanced-protection-locks.html
+### Awesome-Lists & Ecosystem
+- https://github.com/timschneeb/awesome-shizuku
+- https://github.com/awesome-android-root/awesome-android-root
+- https://github.com/ashishb/android-security-awesome
 
-### Build toolchain
-- https://developer.android.com/build/releases/agp-9-3-0-release-notes
+### Platform APIs, Toolchain & Dependencies
+- https://developer.android.com/about/versions/17/behavior-changes-all
+- https://developer.android.com/about/versions/17/behavior-changes-17
+- https://developer.android.com/about/versions/17/qpr2/overview
+- https://developer.android.com/build/releases/agp-9-4-0-release-notes
+- https://developer.android.com/build/releases/agp-9-5-0-release-notes
 - https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/maven-metadata.xml
-- https://services.gradle.org/versions/all
+- https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/9.5.3/gradle-9.5.3.pom
+- https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/9.6.0-rc01/gradle-9.6.0-rc01.pom
+- https://github.com/gradle/gradle/releases/tag/v9.9.4
+- https://github.com/luben/zstd-jni
+- https://github.com/stleary/JSON-java
+- https://github.com/dependency-check/DependencyCheck
+- https://github.com/robolectric/robolectric
 
-### Security advisories
-- https://github.com/gradle/gradle/security/advisories/GHSA-3cfg-jpcr-gfp3
-- https://github.com/gradle/gradle/security/advisories/GHSA-gqrr-4j89-5267
-- https://github.com/gradle/gradle/security/advisories/GHSA-pcp8-98xm-c6pr
-- https://github.com/gradle/gradle/security/advisories/GHSA-j5m7-59rp-24f5
-- https://github.com/gradle/gradle/security/advisories/GHSA-xwqc-3h47-hg64
-- https://github.com/gradle/gradle/security/advisories/GHSA-mvvg-497x-hmj8
-- https://osv.dev/vulnerability/GHSA-ghc9-756g-vrcv
-
-### Dependency metadata
-- https://repo1.maven.org/maven2/com/github/luben/zstd-jni/maven-metadata.xml
-- https://repo1.maven.org/maven2/org/json/json/maven-metadata.xml
+### Security Advisories & Academic Research
+- https://github.com/gradle/gradle/security/advisories/GHSA-586q-8676-p43g
+- https://github.com/gradle/gradle/security/advisories/GHSA-882j-w269-vr32
+- https://github.com/gradle/gradle/security/advisories/GHSA-7f7r-77ff-fr6f
+- https://github.com/gradle/gradle/security/advisories/GHSA-35pj-rg5r-8rpv
+- https://github.com/gradle/gradle/security/advisories/GHSA-99wf-vhq9-wm2x
+- https://github.com/gradle/gradle/security/advisories/GHSA-4mf6-7pm2-6wm8
+- https://api.osv.dev/v1/querybatch
+- https://arxiv.org/abs/2605.27667
+- https://arxiv.org/abs/2612.17683v1
 
 ## Open Questions
-
-- Under Advanced Protection on Android 17, is an already-enabled sideloaded accessibility service switched off, or only blocked from being turned on? The answer decides whether the message belongs on the feature screens, in Privilege Health, or both. It needs an API 37 image or phone with Advanced Protection on, which means a Google account on that device.
-- Which Shizuku-compatible server should the Android 17 guidance name? That's still the owner's call (carried from 2026-11-13).
+1. **ColorOS 17 exact blocked step (`#180`):** Without an OPPO/OnePlus ColorOS 17 device trace, it is not yet verified whether ColorOS 17 blocks `app_process` exec, `/data/local/tmp` execution, or the loopback binder handoff when "Disable system optimization" is off.
+2. **Zstandard backup native stack (`#132`):** The reporter did not attach a native crash log; device repro on a release-shrunk build is needed to confirm whether `#132` is an R8 JNI stripping bug, a `zstd-jni 1.5.7-11` native bug fixed in `1.6.0-2`, or an OOM/stream issue.
+3. **Shizuku fork recommendation on Android 17:** Official `RikkaApps/Shizuku` remains on `v13.6.0`; whether AppManagerNG's copy should name `Porter`, `Shizuku-Next`, or stay provider-neutral remains an owner decision (carried from prior pass).
+4. **Long-term `minSdk 24` floor policy:** With `androidx.core 1.20.0`, `work 2.12.0`, `biometric 1.4.0`, and `webkit 1.18.0` now requiring API 24, the owner needs to decide what trigger (CVE vs. Android 18 APIs) should eventually move `minSdk` from 23 to 24.
