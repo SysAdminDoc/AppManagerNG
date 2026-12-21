@@ -54,8 +54,9 @@ public class CodeEditorActivity extends BaseActivity {
         Uri fileUri = IntentCompat.getDataUri(getIntent());
         boolean readOnly = getIntent().getBooleanExtra(EXTRA_READ_ONLY, false);
         if (subtitle == null) {
-            if (fileUri != null) {
-                subtitle = Paths.trimPathExtension(fileUri.getLastPathSegment());
+            String lastSegment = fileUri != null ? fileUri.getLastPathSegment() : null;
+            if (lastSegment != null) {
+                subtitle = Paths.trimPathExtension(lastSegment);
             } else {
                 subtitle = "Untitled.txt";
             }

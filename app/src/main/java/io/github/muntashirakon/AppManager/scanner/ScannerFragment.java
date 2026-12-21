@@ -15,6 +15,7 @@ import android.os.Bundle;
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.net.Uri;
 import android.text.TextUtils;
 import android.util.Pair;
 import android.view.LayoutInflater;
@@ -158,7 +159,10 @@ public class ScannerFragment extends Fragment {
                 mAppName = applicationInfo.loadLabel(mActivity.getPackageManager());
             } else {
                 File apkFile = mViewModel.getApkFile();
-                mAppName = apkFile != null ? apkFile.getName() : mViewModel.getApkUri().getLastPathSegment();
+                Uri apkUri = mViewModel.getApkUri();
+                String fallbackName = apkFile != null ? apkFile.getName()
+                        : (apkUri != null ? apkUri.getLastPathSegment() : null);
+                mAppName = !TextUtils.isEmpty(fallbackName) ? fallbackName : getString(R.string.scanner);
             }
             mActivity.setTitle(mAppName);
             mActivity.setSubtitle(R.string.scanner);

@@ -1302,15 +1302,6 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
 
 Sources and reasoning: RESEARCH.md (2026-12-21).
 
-### P1
-
-- [ ] P1 — Null-guard Uri.getLastPathSegment() in LiveData observers and path helpers (#128)
-  Why: Unchecked `uri.getLastPathSegment()` calls throw `NullPointerException` when a `LiveData` observer or document-picker callback receives a null `Uri`.
-  Evidence: fork `#128` (`2026-12-06`, stack trace in `androidx.lifecycle` observer -> `Uri.getLastPathSegment()`); `viewer/audio/AudioPlayerViewModel.java:140,157`, `androidx/documentfile/provider/DocumentFileUtils.java:40`, `apk/installer/InstallSessionDetails.java:79`, `utils/StorageUtils.java:96`.
-  Touches: all `Uri.getLastPathSegment()` call sites and `LiveData` observers receiving nullable `Uri`/`Path`, unit tests.
-  Acceptance: no production `LiveData` observer or path helper invokes `getLastPathSegment()` on an unchecked `Uri`, and Robolectric tests emitting null `Uri` values complete without throwing `NullPointerException`.
-  Complexity: S
-
 ### P2
 
 - [ ] P2 — Fix ColorOS 17 ADB and Shizuku connection when "Disable system optimization" is off (#180)

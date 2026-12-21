@@ -90,10 +90,15 @@ public class StorageUtils {
         ArrayMap<Uri, Long> grantedUrisAndDate = SAFUtils.getUrisWithDate(context);
         for (int i = 0; i < grantedUrisAndDate.size(); ++i) {
             Uri uri = grantedUrisAndDate.keyAt(i);
+            if (uri == null) {
+                continue;
+            }
             long time = grantedUrisAndDate.valueAt(i);
             if (Paths.get(uri).isDirectory()) {
                 // Only directories are locations
-                String readableName = Paths.getLastPathSegment(uri.getPath()) + " " + DateUtils.formatDate(context, time);
+                String path = uri.getPath();
+                String segment = path != null ? Paths.getLastPathSegment(path) : uri.getLastPathSegment();
+                String readableName = (segment != null ? segment : uri.toString()) + " " + DateUtils.formatDate(context, time);
                 storageLocations.put(readableName, getFixedTreeUri(uri));
             }
         }

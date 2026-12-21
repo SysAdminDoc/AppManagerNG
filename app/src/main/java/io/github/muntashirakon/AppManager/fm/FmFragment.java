@@ -374,8 +374,12 @@ public class FmFragment extends Fragment implements MenuProvider, SearchView.OnQ
                     getText(R.string.fm_folder_error_message), throwable);
         });
         mModel.getUriLiveData().observe(getViewLifecycleOwner(), uri1 -> {
+            if (uri1 == null) {
+                return;
+            }
             FmActivity.Options options1 = mModel.getOptions();
-            String alternativeRootName = options1.isVfs() ? options1.uri.getLastPathSegment() : null;
+            String alternativeRootName = (options1 != null && options1.isVfs() && options1.uri != null)
+                    ? options1.uri.getLastPathSegment() : null;
             Optional.ofNullable(mActivity.getSupportActionBar()).ifPresent(actionBar -> {
                 String title = uri1.getLastPathSegment();
                 if (TextUtils.isEmpty(title)) {

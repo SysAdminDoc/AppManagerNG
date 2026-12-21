@@ -37,7 +37,9 @@ public final class DocumentFileUtils {
         if (DocumentFileUtils.isSingleDocumentFile(documentFile)) {
             // It's impossible to figure out the correct display name, but since this path is incorrect,
             // return the full last path segment
-            return documentFile.getUri().getLastPathSegment();
+            Uri uri = documentFile.getUri();
+            String lastSegment = uri != null ? uri.getLastPathSegment() : null;
+            return lastSegment != null ? lastSegment : "";
         }
         if (DocumentFileUtils.isTreeDocumentFile(documentFile)) {
             // The last path segment of the last path segment is the real name
