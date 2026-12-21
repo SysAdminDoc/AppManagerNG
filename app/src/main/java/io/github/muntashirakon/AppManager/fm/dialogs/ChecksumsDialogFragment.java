@@ -6,6 +6,7 @@ import static io.github.muntashirakon.AppManager.utils.UIUtils.displayLongToast;
 
 import android.app.Application;
 import android.app.Dialog;
+import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -14,6 +15,7 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.os.BundleCompat;
 import androidx.core.util.Pair;
 import androidx.fragment.app.DialogFragment;
@@ -34,11 +36,14 @@ import java.security.MessageDigest;
 import java.security.Provider;
 import java.security.Security;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.zip.CRC32;
 
 import aosp.libcore.util.HexEncoding;
@@ -63,6 +68,7 @@ public class ChecksumsDialogFragment extends DialogFragment {
     public static final String TAG = ChecksumsDialogFragment.class.getSimpleName();
 
     private static final String ARG_PATH = "path";
+    private static final Pattern NUMERIC_OID_PATTERN = Pattern.compile("^\\d+(\\.\\d+)+$");
 
     @NonNull
     public static ChecksumsDialogFragment getInstance(@NonNull Path path) {
@@ -92,7 +98,9 @@ public class ChecksumsDialogFragment extends DialogFragment {
         mBinding.spinner.setAdapter(algorithmsAdapter);
         mBinding.action.setOnClickListener(v -> {
             String algorithm = mBinding.spinner.getEditText().getText().toString().trim();
-            mViewModel.loadChecksum(algorithm, mPath);
+            if (!algorithm.isEmpty()) {
+                mViewModel.loadChecksum(algorithm, mPath);
+            }
         });
         mBinding.text.setVisibility(View.GONE);
         DialogTitleBuilder titleBuilder = new DialogTitleBuilder(requireActivity())
@@ -100,18 +108,8 @@ public class ChecksumsDialogFragment extends DialogFragment {
                 .setSubtitle(FmUtils.getPathDisplayName(mPath))
                 .setEndIcon(R.drawable.ic_content_paste, v -> {
                     String data = ClipboardUtils.readHashValueFromClipboard(v.getContext());
-                    if (data != null) {
-                        String matchedAlgo = mAdapter.findMatchingAlgorithm(data);
-                        if (matchedAlgo != null) {
-                            if (isUnreliableAlgorithmLabel(matchedAlgo)) {
-                                displayLongToast(R.string.verified_using_unreliable_hash);
-                            } else {
-                                displayLongToast(R.string.verified);
-                            }
-                            return;
-                        }
-                        displayLongToast(R.string.not_verified);
-                    }
+                    String matchedAlgo = data != null ? findMatchingAlgorithm(data) : null;
+                    displayLongToast(buildClipboardVerificationMessage(v.getContext(), data, matchedAlgo));
                 })
                 .setEndIconContentDescription(R.string.paste);
         return new MaterialAlertDialogBuilder(requireActivity())
@@ -145,24 +143,96 @@ public class ChecksumsDialogFragment extends DialogFragment {
         }
     }
 
+    @Nullable
+    private String findMatchingAlgorithm(@NonNull String candidateHash) {
+        String matched = mAdapter.findMatchingAlgorithm(candidateHash);
+        if (matched != null) {
+            return matched;
+        }
+        if (mViewModel != null) {
+            Pair<String, String> custom = mViewModel.getChecksumLiveData().getValue();
+            if (custom != null && custom.first != null && custom.second != null
+                    && custom.second.equalsIgnoreCase(candidateHash)) {
+                return custom.first;
+            }
+        }
+        return null;
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static String buildClipboardVerificationMessage(@NonNull Context context,
+                                                    @Nullable String clipboardHash,
+                                                    @Nullable String matchedAlgorithm) {
+        if (clipboardHash == null || clipboardHash.trim().isEmpty()) {
+            return context.getString(R.string.checksum_clipboard_no_valid_hash);
+        }
+        if (matchedAlgorithm != null) {
+            if (isUnreliableAlgorithmLabel(matchedAlgorithm)) {
+                return context.getString(R.string.checksum_verified_with_unreliable_algorithm, matchedAlgorithm);
+            }
+            return context.getString(R.string.checksum_verified_with_algorithm, matchedAlgorithm);
+        }
+        return context.getString(R.string.not_verified);
+    }
+
     static boolean isUnreliableAlgorithmLabel(@NonNull String algorithmLabel) {
         return algorithmLabel.startsWith(DigestUtils.CRC32)
                 || algorithmLabel.startsWith(DigestUtils.MD5)
                 || algorithmLabel.startsWith(DigestUtils.SHA_1);
     }
 
-    private List<String> getAlgorithms() {
-        Provider provider = Security.getProvider(BouncyCastleProvider.PROVIDER_NAME);
-        List<String> algorithms = new ArrayList<>();
-        if (provider == null) {
-            return algorithms;
+    @VisibleForTesting
+    static boolean isSupportedMessageDigestAlgorithm(@Nullable String algorithm) {
+        if (algorithm == null) {
+            return false;
         }
-        for (Provider.Service service : provider.getServices()) {
-            if ("MessageDigest".equals(service.getType())) {
-                algorithms.add(service.getAlgorithm());
+        String trimmed = algorithm.trim();
+        if (trimmed.isEmpty()) {
+            return false;
+        }
+        String upper = trimmed.toUpperCase(Locale.ROOT);
+        // Filter out BouncyCastle OID aliases (OID.x.y.z or raw dotted numeric OIDs)
+        // and fixed-block Haraka digests that fail on arbitrary file lengths (#156).
+        if (upper.startsWith("OID.") || NUMERIC_OID_PATTERN.matcher(trimmed).matches()) {
+            return false;
+        }
+        return !upper.startsWith("HARAKA");
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static List<String> filterAlgorithms(@NonNull Collection<String> rawAlgorithms) {
+        Map<String, String> unique = new LinkedHashMap<>();
+        for (String algorithm : rawAlgorithms) {
+            if (!isSupportedMessageDigestAlgorithm(algorithm)) {
+                continue;
+            }
+            String trimmed = algorithm.trim();
+            String key = trimmed.toUpperCase(Locale.ROOT);
+            if (!unique.containsKey(key)) {
+                unique.put(key, trimmed);
             }
         }
-        return algorithms;
+        List<String> sorted = new ArrayList<>(unique.values());
+        Collections.sort(sorted, String.CASE_INSENSITIVE_ORDER);
+        return sorted;
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static List<String> getAlgorithms() {
+        Provider provider = Security.getProvider(BouncyCastleProvider.PROVIDER_NAME);
+        if (provider == null) {
+            return Collections.emptyList();
+        }
+        List<String> raw = new ArrayList<>();
+        for (Provider.Service service : provider.getServices()) {
+            if ("MessageDigest".equals(service.getType())) {
+                raw.add(service.getAlgorithm());
+            }
+        }
+        return filterAlgorithms(raw);
     }
 
     private static class ChecksumsRecyclerViewAdapter extends RecyclerView.Adapter<ChecksumsRecyclerViewAdapter.ViewHolder> {

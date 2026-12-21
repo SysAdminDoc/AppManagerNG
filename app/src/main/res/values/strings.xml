@@ -2089,6 +2089,9 @@
     <string name="pref_signature_schemes_msg">At least the v1 and v2 schemes should be selected for greater compatibility. The v4 scheme requires v2 or v3.</string>
     <string name="verified">Verified</string>
     <string name="not_verified">Not verified</string>
+    <string name="checksum_verified_with_algorithm">Verified (<xliff:g id="algorithm" example="SHA-256">%1$s</xliff:g>)</string>
+    <string name="checksum_verified_with_unreliable_algorithm">Verified using unreliable hash (<xliff:g id="algorithm" example="MD5">%1$s</xliff:g>)</string>
+    <string name="checksum_clipboard_no_valid_hash">No valid checksum found on clipboard.</string>
     <string name="source_stamp_verified">SourceStamp verified.</string>
     <string name="source_stamp_verified_and_identified_to_be_from_source">SourceStamp verified and identified to be from <xliff:g id="source" example="Google Play">%1$s</xliff:g>.</string>
     <string name="splits">Splits</string>
