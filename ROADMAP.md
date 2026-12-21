@@ -1325,13 +1325,6 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
   Acceptance: before emitting the main list, a lightweight package scan without component or signature flags syncs added, removed, and changed rows into Room while leaving the full background refresh intact, and an empty database with no active filters triggers a refresh automatically; host tests verify delta detection.
   Complexity: M
 
-- [ ] P2 — Fix Running Apps overflow menu in No-root mode and restore PPID/SELinux metadata visibility (#174, #175)
-  Why: Tapping a process row's three-dot menu in No-root mode silently does nothing when every privileged action is hidden, while `item_running_app.xml` hides `selinux_context` and `RunningAppsAdapter` omits `ppid` from displayed text.
-  Evidence: fork `#174` and `#175` (`2026-12-11`); `runningapps/RunningAppsAdapter.java:261-264,290-330`; `res/layout/item_running_app.xml:81,100,124`.
-  Touches: `RunningAppsAdapter.java`, `item_running_app.xml`, `strings.xml`, Robolectric adapter tests.
-  Acceptance: the overflow menu always offers applicable No-root actions (such as Open App Details / Copy PID) or hides the overflow button when zero actions apply, and process rows display PID, PPID, and SELinux context when available (with a clear placeholder when restricted); tests cover No-root and Root rows.
-  Complexity: S
-
 - [ ] P2 — Keep existing home screen shortcuts pointing to AppManagerNG when changing app icon (#129)
   Why: Switching launcher icon aliases in Settings turns pre-existing home screen shortcuts into File Manager shortcuts and reverting to default does not repair them.
   Evidence: fork `#129` (`2026-12-06`); `main/LauncherIconAliasPlan.java`, `AndroidManifest.xml`.

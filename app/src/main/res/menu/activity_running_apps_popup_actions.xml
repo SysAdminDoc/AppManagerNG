@@ -3,6 +3,16 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
 
     <item
+        android:id="@+id/action_open_app_details"
+        android:icon="@drawable/ic_information_circle"
+        android:title="@string/running_apps_open_app_info" />
+
+    <item
+        android:id="@+id/action_copy_pid"
+        android:icon="@drawable/ic_content_copy"
+        android:title="@string/running_apps_copy_pid" />
+
+    <item
         android:id="@+id/action_kill"
         android:icon="@drawable/ic_clear"
         android:title="@string/kill_process" />

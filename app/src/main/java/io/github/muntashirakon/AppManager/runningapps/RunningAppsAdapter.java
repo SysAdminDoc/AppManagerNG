@@ -9,6 +9,7 @@ import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Process;
+import android.os.UserHandleHidden;
 import android.text.Spannable;
 import android.text.TextUtils;
 import android.text.format.Formatter;
@@ -23,6 +24,8 @@ import android.widget.TextView;
 
 import androidx.annotation.AttrRes;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.widget.LinearLayoutCompat;
 import androidx.appcompat.widget.PopupMenu;
 import androidx.recyclerview.widget.RecyclerView;
@@ -39,6 +42,7 @@ import io.github.muntashirakon.AppManager.compat.ManifestCompat;
 import io.github.muntashirakon.AppManager.databinding.HeaderRunningAppsMemoryInfoBinding;
 import io.github.muntashirakon.AppManager.databinding.ItemRunningAppBinding;
 import io.github.muntashirakon.AppManager.databinding.ViewListEmptyStateBinding;
+import io.github.muntashirakon.AppManager.details.AppDetailsActivity;
 import io.github.muntashirakon.AppManager.i18n.LanguagePackCompat;
 import io.github.muntashirakon.AppManager.logcat.LogViewerActivity;
 import io.github.muntashirakon.AppManager.logcat.struct.SearchCriteria;
@@ -47,6 +51,7 @@ import io.github.muntashirakon.AppManager.self.imagecache.ImageLoader;
 import io.github.muntashirakon.AppManager.settings.FeatureController;
 import io.github.muntashirakon.AppManager.settings.Ops;
 import io.github.muntashirakon.AppManager.settings.Prefs;
+import io.github.muntashirakon.AppManager.utils.ClipboardUtils;
 import io.github.muntashirakon.AppManager.utils.LangUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.AppManager.utils.appearance.ColorCodes;
@@ -259,9 +264,7 @@ public class RunningAppsAdapter extends MultiSelectionView.Adapter<MultiSelectio
         }
         // Set process IDs
         String processIds = mActivity.getString(R.string.pid_and_ppid, processItem.pid, processItem.ppid);
-        holder.processIds.setText(mActivity.getString(R.string.running_apps_process_metrics,
-                processItem.pid, Formatter.formatFileSize(mActivity, processItem.getMemory()),
-                Formatter.formatFileSize(mActivity, processItem.getVirtualMemory())));
+        holder.processIds.setText(formatProcessMetrics(mActivity, processItem));
         // Set memory usage
         String memoryUsage = mActivity.getString(R.string.memory_virtual_memory,
                 Formatter.formatFileSize(mActivity, processItem.getMemory()),
@@ -281,84 +284,22 @@ public class RunningAppsAdapter extends MultiSelectionView.Adapter<MultiSelectio
                         processItem.state, processItem.state_extra);
         holder.userAndStateInfo.setText(mActivity.getString(R.string.running_apps_user_state_compact,
                 processItem.user, processItem.uid, compactState));
-        holder.selinuxContext.setText(String.format("SELinux%s %s", LangUtils.getSeparatorString(),
-                processItem.context));
+        holder.selinuxContext.setText(formatSelinuxContext(mActivity, processItem.context));
+        holder.selinuxContext.setVisibility(View.VISIBLE);
         holder.more.setContentDescription(mActivity.getString(R.string.running_apps_more_actions_for_process, processName));
         holder.itemView.setContentDescription(mActivity.getString(R.string.running_apps_process_content_description,
                 processName, packageName, processIds, memoryUsage, String.format("%s, %s", userInfo, stateInfo)));
         // Set more
+        holder.more.setVisibility(View.VISIBLE);
         holder.more.setOnClickListener(v -> {
             PopupMenu popupMenu = new PopupMenu(mActivity, holder.more);
             popupMenu.setForceShowIcon(true);
             popupMenu.inflate(R.menu.activity_running_apps_popup_actions);
             Menu menu = popupMenu.getMenu();
             LanguagePackCompat.translateMenu(mActivity, R.menu.activity_running_apps_popup_actions, menu);
-            // Set kill
-            MenuItem killItem = menu.findItem(R.id.action_kill);
-            if ((processItem.uid >= Process.FIRST_APPLICATION_UID || Prefs.RunningApps.enableKillForSystemApps()) && Ops.isWorkingUidRoot()) {
-                killItem.setVisible(true).setOnMenuItemClickListener(item -> {
-                    mModel.killProcess(processItem);
-                    return true;
-                });
-            } else killItem.setVisible(false);
-            // Set view logs
-            MenuItem viewLogsItem = menu.findItem(R.id.action_view_logs);
-            if (FeatureController.isLogViewerEnabled()) {
-                viewLogsItem.setVisible(true).setOnMenuItemClickListener(item -> {
-                    Intent logViewerIntent = new Intent(mActivity.getApplicationContext(), LogViewerActivity.class)
-                            .putExtra(LogViewerActivity.EXTRA_FILTER, SearchCriteria.PID_KEYWORD + processItem.pid)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    mActivity.startActivity(logViewerIntent);
-                    return true;
-                });
-            } else viewLogsItem.setVisible(false);
-            // Scan using VT
-            MenuItem scanVtIem = menu.findItem(R.id.action_scan_vt);
-            if (mModel.isVirusTotalAvailable()
-                    && (applicationInfo != null
-                    || RunningAppsViewModel.getReadableCommandlineFile(processItem.getCommandlineArgs()) != null)) {
-                scanVtIem.setVisible(true).setOnMenuItemClickListener(item -> {
-                    mModel.scanWithVt(processItem);
-                    return true;
-                });
-            } else scanVtIem.setVisible(false);
-            // Set force-stop
-            MenuItem forceStopItem = menu.findItem(R.id.action_force_stop);
-            boolean canForceStop = applicationInfo != null
-                    && SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.FORCE_STOP_PACKAGES);
-            forceStopItem.setVisible(canForceStop);
-            if (canForceStop) {
-                forceStopItem.setOnMenuItemClickListener(item -> {
-                    mActivity.requestForceStop(applicationInfo);
-                    return true;
-                });
+            if (configureOverflowMenu(menu, processItem, applicationInfo) > 0) {
+                popupMenu.show();
             }
-            MenuItem bgItem = menu.findItem(R.id.action_disable_background);
-            boolean canPreventBackground = applicationInfo != null
-                    && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
-                    && SelfPermissions.canModifyAppOpMode()
-                    && mModel.canRunInBackground(applicationInfo);
-            bgItem.setVisible(canPreventBackground);
-            if (canPreventBackground) {
-                bgItem.setOnMenuItemClickListener(item -> {
-                    mModel.preventBackgroundRun(applicationInfo);
-                    return true;
-                });
-            }
-            MenuItem restoreBgItem = menu.findItem(R.id.action_restore_background);
-            boolean canRestoreBackground = applicationInfo != null
-                    && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
-                    && SelfPermissions.canModifyAppOpMode()
-                    && mModel.hasBackgroundRunRestriction(applicationInfo);
-            restoreBgItem.setVisible(canRestoreBackground);
-            if (canRestoreBackground) {
-                restoreBgItem.setOnMenuItemClickListener(item -> {
-                    mModel.restoreBackgroundRun(applicationInfo);
-                    return true;
-                });
-            }
-            // Display popup menu
-            popupMenu.show();
         });
         // Set selections
         holder.icon.setOnClickListener(v -> {
@@ -540,6 +481,158 @@ public class RunningAppsAdapter extends MultiSelectionView.Adapter<MultiSelectio
                 mSwapInfoChartChildren[i] = mSwapInfoChart.getChildAt(i);
             }
         }
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static String formatProcessMetrics(@NonNull Context context, @NonNull ProcessItem processItem) {
+        return context.getString(R.string.running_apps_process_metrics_with_ppid,
+                processItem.pid, processItem.ppid,
+                Formatter.formatFileSize(context, processItem.getMemory()),
+                Formatter.formatFileSize(context, processItem.getVirtualMemory()));
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static String formatSelinuxContext(@NonNull Context context, @Nullable String selinuxContext) {
+        if (!TextUtils.isEmpty(selinuxContext) && !selinuxContext.trim().isEmpty()) {
+            return String.format("SELinux%s %s", LangUtils.getSeparatorString(), selinuxContext.trim());
+        }
+        return context.getString(R.string.running_apps_selinux_restricted);
+    }
+
+    @VisibleForTesting
+    int configureOverflowMenu(@NonNull Menu menu, @NonNull ProcessItem processItem,
+                              @Nullable ApplicationInfo applicationInfo) {
+        return configureOverflowMenu(mActivity, mModel, menu, processItem, applicationInfo, Ops.isWorkingUidRoot());
+    }
+
+    @VisibleForTesting
+    static int configureOverflowMenu(@NonNull Context context,
+                                     @Nullable RunningAppsViewModel model,
+                                     @NonNull Menu menu,
+                                     @NonNull ProcessItem processItem,
+                                     @Nullable ApplicationInfo applicationInfo,
+                                     boolean isRoot) {
+        // Open app details (available in all modes for app processes, #174)
+        MenuItem openAppDetailsItem = menu.findItem(R.id.action_open_app_details);
+        if (openAppDetailsItem != null) {
+            if (applicationInfo != null) {
+                openAppDetailsItem.setVisible(true).setOnMenuItemClickListener(item -> {
+                    Intent detailsIntent = AppDetailsActivity.getIntent(context, applicationInfo.packageName,
+                            UserHandleHidden.getUserId(applicationInfo.uid));
+                    if (!(context instanceof android.app.Activity)) {
+                        detailsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    }
+                    context.startActivity(detailsIntent);
+                    return true;
+                });
+            } else {
+                openAppDetailsItem.setVisible(false);
+            }
+        }
+        // Copy PID (available in all modes for every process, #174)
+        MenuItem copyPidItem = menu.findItem(R.id.action_copy_pid);
+        if (copyPidItem != null) {
+            copyPidItem.setVisible(true).setOnMenuItemClickListener(item -> {
+                ClipboardUtils.copyToClipboard(context, "PID", String.valueOf(processItem.pid));
+                UIUtils.displayShortToast(R.string.copied_to_clipboard);
+                return true;
+            });
+        }
+        // Set kill
+        MenuItem killItem = menu.findItem(R.id.action_kill);
+        if (killItem != null) {
+            if ((processItem.uid >= Process.FIRST_APPLICATION_UID || Prefs.RunningApps.enableKillForSystemApps())
+                    && isRoot && model != null) {
+                killItem.setVisible(true).setOnMenuItemClickListener(item -> {
+                    model.killProcess(processItem);
+                    return true;
+                });
+            } else {
+                killItem.setVisible(false);
+            }
+        }
+        // Set view logs
+        MenuItem viewLogsItem = menu.findItem(R.id.action_view_logs);
+        if (viewLogsItem != null) {
+            if (FeatureController.isLogViewerEnabled()) {
+                viewLogsItem.setVisible(true).setOnMenuItemClickListener(item -> {
+                    Intent logViewerIntent = new Intent(context.getApplicationContext(), LogViewerActivity.class)
+                            .putExtra(LogViewerActivity.EXTRA_FILTER, SearchCriteria.PID_KEYWORD + processItem.pid)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    context.startActivity(logViewerIntent);
+                    return true;
+                });
+            } else {
+                viewLogsItem.setVisible(false);
+            }
+        }
+        // Scan using VT
+        MenuItem scanVtItem = menu.findItem(R.id.action_scan_vt);
+        if (scanVtItem != null) {
+            if (model != null && model.isVirusTotalAvailable()
+                    && (applicationInfo != null
+                    || RunningAppsViewModel.getReadableCommandlineFile(processItem.getCommandlineArgs()) != null)) {
+                scanVtItem.setVisible(true).setOnMenuItemClickListener(item -> {
+                    model.scanWithVt(processItem);
+                    return true;
+                });
+            } else {
+                scanVtItem.setVisible(false);
+            }
+        }
+        // Set force-stop
+        MenuItem forceStopItem = menu.findItem(R.id.action_force_stop);
+        if (forceStopItem != null) {
+            boolean canForceStop = applicationInfo != null
+                    && context instanceof RunningAppsActivity
+                    && SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.FORCE_STOP_PACKAGES);
+            forceStopItem.setVisible(canForceStop);
+            if (canForceStop) {
+                forceStopItem.setOnMenuItemClickListener(item -> {
+                    ((RunningAppsActivity) context).requestForceStop(applicationInfo);
+                    return true;
+                });
+            }
+        }
+        MenuItem bgItem = menu.findItem(R.id.action_disable_background);
+        if (bgItem != null) {
+            boolean canPreventBackground = applicationInfo != null
+                    && model != null
+                    && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    && SelfPermissions.canModifyAppOpMode()
+                    && model.canRunInBackground(applicationInfo);
+            bgItem.setVisible(canPreventBackground);
+            if (canPreventBackground) {
+                bgItem.setOnMenuItemClickListener(item -> {
+                    model.preventBackgroundRun(applicationInfo);
+                    return true;
+                });
+            }
+        }
+        MenuItem restoreBgItem = menu.findItem(R.id.action_restore_background);
+        if (restoreBgItem != null) {
+            boolean canRestoreBackground = applicationInfo != null
+                    && model != null
+                    && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    && SelfPermissions.canModifyAppOpMode()
+                    && model.hasBackgroundRunRestriction(applicationInfo);
+            restoreBgItem.setVisible(canRestoreBackground);
+            if (canRestoreBackground) {
+                restoreBgItem.setOnMenuItemClickListener(item -> {
+                    model.restoreBackgroundRun(applicationInfo);
+                    return true;
+                });
+            }
+        }
+        int visibleCount = 0;
+        for (int i = 0; i < menu.size(); ++i) {
+            if (menu.getItem(i).isVisible()) {
+                ++visibleCount;
+            }
+        }
+        return visibleCount;
     }
 
     static class BodyViewHolder extends MultiSelectionView.ViewHolder {

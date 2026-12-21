@@ -121,7 +121,6 @@
                 android:singleLine="true"
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant"
-                android:visibility="gone"
                 tools:text="SELinux: u:r:untrusted_app:s0:c110,c257" />
 
         </androidx.appcompat.widget.LinearLayoutCompat>
