@@ -27,6 +27,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.UserHandleHidden;
 
 import androidx.annotation.NonNull;
@@ -346,8 +347,11 @@ public class AutomationReceiver extends BroadcastReceiver {
                                                           @NonNull String requestLabel) {
         Context appContext = context.getApplicationContext();
         int requestCode = sNotificationRequestCode.incrementAndGet();
-        PendingIntent runPendingIntent = PendingIntentCompat.getForegroundService(
-                appContext, requestCode, serviceIntent, PendingIntent.FLAG_UPDATE_CURRENT, false);
+        PendingIntent runPendingIntent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? PendingIntentCompat.getForegroundService(
+                        appContext, requestCode, serviceIntent, PendingIntent.FLAG_UPDATE_CURRENT, false)
+                : PendingIntentCompat.getService(
+                        appContext, requestCode, serviceIntent, PendingIntent.FLAG_UPDATE_CURRENT, false);
         String title = appContext.getString(R.string.automation_background_blocked_title, requestLabel);
         String body = appContext.getString(R.string.automation_background_blocked_body, requestLabel);
         String tag = "automation_blocked:" + requestCode;

@@ -37,6 +37,7 @@ import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.permission.watcher.PermissionWatchDb;
 import io.github.muntashirakon.AppManager.permission.watcher.WatchRule;
 import io.github.muntashirakon.AppManager.permission.watcher.WatchRuleActionReceiver;
+import io.github.muntashirakon.AppManager.self.SelfPermissions;
 import io.github.muntashirakon.AppManager.utils.NotificationUtils;
 
 /**
@@ -384,6 +385,21 @@ public final class PermissionChangeMonitor {
                                           @NonNull String body,
                                           @NonNull Set<String> permissions,
                                           @NonNull Set<String> alreadyGranted) {
+        return buildNotification(appContext, builder, packageName, userId, title, body, permissions,
+                alreadyGranted, SelfPermissions.canModifyRuntimePermissions());
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static Notification buildNotification(@NonNull Context appContext,
+                                          @NonNull NotificationCompat.Builder builder,
+                                          @NonNull String packageName,
+                                          int userId,
+                                          @NonNull String title,
+                                          @NonNull String body,
+                                          @NonNull Set<String> permissions,
+                                          @NonNull Set<String> alreadyGranted,
+                                          boolean canDirectRevoke) {
         Intent contentIntent = AppDetailsActivity.getIntent(appContext, packageName, userId, true);
         // A unique request code per notification: AppDetailsActivity.getIntent
         // produces intents that differ only in their extras, and PendingIntent
@@ -402,8 +418,12 @@ public final class PermissionChangeMonitor {
                 .setContentIntent(pi);
         Set<String> silent = intersect(permissions, alreadyGranted);
         if (!silent.isEmpty()) {
-            builder.addAction(0, appContext.getString(R.string.revoke),
-                    WatchRuleActionReceiver.buildRevokePendingIntent(appContext, packageName, userId, silent, tag));
+            PendingIntent revokeIntent = canDirectRevoke
+                    ? WatchRuleActionReceiver.buildRevokePendingIntent(appContext, packageName, userId, silent, tag)
+                    : PendingIntentCompat.getActivity(appContext, sRequestCode.incrementAndGet(),
+                            AppDetailsActivity.getIntent(appContext, packageName, userId, true),
+                            PendingIntent.FLAG_UPDATE_CURRENT, false);
+            builder.addAction(0, appContext.getString(R.string.revoke), revokeIntent);
         }
         return builder
                 .addAction(0, appContext.getString(R.string.permission_watcher_always_deny),

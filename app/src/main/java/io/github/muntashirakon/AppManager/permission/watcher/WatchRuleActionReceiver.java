@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.muntashirakon.AppManager.R;
-import io.github.muntashirakon.AppManager.details.AppDetailsActivity;
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.self.PackageEventSync;
 import io.github.muntashirakon.AppManager.self.SelfPermissions;
@@ -83,13 +82,9 @@ public class WatchRuleActionReceiver extends BroadcastReceiver {
         ThreadUtils.postOnBackgroundThread(() -> {
             try {
                 if (ACTION_REVOKE_PERMISSIONS.equals(action)) {
-                    int outcome = handleRevoke(appContext, intent);
-                    if (outcome == REVOKE_DONE) {
-                        ThreadUtils.postOnMainThread(() -> UIUtils.displayShortToast(R.string.done));
-                    } else if (outcome == REVOKE_FAILED) {
-                        ThreadUtils.postOnMainThread(() -> UIUtils.displayShortToast(
-                                R.string.permission_watcher_change_refused));
-                    }
+                    boolean revoked = handleRevoke(appContext, intent);
+                    ThreadUtils.postOnMainThread(() -> UIUtils.displayShortToast(revoked
+                            ? R.string.done : R.string.permission_watcher_change_refused));
                 } else {
                     boolean saved = handle(appContext, intent);
                     ThreadUtils.postOnMainThread(() -> UIUtils.displayShortToast(saved
@@ -103,34 +98,21 @@ public class WatchRuleActionReceiver extends BroadcastReceiver {
         });
     }
 
-    static final int REVOKE_DONE = 1;
-    static final int REVOKE_OPENED_DETAILS = 2;
-    static final int REVOKE_FAILED = 0;
-
     @VisibleForTesting
     @WorkerThread
-    static int handleRevoke(@NonNull Context context, @NonNull Intent intent) {
+    static boolean handleRevoke(@NonNull Context context, @NonNull Intent intent) {
         String packageName = intent.getStringExtra(EXTRA_PACKAGE);
         String[] permissions = intent.getStringArrayExtra(EXTRA_PERMISSIONS);
         if (packageName == null || packageName.isEmpty() || permissions == null || permissions.length == 0) {
-            return REVOKE_FAILED;
+            return false;
         }
         int userId = intent.getIntExtra(EXTRA_USER, 0);
         String tag = intent.getStringExtra(EXTRA_NOTIFICATION_TAG);
         if (tag != null) {
             NotificationUtils.cancelHighPriorityNotification(context, tag);
         }
-        if (!SelfPermissions.canModifyPermissions()) {
-            Intent detailsIntent = AppDetailsActivity.getIntent(context, packageName, userId, true)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ThreadUtils.postOnMainThread(() -> {
-                try {
-                    context.startActivity(detailsIntent);
-                } catch (Exception e) {
-                    Log.w(TAG, "Could not open App Details to revoke permissions for " + packageName, e);
-                }
-            });
-            return REVOKE_OPENED_DETAILS;
+        if (!SelfPermissions.canModifyRuntimePermissions()) {
+            return false;
         }
         SystemWatchBackend backend = new SystemWatchBackend(context);
         boolean allOk = true;
@@ -143,7 +125,7 @@ public class WatchRuleActionReceiver extends BroadcastReceiver {
                 allOk = false;
             }
         }
-        return allOk ? REVOKE_DONE : REVOKE_FAILED;
+        return allOk;
     }
 
     /** @return whether the rules were saved */

@@ -38,6 +38,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.details.AppDetailsActivity;
 import io.github.muntashirakon.AppManager.permission.watcher.WatchRule;
 import io.github.muntashirakon.AppManager.permission.watcher.WatchRuleActionReceiver;
 
@@ -155,9 +156,31 @@ public class PermissionChangeMonitorTest {
                 body.toString().contains("Granted without asking: ACCESS_FINE_LOCATION"));
         assertEquals(3, notification.actions.length);
         assertEquals(app.getString(R.string.revoke), notification.actions[0].title.toString());
+        // In unprivileged mode, Revoke opens AppDetailsActivity directly (no Android 12+ broadcast trampoline)
+        assertTrue("Unprivileged Revoke action must be a direct activity PendingIntent",
+                shadowOf(notification.actions[0].actionIntent).isActivity());
+        Intent unprivRevokeIntent = shadowOf(notification.actions[0].actionIntent).getSavedIntent();
+        assertEquals(AppDetailsActivity.class.getName(), unprivRevokeIntent.getComponent().getClassName());
+    }
+
+    @Test
+    public void privilegedNotificationUsesDirectBroadcastRevokeForSilentlyGrantedPermissions() {
+        Application app = RuntimeEnvironment.getApplication();
+        Set<String> allAdded = new TreeSet<>(Arrays.asList(CAMERA, LOCATION));
+        Set<String> silent = Collections.singleton(LOCATION);
+
+        Notification notification = PermissionChangeMonitor.buildNotification(app,
+                new NotificationCompat.Builder(app, "test"), PKG, 10, "Title", "Body",
+                allAdded, silent, true);
+
+        assertEquals(3, notification.actions.length);
+        assertEquals(app.getString(R.string.revoke), notification.actions[0].title.toString());
+        assertTrue("Privileged Revoke action must be a broadcast PendingIntent",
+                shadowOf(notification.actions[0].actionIntent).isBroadcast());
         Intent revokeIntent = shadowOf(notification.actions[0].actionIntent).getSavedIntent();
         assertEquals(WatchRuleActionReceiver.ACTION_REVOKE_PERMISSIONS, revokeIntent.getAction());
         assertEquals(PKG, revokeIntent.getStringExtra(WatchRuleActionReceiver.EXTRA_PACKAGE));
+        assertEquals(10, revokeIntent.getIntExtra(WatchRuleActionReceiver.EXTRA_USER, -1));
         assertArrayEquals(new String[]{LOCATION},
                 revokeIntent.getStringArrayExtra(WatchRuleActionReceiver.EXTRA_PERMISSIONS));
     }

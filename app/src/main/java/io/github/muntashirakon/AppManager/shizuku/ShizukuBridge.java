@@ -344,8 +344,19 @@ public final class ShizukuBridge {
     @AnyThread
     public static boolean isOplusFamily() {
         return isOplusFamily(Build.MANUFACTURER, Build.BRAND,
-                SystemProperties.get(PROP_OPLUS_ROM_VERSION, ""),
-                SystemProperties.get(PROP_OPPO_ROM_VERSION, ""));
+                readSystemPropertyInProcess(PROP_OPLUS_ROM_VERSION),
+                readSystemPropertyInProcess(PROP_OPPO_ROM_VERSION));
+    }
+
+    @AnyThread
+    @NonNull
+    private static String readSystemPropertyInProcess(@NonNull String key) {
+        try {
+            String value = android.os.SystemProperties.get(key, "");
+            return value != null ? value : "";
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     @VisibleForTesting
