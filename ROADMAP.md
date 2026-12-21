@@ -1304,13 +1304,6 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
 
 ### P1
 
-- [ ] P1 — Guard secondary processes against WorkManager and main-process startup hooks (#148)
-  Why: `AppManager.onCreate()` registers `AutoFreezeOnLockReceiver` and schedules WorkManager jobs outside `PackageEventSync.isMainProcess(this)`, so `:audio_player` receives `ACTION_SCREEN_ON` and crashes with `IllegalStateException: WorkManager is not initialized properly`.
-  Evidence: fork `#148` (`2026-12-09`, stack trace); `AppManager.java:95,105-109,114`; `AndroidManifest.xml:1699` (`:audio_player`), `:1947` (`:thumbnails`); `apk/behavior/AutoFreezeOnLockReceiver.java:25-26,45-47`.
-  Touches: `AppManager.java`, `apk/behavior/AutoFreezeOnLockReceiver.java`, unit tests.
-  Acceptance: `AutoFreezeOnLockReceiver` registration and startup WorkManager schedulers run only in the main process, `AutoFreezeOnLockReceiver.cancel()` safely no-ops when WorkManager is uninitialized or auto-freeze is disabled, and a host test verifies `ACTION_SCREEN_ON` in a non-main process does not throw.
-  Complexity: S
-
 - [ ] P1 — Handle SecurityException on NetworkPolicyManagerCompat.getUidPolicy() in Shizuku mode (#179)
   Why: `NetworkPolicyManagerCompat.getUidPolicy()` catches only `RemoteException`, so when a Shizuku/ADB context lacks `MANAGE_NETWORK_POLICY` on Android 14+, App Details crashes with an unhandled `SecurityException`.
   Evidence: fork `#179` (`2026-12-14`, stack trace in `INetworkPolicyManager$Stub$Proxy.getUidPolicy`); `compat/NetworkPolicyManagerCompat.java:93-99`; callers `details/info/AppInfoViewModel.java:458`, `details/info/AppInfoFragment.java:757`, `main/MainActivity.java:640`, `permissions/SpecialAccessCatalog.java:540,553`.

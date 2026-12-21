@@ -13,14 +13,19 @@ import androidx.work.WorkManager;
 
 import java.util.concurrent.TimeUnit;
 
+import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.settings.Prefs;
 
 public class AutoFreezeOnLockReceiver extends BroadcastReceiver {
+    private static final String TAG = AutoFreezeOnLockReceiver.class.getSimpleName();
     static final String UNIQUE_WORK_NAME = "auto-freeze-on-screen-lock";
     static final String WORK_TAG = "auto-freeze";
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (intent == null) {
+            return;
+        }
         String action = intent.getAction();
         if (Intent.ACTION_SCREEN_ON.equals(action) || Intent.ACTION_USER_PRESENT.equals(action)) {
             cancel(context);
@@ -38,11 +43,19 @@ public class AutoFreezeOnLockReceiver extends BroadcastReceiver {
         if (boundedDelay > 0) {
             builder.setInitialDelay(boundedDelay, TimeUnit.SECONDS);
         }
-        WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork(
-                UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, builder.build());
+        try {
+            WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork(
+                    UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, builder.build());
+        } catch (IllegalStateException e) {
+            Log.w(TAG, "WorkManager is not initialized; skipping auto-freeze schedule", e);
+        }
     }
 
     public static void cancel(@NonNull Context context) {
-        WorkManager.getInstance(context.getApplicationContext()).cancelUniqueWork(UNIQUE_WORK_NAME);
+        try {
+            WorkManager.getInstance(context.getApplicationContext()).cancelUniqueWork(UNIQUE_WORK_NAME);
+        } catch (IllegalStateException e) {
+            Log.w(TAG, "WorkManager is not initialized; skipping auto-freeze cancel", e);
+        }
     }
 }

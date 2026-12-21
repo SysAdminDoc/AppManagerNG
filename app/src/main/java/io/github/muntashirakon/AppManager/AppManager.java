@@ -92,26 +92,31 @@ public class AppManager extends Application {
         AppearanceUtils.init(this);
         DeferredLogAccess.register(this);
         ModeAnnouncer.register(this);
-        registerAutoFreezeOnLockReceiver();
+        boolean mainProcess = PackageEventSync.isMainProcess(this);
+        if (mainProcess) {
+            registerAutoFreezeOnLockReceiver();
+        }
         Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME);
         Security.addProvider(new JavaKeyStoreProvider());
         Security.addProvider(new BouncyCastleProvider());
         ProfilingTriggerHelper.registerTriggersIfSupported(this);
-        if (Utils.isRoboUnitTest()) {
-            DebloatDefinitionsUpdater.scheduleUpdateIfAllowed(this);
-            TrackerDatabaseFreshnessChecker.scheduleCheckIfAllowed(this);
-            OpHistoryPruneScheduler.scheduleOrCancel(this);
-        } else {
-            ThreadUtils.postOnBackgroundThread(() -> {
+        if (mainProcess) {
+            if (Utils.isRoboUnitTest()) {
                 DebloatDefinitionsUpdater.scheduleUpdateIfAllowed(this);
                 TrackerDatabaseFreshnessChecker.scheduleCheckIfAllowed(this);
                 OpHistoryPruneScheduler.scheduleOrCancel(this);
-            });
+            } else {
+                ThreadUtils.postOnBackgroundThread(() -> {
+                    DebloatDefinitionsUpdater.scheduleUpdateIfAllowed(this);
+                    TrackerDatabaseFreshnessChecker.scheduleCheckIfAllowed(this);
+                    OpHistoryPruneScheduler.scheduleOrCancel(this);
+                });
+            }
+            ThreadUtils.postOnBackgroundThread(() -> PackageInstallerService.cleanupStaleInstallSessions(this));
         }
-        ThreadUtils.postOnBackgroundThread(() -> PackageInstallerService.cleanupStaleInstallSessions(this));
         if (!Utils.isRoboUnitTest()) {
             PackageEventSync.start(this);
-            if (PackageEventSync.isMainProcess(this)) {
+            if (mainProcess) {
                 // Folder access a backup or import took and nothing uses any more
                 ThreadUtils.postOnBackgroundThread(() -> BackupDestinationGrants.pruneStale(this));
                 ThreadUtils.postOnBackgroundThread(() -> FailedScheduleRevival.reviveFailedSchedules(this));
