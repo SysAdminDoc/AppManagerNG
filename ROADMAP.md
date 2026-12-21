@@ -498,13 +498,6 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
   Acceptance: with two APKs queued and the first one's dialog up, recreating the activity keeps both, each installs once, and a confirmation that was handled isn't launched again. A Robolectric test recreates the activity at each step.
   Complexity: M
 
-- [ ] P2: Keep one audio player across a rotation
-  Why: `AudioPlayerActivity.onCreate` shows a new `AudioPlayerDialogFragment` every time, including when Android recreates the activity after a rotation, so the restored dialog and a new one stack. The restored one builds a fresh `MediaPlayer` while the ViewModel's prepared LiveData still says true, so it calls `startPlayingMedia()` on a player that never had a data source.
-  Evidence: `viewer/audio/AudioPlayerActivity.java:31-32`, `viewer/audio/AudioPlayerDialogFragment.java:110-118` (new player plus the prepared observer).
-  Touches: `AudioPlayerActivity.java` (show only when `savedInstanceState == null` or no fragment has the tag), `AudioPlayerDialogFragment.java` (prepare the current track again on a new player), a Robolectric test.
-  Acceptance: rotating while a track plays leaves one dialog that keeps playing the same track from about the same spot. A test recreates the activity and finds one fragment with that tag.
-  Complexity: S
-
 - [ ] P2: Say why a work profile is out of reach in ADB mode
   Why: when a work profile sets `DISALLOW_DEBUGGING_FEATURES`, which managed profiles often do, Android refuses shell calls for that user. ADB mode then lists the main profile's apps and nothing from the work profile, with no reason. Upstream #2059 (2026-10-03, One UI 8.5, wireless ADB) is this report.
   Evidence: `UserController.handleIncomingUser` at android-16.0.0_r4 refuses shell for a user with that restriction. `users/Users.java`.

@@ -38,6 +38,10 @@ public class AudioPlayerDialogFragment extends CapsuleBottomSheetDialogFragment 
     public static final String TAG = AudioPlayerDialogFragment.class.getSimpleName();
     private static final String ARG_URI_LIST = "uris";
     private static final String ARG_CLOSE_ACTIVITY = "close";
+    private static final String STATE_POSITION_MS = "position_ms";
+    private static final String STATE_PLAY_WHEN_READY = "play_when_ready";
+    private static final String STATE_TIME_REVERSED = "time_reversed";
+    private static final String STATE_REPEAT_MODE = "repeat_mode";
     private static final long PROGRESS_UPDATE_INTERVAL_MS = 250L;
     private static final int SKIP_MS = 10 * 1000;
 
@@ -69,6 +73,8 @@ public class AudioPlayerDialogFragment extends CapsuleBottomSheetDialogFragment 
 
     private boolean mIsTimeReversed = false;
     private boolean mShouldCheckRepeat = true;
+    private int mPendingSeekPositionMs = 0;
+    private boolean mResumeAfterPrepare = true;
 
     private MediaPlayer mMediaPlayer;
     /**
@@ -106,17 +112,25 @@ public class AudioPlayerDialogFragment extends CapsuleBottomSheetDialogFragment 
         mRepeatButton = bodyView.findViewById(R.id.action_repeat);
         // Set tags
         mPlaybackSpeedView.setTag(1.0f);
-        mRepeatButton.setTag(RepeatMode.NO_REPEAT);
+        @RepeatMode
+        int initialRepeatMode = RepeatMode.NO_REPEAT;
+        if (savedInstanceState != null) {
+            mPendingSeekPositionMs = Math.max(0, savedInstanceState.getInt(STATE_POSITION_MS, 0));
+            mResumeAfterPrepare = savedInstanceState.getBoolean(STATE_PLAY_WHEN_READY, true);
+            mIsTimeReversed = savedInstanceState.getBoolean(STATE_TIME_REVERSED, false);
+            initialRepeatMode = savedInstanceState.getInt(STATE_REPEAT_MODE, RepeatMode.NO_REPEAT);
+        }
+        mRepeatButton.setTag(initialRepeatMode);
         updateStaticControlLabels();
         updatePlaybackSpeedLabel();
-        setRepeatButtonState(RepeatMode.NO_REPEAT);
+        setRepeatButtonState(initialRepeatMode);
         setPlayPauseButtonState(R.drawable.ic_play_arrow, R.string.audio_player_play);
         // Listeners
         mMediaPlayer = new MediaPlayer();
         setListeners();
         mViewModel.getAudioMetadataLiveData().observe(getViewLifecycleOwner(), this::setupMetadata);
         mViewModel.getMediaPlayerPreparedLiveData().observe(getViewLifecycleOwner(), prepared -> {
-            if (!prepared) {
+            if (!Boolean.TRUE.equals(prepared) || !mViewModel.isPreparedFor(mMediaPlayer)) {
                 return;
             }
             mPrepared = true;
@@ -124,8 +138,27 @@ public class AudioPlayerDialogFragment extends CapsuleBottomSheetDialogFragment 
             mShouldCheckRepeat = true;
         });
         mViewModel.getPlaylistLoadedLiveData().observe(getViewLifecycleOwner(), loaded -> updatePlaylistSize());
-        mViewModel.addToPlaylist(uriList);
+        if (mViewModel.playlistSize() == 0 && uriList != null) {
+            mViewModel.addToPlaylist(uriList);
+        }
         mWakeLock = CpuUtils.getPartialWakeLock("pasteThread");
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        int position = mediaPlayerInitialized()
+                ? Math.max(0, mMediaPlayer.getCurrentPosition())
+                : mPendingSeekPositionMs;
+        boolean playWhenReady = mediaPlayerInitialized()
+                ? mMediaPlayer.isPlaying()
+                : mResumeAfterPrepare;
+        outState.putInt(STATE_POSITION_MS, position);
+        outState.putBoolean(STATE_PLAY_WHEN_READY, playWhenReady);
+        outState.putBoolean(STATE_TIME_REVERSED, mIsTimeReversed);
+        if (mRepeatButton != null && mRepeatButton.getTag() instanceof Integer) {
+            outState.putInt(STATE_REPEAT_MODE, (Integer) mRepeatButton.getTag());
+        }
     }
 
     @Override
@@ -161,7 +194,7 @@ public class AudioPlayerDialogFragment extends CapsuleBottomSheetDialogFragment 
         super.onDestroy();
         if (mCloseActivity) {
             FragmentActivity activity = getActivity();
-            if (activity != null) {
+            if (activity != null && !activity.isChangingConfigurations()) {
                 activity.finish();
             }
         }
@@ -405,13 +438,24 @@ public class AudioPlayerDialogFragment extends CapsuleBottomSheetDialogFragment 
     }
 
     private void startPlayingMedia() {
-        applyDuration(mMediaPlayer.getDuration());
+        int duration = mMediaPlayer.getDuration();
+        applyDuration(duration);
 
-        mMediaPlayer.seekTo(0);
-        resumeMediaPlayer();
-        startProgressUpdates();
-
-        setPlayPauseButtonState(R.drawable.ic_pause, R.string.audio_player_pause);
+        int seekPos = duration > 0
+                ? Math.max(0, Math.min(mPendingSeekPositionMs, duration))
+                : Math.max(0, mPendingSeekPositionMs);
+        mPendingSeekPositionMs = 0;
+        mMediaPlayer.seekTo(seekPos);
+        setSliderPosition(mSlider, seekPos);
+        mProgressView.setText(formatTime(seekPos, duration, mIsTimeReversed));
+        if (mResumeAfterPrepare) {
+            resumeMediaPlayer();
+            startProgressUpdates();
+            setPlayPauseButtonState(R.drawable.ic_pause, R.string.audio_player_pause);
+        } else {
+            setPlayPauseButtonState(R.drawable.ic_play_arrow, R.string.audio_player_play);
+        }
+        mResumeAfterPrepare = true;
     }
 
     /**

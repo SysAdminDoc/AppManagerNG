@@ -28,7 +28,10 @@ public class AudioPlayerActivity extends PerProcessActivity {
             finish();
             return;
         }
-        AudioPlayerDialogFragment fragment = AudioPlayerDialogFragment.getInstance(uriList.toArray(new Uri[0]), true);
-        fragment.show(getSupportFragmentManager(), AudioPlayerDialogFragment.TAG);
+        if (savedInstanceState == null
+                && getSupportFragmentManager().findFragmentByTag(AudioPlayerDialogFragment.TAG) == null) {
+            AudioPlayerDialogFragment fragment = AudioPlayerDialogFragment.getInstance(uriList.toArray(new Uri[0]), true);
+            fragment.show(getSupportFragmentManager(), AudioPlayerDialogFragment.TAG);
+        }
     }
 }

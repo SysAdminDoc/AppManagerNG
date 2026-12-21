@@ -51,6 +51,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - ADB and Shizuku modes now stay connected on ColorOS 16/17, OxygenOS, Realme UI, and similar ROMs when "Disable system optimization" (formerly "Disable permission monitoring") is off and shell retains core capabilities without `GRANT_RUNTIME_PERMISSIONS`; `SelfPermissions.init()` survives `SecurityException` on usage-stats AppOps writes, and Privilege Health and ADB failure diagnostics surface the OEM toggle name directly (issue #180).
 - The build-expiry dialog now offers a Continue button alongside Update and Uninstall on every build type, treats a backwards device clock or missing build timestamp as unknown instead of expired, and points debug update links at GitHub Releases.
 - On Android 17, the Shizuku compatibility warning in Onboarding and Privilege Health now checks whether the Shizuku binder actually answers and authorizes AppManagerNG instead of warning every Shizuku-compatible server unconditionally.
+- Rotating the screen while the built-in audio player is open no longer stacks a duplicate player dialog or invokes playback on an unprepared `MediaPlayer`, and resumes from the saved playback position.
 
 ### Security
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.

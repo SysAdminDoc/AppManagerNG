@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
@@ -33,6 +34,8 @@ public class AudioPlayerViewModel extends AndroidViewModel {
     private final List<AudioMetadata> mPlaylist = Collections.synchronizedList(new ArrayList<>());
 
     private int mCurrentPlaylistIndex = -1;
+    @Nullable
+    private volatile MediaPlayer mPreparedMediaPlayer;
 
     public AudioPlayerViewModel(@NonNull Application application) {
         super(application);
@@ -111,15 +114,24 @@ public class AudioPlayerViewModel extends AndroidViewModel {
         return mPlaylistLoadedLiveData;
     }
 
+    public boolean isPreparedFor(@Nullable MediaPlayer mediaPlayer) {
+        return mediaPlayer != null && mediaPlayer == mPreparedMediaPlayer;
+    }
+
     public void prepareMediaPlayer(@NonNull MediaPlayer mediaPlayer, @NonNull Uri uri) {
+        mPreparedMediaPlayer = null;
         ThreadUtils.postOnBackgroundThread(() -> {
             try {
                 mediaPlayer.reset();
                 mediaPlayer.setDataSource(getApplication(), uri);
                 mediaPlayer.prepare();
+                mPreparedMediaPlayer = mediaPlayer;
                 mMediaPlayerPreparedLiveData.postValue(true);
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 Log.e(TAG, "Could not prepare media player for %s.", e, uri);
+                if (mPreparedMediaPlayer == mediaPlayer) {
+                    mPreparedMediaPlayer = null;
+                }
                 mMediaPlayerPreparedLiveData.postValue(false);
             }
         });
