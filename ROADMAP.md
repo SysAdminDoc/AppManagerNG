@@ -706,15 +706,6 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
 
 ## Found While Fixing Restore Staging (2026-11-15)
 
-### P2
-
-- [ ] P2: Check backup metadata against its checksum before parsing it
-  Why: the restore parses `meta_v5.am.json` (`RestoreOp.java:185`) before `verifyMetadata()` hashes it (`:199`), and the two read the file separately. The parse acts on bytes that were never checked, and a provider can hand the hash a different file than the parser got.
-  Evidence: `MetadataManager.readMetadata` opens the file, then `verifyMetadata` opens it again for the digest. The same two-read pattern was fixed for archives with `RestoreStaging` on 2026-11-15.
-  Touches: `RestoreOp` setup, `MetadataManager.readMetadata`, `RestoreStaging` (stage the metadata file first), `RestoreStagingTest`.
-  Acceptance: WHEN the metadata file changes between two reads, the system SHALL parse and hash the same staged copy, and a test that swaps the file after the hash SHALL see the restore read only the hashed bytes or stop.
-  Complexity: S
-
 ### P3
 
 - [ ] P3: Budget an OpenPGP backup's decrypted copy by what it really holds

@@ -49,6 +49,13 @@ public final class MetadataManager {
     public static BackupMetadataV5.Info readInfo(@NonNull BackupItems.BackupItem backupItem) throws IOException {
         boolean v5AndUp = backupItem.isV5AndUp();
         Path infoFile = v5AndUp ? backupItem.getInfoFile() : backupItem.getMetadataV2File();
+        return readInfo(backupItem, infoFile);
+    }
+
+    @NonNull
+    @WorkerThread
+    public static BackupMetadataV5.Info readInfo(@NonNull BackupItems.BackupItem backupItem,
+                                                 @NonNull Path infoFile) throws IOException {
         String infoString = infoFile.getContentAsString();
         JSONObject jsonObject;
         if (TextUtils.isEmpty(infoString)) {
@@ -82,6 +89,16 @@ public final class MetadataManager {
             setCrypto(backupItem, backupInfo);
         }
         Path metadataFile = v5AndUp ? backupItem.getMetadataV5File(true) : backupItem.getMetadataV2File();
+        return readMetadata(backupItem, backupInfo, metadataFile);
+    }
+
+    @NonNull
+    @WorkerThread
+    public static BackupMetadataV5 readMetadata(@NonNull BackupItems.BackupItem backupItem,
+                                                @NonNull BackupMetadataV5.Info backupInfo,
+                                                @NonNull Path metadataFile)
+            throws IOException {
+        boolean v5AndUp = backupItem.isV5AndUp();
         String metadataString = metadataFile.getContentAsString();
         JSONObject jsonObject;
         if (TextUtils.isEmpty(metadataString)) {

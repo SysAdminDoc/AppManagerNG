@@ -100,6 +100,9 @@ class RestoreOp implements Closeable {
     /** Runs once every file the restore reads has been copied and checked, before anything changes. */
     @Nullable
     private static Runnable sStagedInputsHook;
+    /** Runs right after the metadata file has been staged and checksum-verified, before JSON parsing. */
+    @Nullable
+    private static Runnable sMetadataVerifiedHook;
 
     @NonNull
     private final String mPackageName;
@@ -152,60 +155,90 @@ class RestoreOp implements Closeable {
         sStagedInputsHook = hook;
     }
 
+    @VisibleForTesting
+    static void setMetadataVerifiedHook(@Nullable Runnable hook) {
+        sMetadataVerifiedHook = hook;
+    }
+
     RestoreOp(@NonNull String packageName, @NonNull BackupFlags requestedFlags,
               @NonNull BackupItems.BackupItem backupItem, int userId) throws BackupException {
         mPackageName = packageName;
         mRequestedFlags = requestedFlags;
         mBackupItem = backupItem;
         mUserId = userId;
+        boolean isV5AndUp = mBackupItem.isV5AndUp();
+        File infoStagingDir = RestoreStaging.createPrivateDirectory("restore-meta-");
+        BackupItems.Checksum checksum = null;
         try {
-            mBackupInfo = mBackupItem.getInfo();
-            mBackupFlags = mBackupInfo.flags;
-        } catch (IOException e) {
-            mBackupItem.cleanup();
-            throw new BackupException("Could not read backup info. Possibly due to a malformed json file.", e);
-        }
-        try {
+            Path rawInfoFile;
+            Path stagedInfoFile;
+            try {
+                rawInfoFile = isV5AndUp ? mBackupItem.getInfoFile() : mBackupItem.getMetadataV2File();
+                stagedInfoFile = RestoreStaging.copyUnverified(rawInfoFile, infoStagingDir,
+                        "Could not read backup info.");
+                mBackupInfo = MetadataManager.readInfo(mBackupItem, stagedInfoFile);
+                mBackupFlags = mBackupInfo.flags;
+            } catch (IOException e) {
+                throw new BackupException("Could not read backup info. Possibly due to a malformed json file.", e);
+            }
             // The info file alone names the mode, and so which checksums count, but it isn't
             // encrypted. An encrypted backup swapped for plain files stops here.
             BackupCryptoRecord.requireRecordedMode(mBackupItem.getRelativeDir(), mBackupInfo.crypto);
             BackupChecksumPolicy.requireCryptographicChecksum(mBackupInfo);
+            // Setup crypto
+            if (!CryptoUtils.isAvailable(mBackupInfo.crypto)) {
+                throw new BackupException("Mode " + mBackupInfo.crypto + " is currently unavailable.");
+            }
+            try {
+                mBackupItem.setCrypto(mBackupInfo.getCrypto());
+            } catch (CryptoException e) {
+                throw new BackupException("Could not get crypto " + mBackupInfo.crypto, e);
+            }
+            // Get checksums before parsing metadata so metadata bytes are verified first
+            try {
+                checksum = mBackupItem.getChecksum();
+                mChecksum = checksum;
+            } catch (Exception e) {
+                throw new BackupException("Failed to get checksums.", e);
+            }
+            // Stage and verify metadata before parsing it, hashing the exact staged copies
+            try (RestoreStaging metaStaging = new RestoreStaging(mBackupItem,
+                    requestedFlags.skipSignatureCheck() ? null : mChecksum, mBackupInfo.checksumAlgo)) {
+                if (!requestedFlags.skipSignatureCheck()) {
+                    metaStaging.verifyStagedCopy(stagedInfoFile, rawInfoFile, "Couldn't verify metadata file.");
+                }
+                Path verifiedMetadataFile;
+                if (isV5AndUp) {
+                    Path rawMetadataFile;
+                    try {
+                        rawMetadataFile = mBackupItem.getMetadataV5File(false);
+                    } catch (IOException e) {
+                        throw new BackupException("Could not get metadata file.", e);
+                    }
+                    verifiedMetadataFile = metaStaging.stage(new Path[]{rawMetadataFile},
+                            "Couldn't verify metadata file.")[0];
+                } else {
+                    verifiedMetadataFile = stagedInfoFile;
+                }
+                Runnable verifiedHook = sMetadataVerifiedHook;
+                if (verifiedHook != null) {
+                    verifiedHook.run();
+                }
+                try {
+                    mBackupMetadata = MetadataManager.readMetadata(mBackupItem, mBackupInfo, verifiedMetadataFile)
+                            .metadata;
+                } catch (IOException e) {
+                    throw new BackupException("Could not read backup metadata. Possibly due to a malformed json file.", e);
+                }
+            }
         } catch (BackupException e) {
+            if (checksum != null) {
+                checksum.close();
+            }
             mBackupItem.cleanup();
             throw e;
-        }
-        // Setup crypto
-        if (!CryptoUtils.isAvailable(mBackupInfo.crypto)) {
-            mBackupItem.cleanup();
-            throw new BackupException("Mode " + mBackupInfo.crypto + " is currently unavailable.");
-        }
-        try {
-            mBackupItem.setCrypto(mBackupInfo.getCrypto());
-        } catch (CryptoException e) {
-            mBackupItem.cleanup();
-            throw new BackupException("Could not get crypto " + mBackupInfo.crypto, e);
-        }
-        try {
-            mBackupMetadata = mBackupItem.getMetadata(mBackupInfo).metadata;
-        } catch (IOException e) {
-            mBackupItem.cleanup();
-            throw new BackupException("Could not read backup metadata. Possibly due to a malformed json file.", e);
-        }
-        // Get checksums
-        try {
-            mChecksum = mBackupItem.getChecksum();
-        } catch (Exception e) {
-            mBackupItem.cleanup();
-            throw new BackupException("Failed to get checksums.", e);
-        }
-        // Verify metadata
-        if (!requestedFlags.skipSignatureCheck()) {
-            try {
-                verifyMetadata();
-            } catch (BackupException e) {
-                mBackupItem.cleanup();
-                throw e;
-            }
+        } finally {
+            RestoreStaging.deleteQuietly(infoStagingDir);
         }
         // Check user handle
         if (mBackupInfo.userId != userId) {
@@ -363,38 +396,6 @@ class RestoreOp implements Closeable {
         }
         mPendingDefaultRoleRebindRequests.addAll(DefaultAppRoleBackupHelper.restoreHeldDefaultRoles(
                 mPackageName, mUserId, mBackupMetadata.defaultRoles));
-    }
-
-    private void verifyMetadata() throws BackupException {
-        boolean isV5AndUp = mBackupItem.isV5AndUp();
-        if (isV5AndUp) {
-            Path infoFile;
-            try {
-                infoFile = mBackupItem.getInfoFile();
-            } catch (IOException e) {
-                throw new BackupException("Could not get metadata file.", e);
-            }
-            String checksum = DigestUtils.getHexDigest(mBackupInfo.checksumAlgo, infoFile);
-            if (!checksum.equals(mChecksum.get(infoFile.getName()))) {
-                throw new BackupException("Couldn't verify metadata file." +
-                        "\nFile: " + infoFile +
-                        "\nFound: " + checksum +
-                        "\nRequired: " + mChecksum.get(infoFile.getName()));
-            }
-        }
-        Path metadataFile;
-        try {
-            metadataFile = isV5AndUp ? mBackupItem.getMetadataV5File(false) : mBackupItem.getMetadataV2File();
-        } catch (IOException e) {
-            throw new BackupException("Could not get metadata file.", e);
-        }
-        String checksum = DigestUtils.getHexDigest(mBackupInfo.checksumAlgo, metadataFile);
-        if (!checksum.equals(mChecksum.get(metadataFile.getName()))) {
-            throw new BackupException("Couldn't verify metadata file." +
-                    "\nFile: " + metadataFile +
-                    "\nFound: " + checksum +
-                    "\nRequired: " + mChecksum.get(metadataFile.getName()));
-        }
     }
 
     private void checkMasterKey() throws BackupException {

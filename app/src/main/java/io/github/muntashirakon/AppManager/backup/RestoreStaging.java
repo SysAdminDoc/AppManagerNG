@@ -138,8 +138,15 @@ final class RestoreStaging implements Closeable {
         deleteQuietly(mDirectory);
     }
 
+    /** Creates a private staging folder under {@link FileCache#getPrivateStagingDir()}. */
     @NonNull
-    private Path copyAndVerify(@NonNull Path source, @NonNull File batch, @NonNull String failurePrefix)
+    static File createPrivateDirectory(@NonNull String prefix) throws BackupException {
+        return createUniqueDirectory(FileCache.getPrivateStagingDir(), prefix);
+    }
+
+    /** Copies {@code source} once into private directory {@code batch} without checking a digest yet. */
+    @NonNull
+    static Path copyUnverified(@NonNull Path source, @NonNull File batch, @NonNull String failurePrefix)
             throws BackupException {
         String name = source.getName();
         if (!isPlainFileName(name)) {
@@ -176,24 +183,42 @@ final class RestoreStaging implements Closeable {
             deleteQuietly(copy);
             throw e;
         }
-        if (mChecksum != null) {
-            String found;
-            try (InputStream in = new FileInputStream(copy)) {
-                found = DigestUtils.getHexDigest(mChecksumAlgo, in);
-            } catch (IOException e) {
-                deleteQuietly(copy);
-                throw new BackupException("Could not read the copy of " + source + ".", e);
-            }
-            String required = mChecksum.get(name);
-            if (!found.equals(required)) {
-                deleteQuietly(copy);
-                throw new BackupException(failurePrefix
-                        + "\nFile: " + source
-                        + "\nFound: " + found
-                        + "\nRequired: " + required);
-            }
-        }
         return Paths.getUnprivileged(copy);
+    }
+
+    /** Verifies an already-staged copy against {@link #mChecksum} without re-reading {@code originalSource}. */
+    void verifyStagedCopy(@NonNull Path stagedCopy, @NonNull Path originalSource, @NonNull String failurePrefix)
+            throws BackupException {
+        if (mChecksum == null) {
+            return;
+        }
+        String name = originalSource.getName();
+        String found;
+        try (InputStream in = stagedCopy.openInputStream()) {
+            found = DigestUtils.getHexDigest(mChecksumAlgo, in);
+        } catch (IOException e) {
+            throw new BackupException("Could not read the copy of " + originalSource + ".", e);
+        }
+        String required = mChecksum.get(name);
+        if (!found.equals(required)) {
+            throw new BackupException(failurePrefix
+                    + "\nFile: " + originalSource
+                    + "\nFound: " + found
+                    + "\nRequired: " + required);
+        }
+    }
+
+    @NonNull
+    private Path copyAndVerify(@NonNull Path source, @NonNull File batch, @NonNull String failurePrefix)
+            throws BackupException {
+        Path copy = copyUnverified(source, batch, failurePrefix);
+        try {
+            verifyStagedCopy(copy, source, failurePrefix);
+            return copy;
+        } catch (BackupException e) {
+            copy.delete();
+            throw e;
+        }
     }
 
     /** Sum of two non-negative sizes, held at {@link Long#MAX_VALUE} instead of wrapping negative. */
@@ -227,7 +252,7 @@ final class RestoreStaging implements Closeable {
         throw new BackupException("Could not create a restore staging directory in " + parent);
     }
 
-    private static void deleteQuietly(@NonNull File file) {
+    static void deleteQuietly(@NonNull File file) {
         List<File> failed = new ArrayList<>();
         deleteRecursively(file, failed);
         if (!failed.isEmpty()) {

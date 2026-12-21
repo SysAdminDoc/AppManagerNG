@@ -59,6 +59,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.
 - A crafted ADB backup (.ab) is refused on import. Extraction goes through the archive bomb guard and keeps every entry and symlink inside the target folder, and an absurd key derivation round count is rejected instead of pinning the CPU.
 - The privileged server drops a client that never finishes its handshake, checks that the client on the loopback connection is AppManagerNG itself, and refuses binder calls from other apps.
+- Restoring a backup now stages `info_v5.am.json`, `meta_v5.am.json`, and `meta_v2.am.json` into private storage and checks metadata checksums before decrypting or parsing JSON, preventing TOCTOU metadata swaps between verification and parsing.
 
 ## v0.10.0, 2026-12-06
 

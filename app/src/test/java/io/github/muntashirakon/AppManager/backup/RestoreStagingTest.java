@@ -82,6 +82,7 @@ public class RestoreStagingTest {
     @After
     public void tearDown() {
         RestoreOp.setStagedInputsHook(null);
+        RestoreOp.setMetadataVerifiedHook(null);
         RestoreOp.setDirectoryCommandHook(null);
         RestoreStaging.setRoom(null);
         ShadowPackageManagerCompat.resetClearApplicationUserDataCalls();
@@ -123,6 +124,98 @@ public class RestoreStagingTest {
         assertEquals(external, internal);
         assertEquals(1, ShadowPackageManagerCompat.getClearApplicationUserDataCalls());
         assertEquals(stagedBefore, stagedNames());
+    }
+
+    @Test
+    public void metadataSwappedAfterItsChecksumCannotChangeWhatRestoreParses() throws Throwable {
+        List<String> restoredDirs = Collections.synchronizedList(new ArrayList<>());
+        Path backupPath = copyOfTheTestBackupForAnInstalledApp(restoredDirs);
+        Path metadataFile = backupPath.findFile(MetadataManager.META_V2_FILE);
+        RestoreOp.setMetadataVerifiedHook(() -> {
+            try {
+                writeBytes(metadataFile, "{corrupted after hash".getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                throw new RuntimeException(e);
+            }
+        });
+        Set<String> stagedBefore = stagedNames();
+
+        new BackupManager().restore(new RestoreOpOptions(PACKAGE, 0, PACKAGE + "/0", DATA), null);
+
+        assertEquals(2, restoredDirs.size());
+        assertEquals(stagedBefore, stagedNames());
+    }
+
+    @Test
+    public void v5MetadataIsVerifiedBeforeParsingAndSwapAfterHashCannotReachParser() throws Throwable {
+        List<String> restoredDirs = Collections.synchronizedList(new ArrayList<>());
+        Path backupPath = copyOfV5TestBackupForAnInstalledApp(restoredDirs);
+        Path metaV5 = backupPath.findFile(MetadataManager.META_V5_FILE);
+        RestoreOp.setMetadataVerifiedHook(() -> {
+            try {
+                writeBytes(metaV5, "{corrupted after hash".getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                throw new RuntimeException(e);
+            }
+        });
+        Set<String> stagedBefore = stagedNames();
+
+        new BackupManager().restore(new RestoreOpOptions(PACKAGE, 0, PACKAGE + "/0", DATA), null);
+
+        assertEquals(2, restoredDirs.size());
+        assertEquals(stagedBefore, stagedNames());
+    }
+
+    @Test
+    public void tamperedV5MetadataFailsChecksumBeforeJsonParsing() throws Throwable {
+        Path backupPath = copyOfV5TestBackupForAnInstalledApp(new ArrayList<>());
+        writeBytes(backupPath.findFile(MetadataManager.META_V5_FILE),
+                "{not valid json and wrong checksum".getBytes(StandardCharsets.UTF_8));
+        Set<String> stagedBefore = stagedNames();
+
+        BackupException exception = assertThrows(BackupException.class,
+                () -> new BackupManager().restore(new RestoreOpOptions(PACKAGE, 0, PACKAGE + "/0", DATA), null));
+
+        assertNotNull(exception.getMessage());
+        assertTrue("Checksum must fail before JSON parsing, got: " + exception.getMessage(),
+                exception.getMessage().contains("Couldn't verify metadata file."));
+        assertEquals(0, ShadowPackageManagerCompat.getClearApplicationUserDataCalls());
+        assertEquals(stagedBefore, stagedNames());
+    }
+
+    @NonNull
+    private Path copyOfV5TestBackupForAnInstalledApp(@NonNull List<String> restoredDirs) throws Exception {
+        Path backupPath = copyOfTheTestBackupForAnInstalledApp(restoredDirs);
+        Path v2Meta = backupPath.findFile(MetadataManager.META_V2_FILE);
+        org.json.JSONObject legacy = new org.json.JSONObject(v2Meta.getContentAsString());
+
+        org.json.JSONObject info = new org.json.JSONObject();
+        info.put("version", 5);
+        info.put("package_name", legacy.getString("package_name"));
+        info.put("user_handle", legacy.getInt("user_handle"));
+        info.put("backup_time", legacy.getLong("backup_time"));
+        info.put("flags", legacy.getInt("flags"));
+        info.put("crypto", legacy.getString("crypto"));
+        info.put("checksum_algo", legacy.getString("checksum_algo"));
+        info.put("tar_type", legacy.getString("tar_type"));
+
+        org.json.JSONObject meta = new org.json.JSONObject(legacy.toString());
+        meta.put("backup_name", "0");
+
+        Path infoFile = backupPath.createNewFile(MetadataManager.INFO_V5_FILE, null);
+        Path metaFile = backupPath.createNewFile(MetadataManager.META_V5_FILE, null);
+        writeBytes(infoFile, info.toString().getBytes(StandardCharsets.UTF_8));
+        writeBytes(metaFile, meta.toString().getBytes(StandardCharsets.UTF_8));
+        assertTrue(v2Meta.delete());
+
+        String algo = legacy.getString("checksum_algo");
+        Path checksumsFile = backupPath.findFile("checksums.txt");
+        String existing = checksumsFile.getContentAsString().trim();
+        String updated = existing
+                + "\n" + DigestUtils.getHexDigest(algo, infoFile) + "\t" + infoFile.getName()
+                + "\n" + DigestUtils.getHexDigest(algo, metaFile) + "\t" + metaFile.getName() + "\n";
+        writeBytes(checksumsFile, updated.getBytes(StandardCharsets.UTF_8));
+        return backupPath;
     }
 
     @Test
