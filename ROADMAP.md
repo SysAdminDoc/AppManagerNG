@@ -1304,20 +1304,6 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
 
 ### P1
 
-- [ ] P1 — Upgrade Gradle wrapper from 9.9.1 to 9.9.4 for six security advisories
-  Why: Gradle `9.9.1` is inside six high/critical advisories published 2026-11-19 and 2026-12-10, including `GHSA-7f7r-77ff-fr6f` (dependency verification skips transitive snapshot dependencies) and `GHSA-35pj-rg5r-8rpv` (daemon registry creation race).
-  Evidence: `gradle/wrapper/gradle-wrapper.properties:4` (`gradle-9.9.1-bin.zip`); Gradle advisories `GHSA-586q-8676-p43g`, `GHSA-882j-w269-vr32`, `GHSA-7f7r-77ff-fr6f`, `GHSA-35pj-rg5r-8rpv`, `GHSA-99wf-vhq9-wm2x`, `GHSA-4mf6-7pm2-6wm8` (all patched in `9.9.4`, published `2026-12-10`).
-  Touches: `gradle/wrapper/gradle-wrapper.properties`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/verification-metadata.xml` if needed.
-  Acceptance: `gradle-wrapper.properties` pins `gradle-9.9.4-bin.zip` with its official SHA-256, `scripts/release_gate.py` passes unit tests and reproducible builds, and no open Gradle advisory affects the pinned wrapper.
-  Complexity: S
-
-- [ ] P1 — Add missing Linux aapt2-9.3.3 checksum to dependency verification metadata (PR #182)
-  Why: `gradle/verification-metadata.xml` records only `aapt2-9.3.3-15703166-windows.jar`, breaking Gradle verification on Linux contributor machines and `.github/workflows/pr-check.yml` (`ubuntu-latest`).
-  Evidence: `gradle/verification-metadata.xml:3034-3041`; `.github/workflows/pr-check.yml:21`; open fork PR `#182` (`2026-12-21`).
-  Touches: `gradle/verification-metadata.xml`, AGP bump verification notes.
-  Acceptance: `aapt2-9.3.3-15703166-linux.jar` (verified against Google Maven's `.sha256`) is present in `gradle/verification-metadata.xml`, and `.github/workflows/pr-check.yml` passes dependency verification on `ubuntu-latest`.
-  Complexity: S
-
 - [ ] P1 — Guard secondary processes against WorkManager and main-process startup hooks (#148)
   Why: `AppManager.onCreate()` registers `AutoFreezeOnLockReceiver` and schedules WorkManager jobs outside `PackageEventSync.isMainProcess(this)`, so `:audio_player` receives `ACTION_SCREEN_ON` and crashes with `IllegalStateException: WorkManager is not initialized properly`.
   Evidence: fork `#148` (`2026-12-09`, stack trace); `AppManager.java:95,105-109,114`; `AndroidManifest.xml:1699` (`:audio_player`), `:1947` (`:thumbnails`); `apk/behavior/AutoFreezeOnLockReceiver.java:25-26,45-47`.
