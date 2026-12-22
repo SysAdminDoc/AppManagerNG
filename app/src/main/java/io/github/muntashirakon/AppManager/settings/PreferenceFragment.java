@@ -10,9 +10,11 @@ import androidx.annotation.CallSuper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+import androidx.annotation.VisibleForTesting;
 import androidx.annotation.XmlRes;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
+import androidx.preference.PreferenceGroup;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.Objects;
@@ -27,6 +29,8 @@ public abstract class PreferenceFragment extends PreferenceFragmentCompat {
 
     @Nullable
     private String mPrefKey;
+    @Nullable
+    private String mLastFocusedPrefKey;
     private boolean mOpeningPrefKey;
 
     @CallSuper
@@ -87,7 +91,14 @@ public abstract class PreferenceFragment extends PreferenceFragmentCompat {
 
     public void setPrefKey(@Nullable String prefKey) {
         mPrefKey = prefKey;
+        mLastFocusedPrefKey = null;
         updateUi();
+    }
+
+    @VisibleForTesting
+    @Nullable
+    String getLastFocusedPreferenceKey() {
+        return mLastFocusedPrefKey;
     }
 
     /**
@@ -113,22 +124,65 @@ public abstract class PreferenceFragment extends PreferenceFragmentCompat {
 
     @SuppressLint("RestrictedApi")
     private void updateUi() {
-        if (mPrefKey != null && getView() != null) {
-            Preference prefToNavigate = findPreference(mPrefKey);
-            if (prefToNavigate != null) {
-                scrollToPreference(prefToNavigate);
-                if (prefToNavigate.getFragment() != null && prefToNavigate.isEnabled()) {
-                    // Opened once. Kept, every onStart opened it again, and in dual pane that
-                    // replaced the page picked since with this one
-                    mPrefKey = null;
-                    mOpeningPrefKey = true;
-                    try {
-                        prefToNavigate.performClick();
-                    } finally {
-                        mOpeningPrefKey = false;
-                    }
-                }
-            }
+        if (mPrefKey == null || getView() == null) {
+            return;
         }
+        String targetKey = mPrefKey;
+        mPrefKey = null;
+        SettingsActivity settingsActivity = getActivity() instanceof SettingsActivity
+                ? (SettingsActivity) getActivity() : null;
+        boolean hasMoreSegments = settingsActivity != null
+                && settingsActivity.hasNextRouteSegment(this, targetKey);
+        Preference prefToNavigate = findPreference(targetKey);
+        if (prefToNavigate == null || !prefToNavigate.isVisible()) {
+            if (settingsActivity != null) {
+                settingsActivity.onRouteSegmentUnavailable(this, targetKey);
+            }
+            return;
+        }
+        scrollToPreference(prefToNavigate);
+        if (prefToNavigate.getFragment() != null) {
+            if (!prefToNavigate.isEnabled()) {
+                focusPreferenceRow(prefToNavigate, targetKey);
+                if (settingsActivity != null) {
+                    settingsActivity.onRouteSegmentUnavailable(this, targetKey);
+                }
+                return;
+            }
+            mOpeningPrefKey = true;
+            try {
+                prefToNavigate.performClick();
+            } finally {
+                mOpeningPrefKey = false;
+            }
+            return;
+        }
+        focusPreferenceRow(prefToNavigate, targetKey);
+        if (hasMoreSegments && settingsActivity != null) {
+            settingsActivity.onRouteSegmentUnavailable(this, targetKey);
+        }
+    }
+
+    private void focusPreferenceRow(@NonNull Preference preference, @NonNull String key) {
+        mLastFocusedPrefKey = key;
+        RecyclerView listView = getListView();
+        if (listView == null) {
+            return;
+        }
+        RecyclerView.Adapter<?> adapter = listView.getAdapter();
+        if (!(adapter instanceof PreferenceGroup.PreferencePositionCallback)) {
+            return;
+        }
+        int position = ((PreferenceGroup.PreferencePositionCallback) adapter)
+                .getPreferenceAdapterPosition(preference);
+        if (position == RecyclerView.NO_POSITION) {
+            return;
+        }
+        listView.post(() -> {
+            RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(position);
+            if (holder != null) {
+                holder.itemView.requestFocus();
+            }
+        });
     }
 }

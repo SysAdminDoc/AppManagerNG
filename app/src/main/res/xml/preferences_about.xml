@@ -4,6 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <io.github.muntashirakon.preference.HyperlinkPreference
+        app:key="about_app_name"
         app:title="@string/app_name"
         app:summary="@string/copyright_message"
         app:iconSpaceReserved="false" />
@@ -34,11 +35,13 @@
         app:iconSpaceReserved="false" />
 
     <io.github.muntashirakon.preference.HyperlinkPreference
+        app:key="source_code"
         app:title="@string/source_code"
         app:summary="@string/source_code_links"
         app:iconSpaceReserved="false" />
 
     <io.github.muntashirakon.preference.HyperlinkPreference
+        app:key="community"
         app:title="@string/community"
         app:summary="@string/community_links"
         app:iconSpaceReserved="false" />

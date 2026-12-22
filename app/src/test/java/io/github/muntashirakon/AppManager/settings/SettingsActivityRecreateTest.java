@@ -2,11 +2,13 @@
 
 package io.github.muntashirakon.AppManager.settings;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Looper;
@@ -28,6 +30,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowToast;
 
 import io.github.muntashirakon.AppManager.R;
 
@@ -250,6 +253,120 @@ public class SettingsActivityRecreateTest {
         idle();
 
         assertShows(R.id.main_layout, MainPreferences.class);
+    }
+
+    @Test
+    public void coldLaunchRootSwitchFocusesTargetOnMainPreferences() {
+        Context context = ApplicationProvider.getApplicationContext();
+        mController = Robolectric.buildActivity(SettingsActivity.class,
+                SettingsActivity.getSettingsIntent(context, "guided_mode"));
+        mController.setup();
+        idle();
+
+        assertShows(R.id.main_layout, MainPreferences.class);
+        assertEquals("guided_mode", ((PreferenceFragment) pageIn(R.id.main_layout)).getLastFocusedPreferenceKey());
+        assertNull(mController.get().getLastUnavailableKey());
+    }
+
+    @Test
+    public void coldLaunchTwoLevelRouteOpensScreenAndFocusesRow() {
+        Context context = ApplicationProvider.getApplicationContext();
+        mController = Robolectric.buildActivity(SettingsActivity.class,
+                SettingsActivity.getSettingsIntent(context, "appearance_prefs", "app_theme"));
+        mController.setup();
+        idle();
+
+        assertShows(R.id.main_layout, AppearancePreferences.class);
+        assertEquals("app_theme", ((PreferenceFragment) pageIn(R.id.main_layout)).getLastFocusedPreferenceKey());
+        assertNull(mController.get().getLastUnavailableKey());
+    }
+
+    @Test
+    public void coldLaunchThreeLevelGlossaryRouteOpensGlossaryAndFocusesTopic() {
+        Context context = ApplicationProvider.getApplicationContext();
+        mController = Robolectric.buildActivity(SettingsActivity.class,
+                SettingsActivity.getSettingsIntent(context, "about", "glossary", "glossary_shizuku"));
+        mController.setup();
+        idle();
+
+        assertShows(R.id.main_layout, GlossaryPreferences.class);
+        assertEquals("glossary_shizuku",
+                ((PreferenceFragment) pageIn(R.id.main_layout)).getLastFocusedPreferenceKey());
+        assertNull(mController.get().getLastUnavailableKey());
+
+        mController.get().getOnBackPressedDispatcher().onBackPressed();
+        idle();
+        assertShows(R.id.main_layout, AboutPreferences.class);
+    }
+
+    @Test
+    public void coldLaunchThreeLevelRulesImportExportRouteOpensNestedScreenAndFocusesRow() {
+        Context context = ApplicationProvider.getApplicationContext();
+        mController = Robolectric.buildActivity(SettingsActivity.class,
+                SettingsActivity.getSettingsIntent(context, "rules_prefs", "import_export_rules", "import_blocker"));
+        mController.setup();
+        idle();
+
+        assertShows(R.id.main_layout, ImportExportRulesPreferences.class);
+        assertEquals("import_blocker",
+                ((PreferenceFragment) pageIn(R.id.main_layout)).getLastFocusedPreferenceKey());
+        assertNull(mController.get().getLastUnavailableKey());
+    }
+
+    @Test
+    @Config(qualifiers = DUAL_PANE)
+    public void dualPaneSearchTapOpensThreeLevelGlossaryRoute() {
+        Context context = ApplicationProvider.getApplicationContext();
+        SettingsSearchIndex.invalidate();
+        SettingsSearchIndex.Entry shizuku = null;
+        for (SettingsSearchIndex.Entry entry : SettingsSearchIndex.get(context).all()) {
+            if ("glossary_shizuku".equals(entry.targetKey)) {
+                shizuku = entry;
+                break;
+            }
+        }
+        assertNotNull(shizuku);
+
+        mController.setup();
+        idle();
+        mController.get().navigateToSearchResult(shizuku);
+        idle();
+
+        assertShows(R.id.secondary_layout, GlossaryPreferences.class);
+        assertEquals("glossary_shizuku",
+                ((PreferenceFragment) pageIn(R.id.secondary_layout)).getLastFocusedPreferenceKey());
+        assertNull(mController.get().getLastUnavailableKey());
+    }
+
+    @Test
+    public void missingAndHiddenConditionalKeysReportUnavailableSafely() {
+        Context context = ApplicationProvider.getApplicationContext();
+        String unavailableText = context.getString(R.string.settings_search_item_unavailable);
+
+        mController = Robolectric.buildActivity(SettingsActivity.class,
+                SettingsActivity.getSettingsIntent(context, "about", "removed_pref_key"));
+        mController.setup();
+        idle();
+
+        assertShows(R.id.main_layout, AboutPreferences.class);
+        assertEquals("removed_pref_key", mController.get().getLastUnavailableKey());
+        assertEquals(unavailableText, ShadowToast.getTextOfLatestToast());
+
+        // Hidden conditional preference on root (expiring notice is hidden on non-expiring builds)
+        mController.get().onNewIntent(
+                SettingsActivity.getSettingsIntent(context, "app_manager_expiring_notice"));
+        idle();
+
+        assertShows(R.id.main_layout, MainPreferences.class);
+        assertEquals("app_manager_expiring_notice", mController.get().getLastUnavailableKey());
+
+        // Non-container leaf key followed by deeper segments
+        mController.get().onNewIntent(
+                SettingsActivity.getSettingsIntent(context, "guided_mode", "nonexistent_child"));
+        idle();
+
+        assertShows(R.id.main_layout, MainPreferences.class);
+        assertEquals("guided_mode", mController.get().getLastUnavailableKey());
     }
 
     /**

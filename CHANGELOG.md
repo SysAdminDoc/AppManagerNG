@@ -43,6 +43,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - App Usage details no longer gets stuck on an infinite loading spinner caused by posting `finishLoading()` to a detached view (issue #173).
 - No-root installs and updates on Android 12+ now call `SessionParams.setAppPackageName()` alongside `USER_ACTION_NOT_REQUIRED` so silent self-updates work for apps installed by AppManagerNG (issue #178).
 - The Checksums screen now filters out duplicate BouncyCastle OID aliases and fixed-block Haraka digests, and clipboard verification always reports the matched algorithm, a mismatch, or when no valid hash is on the clipboard (issue #156).
+- Settings search now indexes root preferences and full multi-level routes (including Glossary topics and Import/Export blocking rules), focuses the target row on launch, and reports unavailable or hidden keys safely.
 - Saving a single-app network policy change from App Info now records a completed or failed entry in Operation History alongside its rollback image (issue #141).
 - Running Apps now includes Open app details and Copy PID actions in the overflow menu in No-root mode, and restores PPID and SELinux context (or a restricted placeholder) on process rows (issues #174, #175).
 - Newly installed, updated, frozen, or uninstalled apps now appear immediately on app launch and pull-to-refresh via a lightweight pre-read package delta sync, and an empty initial database with no active filters automatically refreshes once (PR #181, issue #138).

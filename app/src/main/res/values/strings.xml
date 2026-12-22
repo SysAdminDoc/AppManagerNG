@@ -412,6 +412,7 @@
     <string name="search_settings">Search settings</string>
     <string name="settings_search_empty_title">No matching settings</string>
     <string name="settings_search_empty_message">Try a feature name, permission, workflow, or preference keyword.</string>
+    <string name="settings_search_item_unavailable">This setting is not available on this device or in the current mode.</string>
     <string name="dev_protected_data_dir">Device-protected data directory</string>
     <string name="native_library_dir">Native JNI library directory</string>
     <string name="process_name">Process name</string>

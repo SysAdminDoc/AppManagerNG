@@ -40,8 +40,7 @@ public final class SettingsSearchAdapter extends RecyclerView.Adapter<SettingsSe
                     @Override
                     public boolean areItemsTheSame(@NonNull SettingsSearchIndex.Entry oldItem,
                                                    @NonNull SettingsSearchIndex.Entry newItem) {
-                        return Objects.equals(oldItem.parentKey, newItem.parentKey)
-                                && Objects.equals(oldItem.targetKey, newItem.targetKey)
+                        return Objects.equals(oldItem.routeKeys, newItem.routeKeys)
                                 && Objects.equals(oldItem.title.toString(), newItem.title.toString());
                     }
 

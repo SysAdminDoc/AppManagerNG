@@ -26,6 +26,7 @@ import org.xmlpull.v1.XmlPullParserException;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -58,56 +59,91 @@ public final class SettingsSearchIndex {
         @Nullable public final CharSequence summary;
         /** The {@code app:key} of the matching preference (used for scrollToPreference). */
         @Nullable public final String targetKey;
-        /** The parent preference key under {@code preferences_main.xml} that owns this row. */
+        /** The immediate parent preference key that owns this row, or {@code ""} for root rows. */
         @NonNull public final String parentKey;
-        /** Human-readable parent label (e.g. "Appearance"), used as breadcrumb. */
+        /** Complete ordered key path from Settings root to this preference row. */
+        @NonNull public final List<String> routeKeys;
+        /** Human-readable parent breadcrumb (e.g. "About › Glossary & how-to"). */
         @NonNull public final CharSequence parentLabel;
 
         @VisibleForTesting
         public Entry(@NonNull CharSequence title, @Nullable CharSequence summary,
                      @Nullable String targetKey, @NonNull String parentKey,
                      @NonNull CharSequence parentLabel) {
+            this(title, summary, targetKey, parentKey,
+                    buildRoute(parentKey.isEmpty() ? Collections.emptyList() : Collections.singletonList(parentKey),
+                            targetKey),
+                    parentLabel);
+        }
+
+        public Entry(@NonNull CharSequence title, @Nullable CharSequence summary,
+                     @Nullable String targetKey, @NonNull List<String> routeKeys,
+                     @NonNull CharSequence parentLabel) {
+            this(title, summary, targetKey, deriveParentKey(routeKeys, targetKey), routeKeys, parentLabel);
+        }
+
+        private Entry(@NonNull CharSequence title, @Nullable CharSequence summary,
+                      @Nullable String targetKey, @NonNull String parentKey,
+                      @NonNull List<String> routeKeys, @NonNull CharSequence parentLabel) {
             this.title = title;
             this.summary = summary;
             this.targetKey = targetKey;
             this.parentKey = parentKey;
+            this.routeKeys = Collections.unmodifiableList(new ArrayList<>(routeKeys));
             this.parentLabel = parentLabel;
+        }
+
+        @NonNull
+        private static String deriveParentKey(@NonNull List<String> routeKeys, @Nullable String targetKey) {
+            if (routeKeys.isEmpty()) {
+                return "";
+            }
+            if (targetKey == null) {
+                return routeKeys.get(routeKeys.size() - 1);
+            }
+            return routeKeys.size() >= 2 ? routeKeys.get(routeKeys.size() - 2) : "";
         }
     }
 
     private static final class Source {
-        @NonNull final String parentKey;
+        @NonNull final List<String> parentPath;
         @XmlRes final int xmlRes;
-        @StringRes final int parentLabelRes;
+        @NonNull final int[] parentLabelRes;
 
-        Source(@NonNull String parentKey, @XmlRes int xmlRes, @StringRes int parentLabelRes) {
-            this.parentKey = parentKey;
+        Source(@NonNull String[] parentPath, @XmlRes int xmlRes, @StringRes int... parentLabelRes) {
+            this.parentPath = Collections.unmodifiableList(Arrays.asList(parentPath));
             this.xmlRes = xmlRes;
             this.parentLabelRes = parentLabelRes;
         }
     }
 
-    // Mirrors the android:fragment entries in preferences_main.xml that load a static
-    // preferences_*.xml file. ComponentRulesPreferences, ModeOfOpsPreference, and
-    // ChangeLanguageFragment build their rows at runtime, so they are intentionally
-    // omitted.
+    private static final String BREADCRUMB_SEPARATOR = " \u203A ";
+
+    // Mirrors preferences_main.xml and every static preferences_*.xml screen reachable from it.
+    // ComponentRulesPreferences, ModeOfOpsPreference, ChangeLanguageFragment, AboutDeviceFragment,
+    // LanguagePacksPreferences, BackupTagPoliciesPreferences, and ModeDoctorPreferences build their
+    // rows dynamically, so their parent entries are indexed from their parent XML instead.
     private static final Source[] SOURCES = new Source[] {
-            new Source("appearance_prefs", R.xml.preferences_appearance, R.string.pref_cat_appearance),
-            new Source("privacy_prefs", R.xml.preferences_privacy, R.string.pref_privacy),
-            new Source("privilege_health", R.xml.preferences_privilege_health, R.string.privilege_health_title),
-            new Source("apk_signing_prefs", R.xml.preferences_signature, R.string.apk_signing),
-            new Source("installer", R.xml.preferences_installer, R.string.installer),
-            new Source("backup_restore_prefs", R.xml.preferences_backup_restore, R.string.backup_restore),
-            new Source("vt", R.xml.preferences_virus_total, R.string.virus_total),
-            new Source("log_viewer_prefs", R.xml.preferences_log_viewer, R.string.log_viewer),
-            new Source("files_prefs", R.xml.preferences_file_manager, R.string.files),
-            new Source("rules_prefs", R.xml.preferences_rules, R.string.rules),
-            new Source("advanced_prefs", R.xml.preferences_advanced, R.string.pref_cat_advanced),
-            new Source("about", R.xml.preferences_about, R.string.about),
-            new Source("troubleshooting_prefs", R.xml.preferences_troubleshooting, R.string.troubleshooting),
-            // Glossary topics: each row is its own searchable explainer. The parent
-            // is the "Glossary & how-to" preference inside Settings -> About.
-            new Source("glossary", R.xml.preferences_glossary, R.string.pref_glossary_title),
+            new Source(new String[] {}, R.xml.preferences_main, R.string.settings),
+            new Source(new String[] {"appearance_prefs"}, R.xml.preferences_appearance, R.string.pref_cat_appearance),
+            new Source(new String[] {"privacy_prefs"}, R.xml.preferences_privacy, R.string.pref_privacy),
+            new Source(new String[] {"privilege_health"}, R.xml.preferences_privilege_health, R.string.privilege_health_title),
+            new Source(new String[] {"apk_signing_prefs"}, R.xml.preferences_signature, R.string.apk_signing),
+            new Source(new String[] {"installer"}, R.xml.preferences_installer, R.string.installer),
+            new Source(new String[] {"backup_restore_prefs"}, R.xml.preferences_backup_restore, R.string.backup_restore),
+            new Source(new String[] {"vt"}, R.xml.preferences_virus_total, R.string.virus_total),
+            new Source(new String[] {"log_viewer_prefs"}, R.xml.preferences_log_viewer, R.string.log_viewer),
+            new Source(new String[] {"files_prefs"}, R.xml.preferences_file_manager, R.string.files),
+            new Source(new String[] {"rules_prefs"}, R.xml.preferences_rules, R.string.rules),
+            new Source(new String[] {"rules_prefs", "import_export_rules"},
+                    R.xml.preferences_rules_import_export,
+                    R.string.rules, R.string.pref_import_export_blocking_rules),
+            new Source(new String[] {"advanced_prefs"}, R.xml.preferences_advanced, R.string.pref_cat_advanced),
+            new Source(new String[] {"about"}, R.xml.preferences_about, R.string.about),
+            new Source(new String[] {"about", "glossary"},
+                    R.xml.preferences_glossary,
+                    R.string.about, R.string.pref_glossary_title),
+            new Source(new String[] {"troubleshooting_prefs"}, R.xml.preferences_troubleshooting, R.string.troubleshooting),
     };
 
     private static final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
@@ -244,15 +280,80 @@ public final class SettingsSearchIndex {
         return haystack.toString().toLowerCase(mLocale).contains(needle);
     }
 
+    /** Validates that a single preference route key segment is non-empty and safe for URI paths. */
+    public static boolean isValidSegment(@Nullable String segment) {
+        if (segment == null) return false;
+        int len = segment.length();
+        if (len == 0 || !segment.trim().equals(segment)) {
+            return false;
+        }
+        for (int i = 0; i < len; ++i) {
+            char c = segment.charAt(i);
+            if (c == '/' || Character.isISOControl(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Validates that {@code routeKeys} is non-empty and every segment passes {@link #isValidSegment}. */
+    public static boolean isValidRoute(@Nullable List<String> routeKeys) {
+        if (routeKeys == null || routeKeys.isEmpty()) {
+            return false;
+        }
+        for (String segment : routeKeys) {
+            if (!isValidSegment(segment)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @NonNull
+    private static List<String> buildRoute(@NonNull List<String> parentPath, @Nullable String targetKey) {
+        List<String> route = new ArrayList<>(parentPath.size() + 1);
+        for (String segment : parentPath) {
+            if (!isValidSegment(segment)) {
+                return Collections.emptyList();
+            }
+            route.add(segment);
+        }
+        if (targetKey != null) {
+            if (!isValidSegment(targetKey)) {
+                return Collections.emptyList();
+            }
+            route.add(targetKey);
+        }
+        return route;
+    }
+
+    @NonNull
+    private static String buildParentLabel(@NonNull Context context, @NonNull int[] labelResIds) {
+        if (labelResIds.length == 0) {
+            return "";
+        }
+        if (labelResIds.length == 1) {
+            return context.getString(labelResIds[0]);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < labelResIds.length; ++i) {
+            if (i > 0) {
+                sb.append(BREADCRUMB_SEPARATOR);
+            }
+            sb.append(context.getString(labelResIds[i]));
+        }
+        return sb.toString();
+    }
+
     @WorkerThread
     @NonNull
     private static List<Entry> buildEntries(@NonNull Context appContext) {
         Resources res = appContext.getResources();
         List<Entry> entries = new ArrayList<>();
         for (Source source : SOURCES) {
-            String parentLabel = appContext.getString(source.parentLabelRes);
+            String parentLabel = buildParentLabel(appContext, source.parentLabelRes);
             try (XmlResourceParser parser = res.getXml(source.xmlRes)) {
-                harvest(parser, appContext, source.parentKey, parentLabel, entries);
+                harvest(parser, appContext, source.parentPath, parentLabel, entries);
             } catch (XmlPullParserException | IOException e) {
                 Log.w(TAG, "Failed to harvest " + appContext.getResources().getResourceEntryName(source.xmlRes), e);
             }
@@ -263,6 +364,17 @@ public final class SettingsSearchIndex {
     @VisibleForTesting
     static void harvest(@NonNull XmlPullParser parser, @NonNull Context context,
                          @NonNull String parentKey, @NonNull CharSequence parentLabel,
+                         @NonNull List<Entry> out)
+            throws XmlPullParserException, IOException {
+        List<String> parentPath = parentKey.isEmpty()
+                ? Collections.emptyList()
+                : Collections.singletonList(parentKey);
+        harvest(parser, context, parentPath, parentLabel, out);
+    }
+
+    @VisibleForTesting
+    static void harvest(@NonNull XmlPullParser parser, @NonNull Context context,
+                         @NonNull List<String> parentPath, @NonNull CharSequence parentLabel,
                          @NonNull List<Entry> out)
             throws XmlPullParserException, IOException {
         int event = parser.getEventType();
@@ -280,7 +392,12 @@ public final class SettingsSearchIndex {
                 }
                 CharSequence summary = readStringAttr(parser, context, "summary");
                 String key = readRawAttr(parser, "key");
-                out.add(new Entry(title, summary, key, parentKey, parentLabel));
+                List<String> routeKeys = buildRoute(parentPath, key);
+                if (!isValidRoute(routeKeys)) {
+                    event = parser.next();
+                    continue;
+                }
+                out.add(new Entry(title, summary, key, routeKeys, parentLabel));
             }
             event = parser.next();
         }

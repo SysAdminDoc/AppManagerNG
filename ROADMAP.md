@@ -411,16 +411,6 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
 
 ## Audit Findings — 2026-09-25
 
-- [ ] P2 — Represent complete routes in Settings search
-  Category: Navigation
-  Where: `app/src/main/java/io/github/muntashirakon/AppManager/settings/SettingsSearchIndex.java:50-105`; `app/src/main/java/io/github/muntashirakon/AppManager/settings/SettingsActivity.java:184-193,215-243,332-343`; `app/src/main/java/io/github/muntashirakon/AppManager/settings/PreferenceFragment.java:88-97`; `app/src/main/res/xml/preferences_main.xml:16-21,37-55,132-137`
-  Problem: Search entries store only one parent and one target, so nested results cannot be opened and root-level settings are absent from the index.
-  Evidence: The current-run Shizuku glossary result returned to the Settings root; its real route is root to About to Glossary to topic, while root rows are never harvested.
-  Fix: Store a full key path for each result, index the root resource, validate every segment, and integrate navigation with the existing fragment stack.
-  Acceptance: Every indexed result opens and focuses the intended row from a cold Settings launch; root, two-level, and deeper routes have tests; removed or conditional keys fail safely with a clear unavailable state.
-  Confidence: Verified
-  Effort: M
-
 - [ ] P2 — Announce onboarding access checks only after they finish
   Category: Accessibility
   Where: `app/src/main/java/io/github/muntashirakon/AppManager/onboarding/OnboardingFragment.java:161-168,267-276,361-414,445-471,659-692`

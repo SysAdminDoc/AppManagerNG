@@ -11,6 +11,7 @@ import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.widget.SearchView;
 import androidx.fragment.app.DialogFragment;
@@ -93,6 +94,8 @@ public class SettingsActivity extends BaseActivity implements PreferenceFragment
     @Nullable
     private SettingsSearchAdapter mSearchAdapter;
     private LinearProgressIndicator mSearchProgressIndicator;
+    @Nullable
+    private String mLastUnavailableKey;
 
     @Override
     protected void onAuthenticated(Bundle savedInstanceState) {
@@ -153,8 +156,13 @@ public class SettingsActivity extends BaseActivity implements PreferenceFragment
         if (savedInstanceState != null) {
             clearBackStack();
         }
-        mSavedKeys.restore(mPathBeforeAuthentication != null ? mPathBeforeAuthentication
-                : getPathToOpen(savedInstanceState));
+        List<String> initialPath = mPathBeforeAuthentication != null ? mPathBeforeAuthentication
+                : getPathToOpen(savedInstanceState);
+        if (initialPath != null && !initialPath.isEmpty() && !SettingsSearchIndex.isValidRoute(initialPath)) {
+            reportUnavailableSetting(initialPath.get(initialPath.size() - 1));
+            initialPath = null;
+        }
+        mSavedKeys.restore(initialPath);
         mPathBeforeAuthentication = null;
 
         getSupportFragmentManager().addFragmentOnAttachListener((fragmentManager, fragment) -> {
@@ -189,6 +197,11 @@ public class SettingsActivity extends BaseActivity implements PreferenceFragment
         super.onNewIntent(intent);
         List<String> link = getLinkPath(intent);
         if (link != null) {
+            if (!link.isEmpty() && !SettingsSearchIndex.isValidRoute(link)) {
+                reportUnavailableSetting(link.get(link.size() - 1));
+                return;
+            }
+            mLastUnavailableKey = null;
             if (isAuthenticationPending()) {
                 // Opened once authentication finishes. onAuthenticated reads the first intent.
                 mPathBeforeAuthentication = new ArrayList<>(link);
@@ -369,16 +382,43 @@ public class SettingsActivity extends BaseActivity implements PreferenceFragment
         });
     }
 
-    private void navigateToSearchResult(@NonNull SettingsSearchIndex.Entry entry) {
+    boolean hasNextRouteSegment(@NonNull PreferenceFragment caller, @NonNull String key) {
+        int callerLevel = caller instanceof MainPreferences ? 0 : mLevel;
+        return Objects.equals(key, getKey(callerLevel)) && getKey(callerLevel + 1) != null;
+    }
+
+    void onRouteSegmentUnavailable(@NonNull PreferenceFragment caller, @NonNull String key) {
+        int callerLevel = caller instanceof MainPreferences ? 0 : mLevel;
+        if (Objects.equals(key, getKey(callerLevel))) {
+            mSavedKeys.truncateFrom(callerLevel);
+        }
+        reportUnavailableSetting(key);
+    }
+
+    private void reportUnavailableSetting(@Nullable String key) {
+        mLastUnavailableKey = key != null ? key : "";
+        UIUtils.displayShortToast(R.string.settings_search_item_unavailable);
+    }
+
+    @VisibleForTesting
+    @Nullable
+    String getLastUnavailableKey() {
+        return mLastUnavailableKey;
+    }
+
+    @VisibleForTesting
+    void navigateToSearchResult(@NonNull SettingsSearchIndex.Entry entry) {
         // Clear search state so onNewIntent navigation reveals the target fragment
         if (searchView != null) {
             searchView.setQuery("", false);
             searchView.clearFocus();
         }
         applySettingsSearch(null);
-        String[] keys = entry.targetKey == null
-                ? new String[] { entry.parentKey }
-                : new String[] { entry.parentKey, entry.targetKey };
+        if (!SettingsSearchIndex.isValidRoute(entry.routeKeys)) {
+            reportUnavailableSetting(entry.targetKey);
+            return;
+        }
+        String[] keys = entry.routeKeys.toArray(new String[0]);
         onNewIntent(getSettingsIntent(this, keys));
     }
 }

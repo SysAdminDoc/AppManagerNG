@@ -72,6 +72,14 @@ final class SettingsKeyPath {
         mDepth = depth;
     }
 
+    /** Drops keys at and below {@code level} (used when a route segment cannot be opened). */
+    void truncateFrom(int level) {
+        int clamped = Math.max(level, 0);
+        if (clamped < mKeys.size()) {
+            mKeys.subList(clamped, mKeys.size()).clear();
+        }
+    }
+
     @NonNull
     ArrayList<String> toList() {
         return new ArrayList<>(mKeys);
