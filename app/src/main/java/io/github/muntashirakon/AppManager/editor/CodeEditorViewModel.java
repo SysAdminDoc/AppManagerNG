@@ -485,11 +485,20 @@ public class CodeEditorViewModel extends AndroidViewModel {
                 return;
             }
             try {
+                String javaCode = DexUtils.toJavaCode(smaliContents, -1);
+                if (ThreadUtils.isInterrupted()) {
+                    return;
+                }
                 File cachedFile = mFileCache.createCachedFile("java");
                 try (PrintStream ps = new PrintStream(cachedFile)) {
-                    ps.print(DexUtils.toJavaCode(smaliContents, -1));
+                    ps.print(javaCode);
                 }
                 mJavaFileLiveData.postValue(Uri.fromFile(cachedFile));
+            } catch (io.github.muntashirakon.AppManager.dex.JadxDecompilePolicy.JadxDecompileException e) {
+                if (e.getKind() != io.github.muntashirakon.AppManager.dex.JadxDecompilePolicy.ErrorKind.CANCELLED) {
+                    Log.w(TAG, "JADX decompile failed (" + e.getKind() + "): " + e.getMessage(), e);
+                    mJavaFileLiveData.postValue(null);
+                }
             } catch (Exception e) {
                 Log.w(TAG, e);
                 mJavaFileLiveData.postValue(null);

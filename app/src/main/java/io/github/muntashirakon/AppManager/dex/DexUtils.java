@@ -36,13 +36,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.github.muntashirakon.AppManager.BuildConfig;
 import io.github.muntashirakon.io.IoUtils;
 import io.github.muntashirakon.io.Path;
-import jadx.api.JadxArgs;
-import jadx.api.JadxDecompiler;
-import jadx.api.JavaClass;
-import jadx.core.utils.files.FileUtils;
 
 public final class DexUtils {
     @NonNull
@@ -159,14 +154,23 @@ public final class DexUtils {
 
     @NonNull
     public static String toJavaCode(@NonNull List<ClassDef> classDefs, @NonNull Opcodes opcodes) throws IOException {
-        File tmp = FileUtils.createTempFile(".dex");
+        JadxDecompilePolicy.validateClassCount(classDefs.size(), JadxDecompilePolicy.Limits.DEFAULT);
+        File tmp = File.createTempFile("amng_jadx_", ".dex");
         try {
             DexPool pool = new DexPool(opcodes);
             for (ClassDef classDef : classDefs) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new JadxDecompilePolicy.JadxDecompileException(
+                            JadxDecompilePolicy.ErrorKind.CANCELLED, "Decompilation cancelled.");
+                }
                 pool.internClass(classDef);
             }
             pool.writeTo(new FileDataStore(tmp));
             return toJavaCode(tmp);
+        } catch (JadxDecompilePolicy.JadxDecompileException e) {
+            throw e;
+        } catch (StackOverflowError | OutOfMemoryError e) {
+            throw JadxDecompilePolicy.classifyThrowable(e);
         } finally {
             tmp.delete();
         }
@@ -174,12 +178,16 @@ public final class DexUtils {
 
     @NonNull
     public static String toJavaCode(@NonNull ClassDef classDef, @NonNull Opcodes opcodes) throws IOException {
-        File tmp = FileUtils.createTempFile(".dex");
+        File tmp = File.createTempFile("amng_jadx_", ".dex");
         try {
             DexPool pool = new DexPool(opcodes);
             pool.internClass(classDef);
             pool.writeTo(new FileDataStore(tmp));
             return toJavaCode(tmp);
+        } catch (JadxDecompilePolicy.JadxDecompileException e) {
+            throw e;
+        } catch (StackOverflowError | OutOfMemoryError e) {
+            throw JadxDecompilePolicy.classifyThrowable(e);
         } finally {
             tmp.delete();
         }
@@ -187,41 +195,57 @@ public final class DexUtils {
 
     @NonNull
     public static String toJavaCode(@NonNull List<String> smaliContents, int api) throws IOException {
+        return toJavaCode(smaliContents, api, JadxDecompilePolicy.Limits.DEFAULT);
+    }
+
+    @NonNull
+    public static String toJavaCode(@NonNull List<String> smaliContents, int api,
+                                    @NonNull JadxDecompilePolicy.Limits limits) throws IOException {
+        JadxDecompilePolicy.validateSmaliInputs(smaliContents, limits);
         Opcodes opcodes = api < 0 ? Opcodes.getDefault() : Opcodes.forApi(api);
         try {
             List<ClassDef> classDefs = new ArrayList<>(smaliContents.size());
             for (String smaliContent : smaliContents) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new JadxDecompilePolicy.JadxDecompileException(
+                            JadxDecompilePolicy.ErrorKind.CANCELLED, "Decompilation cancelled.");
+                }
                 classDefs.add(toClassDef(smaliContent, api));
             }
-            return toJavaCode(classDefs, opcodes);
-        } catch (RecognitionException e) {
-            throw new IOException(e);
+            File tmp = File.createTempFile("amng_jadx_", ".dex");
+            try {
+                DexPool pool = new DexPool(opcodes);
+                for (ClassDef classDef : classDefs) {
+                    pool.internClass(classDef);
+                }
+                pool.writeTo(new FileDataStore(tmp));
+                return JadxDecompilePolicy.decompile(tmp, limits);
+            } finally {
+                tmp.delete();
+            }
+        } catch (JadxDecompilePolicy.JadxDecompileException e) {
+            throw e;
+        } catch (RecognitionException | RuntimeException e) {
+            throw new JadxDecompilePolicy.JadxDecompileException(
+                    JadxDecompilePolicy.ErrorKind.MALFORMED_INPUT,
+                    "Malformed smali input: " + e.getMessage(), e);
+        } catch (IOException e) {
+            throw new JadxDecompilePolicy.JadxDecompileException(
+                    JadxDecompilePolicy.ErrorKind.MALFORMED_INPUT,
+                    "Invalid smali input: " + e.getMessage(), e);
+        } catch (StackOverflowError | OutOfMemoryError e) {
+            throw JadxDecompilePolicy.classifyThrowable(e);
         }
     }
 
     @NonNull
     public static String toJavaCode(@NonNull String smaliContent, int api) throws IOException {
-        Opcodes opcodes = api < 0 ? Opcodes.getDefault() : Opcodes.forApi(api);
-        try {
-            return toJavaCode(toClassDef(smaliContent, api), opcodes);
-        } catch (RecognitionException e) {
-            throw new IOException(e);
-        }
+        return toJavaCode(java.util.Collections.singletonList(smaliContent), api);
     }
 
     @NonNull
-    public static String toJavaCode(@NonNull File dexFile) {
-        JadxArgs args = new JadxArgs();
-        args.setInputFile(dexFile);
-        args.setSkipResources(true);
-        args.setShowInconsistentCode(true);
-        args.setDebugInfo(BuildConfig.DEBUG);
-        try (JadxDecompiler decompiler = new JadxDecompiler(args)) {
-            decompiler.load();
-            JavaClass javaClass = decompiler.getClasses().iterator().next();
-            javaClass.decompile();
-            return javaClass.getCode();
-        }
+    public static String toJavaCode(@NonNull File dexFile) throws IOException {
+        return JadxDecompilePolicy.decompile(dexFile);
     }
 
     @NonNull

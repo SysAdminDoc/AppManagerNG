@@ -35,7 +35,7 @@ ext {
     json_version = "20251224" // JVM org.json implementation for local unit tests; Android supplies org.json at runtime
     guava_version = "33.7.2-android" // Fixes GHSA-xxph-c9ww-hj94 (CVE-2026-102554) unlocked by minSdk 23; also constrains smali-dexlib2's runtime copy (GHSA-7g45-4rm6-3mm3, GHSA-5mg8-w23w-74h3)
     protobuf_version = "3.25.5" // Constrains the jadx/aapt2-proto-supplied runtime copy up from 3.22.3 (GHSA-735f-pc8j-v9w8); not a direct dependency
-    jadx_version = "1.4.7" // https://github.com/MuntashirAkon/jadx-android — CVE-2024-32653 affects jadx-gui's ADB launch action; AppManagerNG ships only jadx-core/dex-input
+    jadx_version = "1.4.7" // https://github.com/MuntashirAkon/jadx-android — fork pinned at 1.4.7; CVE-2024-32653 (jadx-gui ADB), GHSA-hvp5-5x4f-33fq (XML/resource XXE — unreachable via JadxDecompilePolicy skipResources(true)), GHSA-w6f5-h4x4-rfpj & GHSA-jwv3-q635-w9m4 (APK/resource export & GUI — unreachable via skipFilesSave(true) and jadx-core/dex-input only); surface pinned by JadxDecompilePolicyTest
     jb_annotation_version = "26.1.0" // https://github.com/JetBrains/java-annotations (Compile-only)
     libadb_version = "3.1.1" // https://github.com/MuntashirAkon/libadb-android
     libsu_version = "6.0.0" // https://github.com/topjohnwu/libsu
