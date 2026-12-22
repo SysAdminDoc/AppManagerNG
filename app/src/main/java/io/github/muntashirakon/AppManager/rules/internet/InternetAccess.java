@@ -201,6 +201,14 @@ public final class InternetAccess {
         }
 
         /**
+         * Whether the INTERNET switch should show as blocked (OFF) so tapping it asks to allow or
+         * lift the deny. True for a saved block rule and for an unsaved leftover pending-lift UID.
+         */
+        public boolean isEffectivelyBlocked() {
+            return blocked || (!saved && !inForce && holdsUid);
+        }
+
+        /**
          * Whether the switch can be used. A new wish needs a firewall that works. A saved wish that names a UID
          * stays put while no privileged mode can reach the firewall, since a deny on that UID could be neither read
          * nor lifted, and the switch would show the app allowed while it's still blocked. Any other saved wish can
@@ -304,9 +312,9 @@ public final class InternetAccess {
             boolean holdsUid = holdsUidInCurrentBoot(rule);
             if (!blocked && !holdsUid) {
                 // Nothing was put on a UID in this boot, as with an import that only says allowed or an allow
-                // rule kept from before a restart. There's nothing to lift, and other blocks stay alone.
+                // rule kept from before a restart. Drop the rule, then lift any leftover pending UID if present.
                 replaceIfUnchanged(rule, null);
-                return new Status(false, false, true, false, unavailable);
+                return applyPendingLiftIfAny(packageName, userId, firewall, unavailable);
             }
             if (unavailable != null && unavailable.reason == Unavailable.ANDROID_VERSION) {
                 // Kept for a later Android, but there's nothing to put back after app changes here
@@ -527,8 +535,10 @@ public final class InternetAccess {
 
     @WorkerThread
     public static boolean hasAnyRule() {
-        if (!readPendingLiftUids().isEmpty()) {
-            return true;
+        synchronized (LOCK) {
+            if (!readPendingLiftUids().isEmpty()) {
+                return true;
+            }
         }
         for (String packageName : ComponentUtils.getAllPackagesWithRules(ContextUtils.getContext())) {
             if (!readRules(packageName).isEmpty()) {
@@ -694,9 +704,20 @@ public final class InternetAccess {
             }
             sb.append('\n');
         }
-        try (FileOutputStream out = new FileOutputStream(file)) {
-            out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+        byte[] data = sb.toString().getBytes(StandardCharsets.UTF_8);
+        File tmp = new File(file.getParentFile(), PENDING_LIFT_FILE + ".tmp");
+        try {
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                out.write(data);
+            }
+            if (!tmp.renameTo(file)) {
+                try (FileOutputStream out = new FileOutputStream(file)) {
+                    out.write(data);
+                }
+                tmp.delete();
+            }
         } catch (IOException e) {
+            tmp.delete();
             Log.w(TAG, "Could not save pending internet lift UIDs.", e);
         }
     }
@@ -718,7 +739,14 @@ public final class InternetAccess {
             }
             return new Status(false, false, false, false, unavailable);
         }
-        return new Status(true, rule.isBlocked(), false, holdsUidInCurrentBoot(rule), unavailable);
+        boolean holdsUid = holdsUidInCurrentBoot(rule);
+        if (mayBeDeniedUid != InternetRule.NO_UID && (!holdsUid || rule.getUid() != mayBeDeniedUid)) {
+            // The saved rule was reverted or overwritten without holding mayBeDeniedUid; record it so
+            // apply()/applyAll() still lifts the orphaned deny once a privileged mode is available.
+            recordPendingLiftUid(mayBeDeniedUid);
+            holdsUid = true;
+        }
+        return new Status(true, rule.isBlocked(), false, holdsUid, unavailable);
     }
 
     @Nullable

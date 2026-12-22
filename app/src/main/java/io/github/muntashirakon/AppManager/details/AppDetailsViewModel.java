@@ -329,7 +329,8 @@ public class AppDetailsViewModel extends AndroidViewModel {
                     InternetAccess.Status current = item.internetAccess;
                     // A tap queued behind another one may find the switch can't be used anymore
                     if (current.canChange()) {
-                        item.internetAccess = InternetAccess.setBlocked(packageName, userId, !current.blocked);
+                        item.internetAccess = InternetAccess.setBlocked(
+                                packageName, userId, !current.isEffectivelyBlocked());
                     }
                 }
                 postPermOpResult(PermOpResult.successWithItem(property, item));

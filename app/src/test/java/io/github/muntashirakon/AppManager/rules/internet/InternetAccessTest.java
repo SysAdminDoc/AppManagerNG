@@ -792,17 +792,107 @@ public class InternetAccessTest {
 
         InternetAccess.Status failed = InternetAccess.setBlocked(APP, 0, true);
         assertTrue(failed.canChange());
+        assertTrue("Leftover pending-lift UID must show switch as blocked so tapping lifts it",
+                failed.isEffectivelyBlocked());
         assertEquals(Collections.singleton(APP_UID), mFirewall.denied);
 
         mFirewall.beforeChange = null;
         mFirewall.remoteFailure = false;
-        InternetAccess.Status cleared = InternetAccess.setBlocked(APP, 0, false);
+        // Mirrors AppDetailsViewModel.toggleInternetAccessAsync: !current.isEffectivelyBlocked() == false
+        InternetAccess.Status cleared = InternetAccess.setBlocked(APP, 0, !failed.isEffectivelyBlocked());
 
         assertFalse(cleared.saved);
         assertTrue(cleared.inForce);
         assertFalse(cleared.holdsUid);
+        assertFalse(cleared.isEffectivelyBlocked());
         assertTrue(mFirewall.denied.isEmpty());
         assertTrue(InternetAccess.readPendingLiftUids().isEmpty());
+    }
+
+    @Test
+    public void failedChangeWithNonNullAllowRuleWithoutUidStillRecordsAndLiftsPendingUid() {
+        mFirewall.beforeChange = () -> {
+            mFirewall.denied.add(APP_UID);
+            // Concurrent overwrite leaves a non-null allowed rule holding NO_UID
+            try (ComponentsBlocker cb = ComponentsBlocker.getMutableInstance(APP, 0)) {
+                cb.setInternetRule(new InternetRule(APP, 0, false, InternetRule.NO_UID));
+            }
+        };
+        mFirewall.remoteFailure = true;
+
+        InternetAccess.Status failed = InternetAccess.setBlocked(APP, 0, true);
+        assertTrue("Status must report holdsUid when mayBeDeniedUid was recorded", failed.holdsUid);
+        assertEquals(Collections.singleton(APP_UID), InternetAccess.readPendingLiftUids());
+
+        mFirewall.beforeChange = null;
+        mFirewall.remoteFailure = false;
+        InternetAccess.Status lifted = InternetAccess.apply(APP, 0);
+
+        assertFalse(lifted.saved);
+        assertTrue(lifted.inForce);
+        assertFalse(lifted.holdsUid);
+        assertTrue("apply() must lift the recorded pending UID after dropping the empty allow rule",
+                mFirewall.denied.isEmpty());
+        assertTrue(InternetAccess.readPendingLiftUids().isEmpty());
+    }
+
+    @Test
+    public void preRebootPendingLiftUidIsTreatedAsClearedAfterReboot() {
+        int[] boot = {5};
+        InternetAccess.setBootCountProviderForTesting(ctx -> boot[0]);
+        mFirewall.beforeChange = () -> {
+            mFirewall.denied.add(APP_UID);
+            try (ComponentsBlocker cb = ComponentsBlocker.getMutableInstance(APP, 0)) {
+                cb.deleteInternetRule(0);
+            }
+        };
+        mFirewall.remoteFailure = true;
+
+        InternetAccess.setBlocked(APP, 0, true);
+        assertEquals(Collections.singleton(APP_UID), InternetAccess.readPendingLiftUids());
+        assertTrue(InternetAccess.hasAnyRule());
+
+        // Reboot advances boot count: kernel cleared the firewall so pre-reboot pending-lift UID is gone
+        boot[0] = 6;
+        assertTrue(InternetAccess.readPendingLiftUids().isEmpty());
+        assertFalse(InternetAccess.hasAnyRule());
+    }
+
+    @Test
+    public void rulesImporterPreservesSavedBootCountWhenImportingOverExistingRule() throws Exception {
+        int[] boot = {9};
+        InternetAccess.setBootCountProviderForTesting(ctx -> boot[0]);
+
+        InternetAccess.setBlocked(APP, 0, true);
+        InternetRule beforeImport = savedRule(APP, 0);
+        assertNotNull(beforeImport);
+        assertEquals(APP_UID, beforeImport.getUid());
+        assertEquals(9, beforeImport.getBootCount());
+
+        // Import an allow rule while privileged mode is unavailable so the saved UID + boot count must stay
+        mFirewall.unavailable = new Unavailable(Unavailable.NO_PRIVILEGED_MODE, null);
+        java.io.File tsv = new java.io.File(ContextUtils.getContext().getCacheDir(), "import_boot_test.tsv");
+        try {
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tsv)) {
+                fos.write((new InternetRule(APP, 0, false, InternetRule.NO_UID).flattenToString(true) + "\n")
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            try (io.github.muntashirakon.AppManager.rules.RulesImporter importer =
+                         new io.github.muntashirakon.AppManager.rules.RulesImporter(
+                                 Collections.singletonList(io.github.muntashirakon.AppManager.rules.RuleType.INTERNET),
+                                 new int[]{0})) {
+                importer.addRulesFromPath(io.github.muntashirakon.io.Paths.get(tsv));
+                importer.applyRules(true);
+            }
+            InternetRule afterImport = savedRule(APP, 0);
+            assertNotNull(afterImport);
+            assertFalse(afterImport.isBlocked());
+            assertEquals(APP_UID, afterImport.getUid());
+            assertEquals("RulesImporter must preserve saved boot count over existing rule",
+                    9, afterImport.getBootCount());
+        } finally {
+            tsv.delete();
+        }
     }
 
     @Test

@@ -1014,7 +1014,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
             if (internetAccess != null) {
                 // The switch is the app's network access, which the permission itself can't take away
                 holder.settingButton.setVisibility(View.GONE);
-                bindInternetSwitch(holder.itemView, holder.toggleSwitch, internetAccess.blocked,
+                bindInternetSwitch(holder.itemView, holder.toggleSwitch, internetAccess.isEffectivelyBlocked(),
                         internetAccess.canChange(), v -> {
                             if (viewModel != null) viewModel.toggleInternetAccessAsync(mNeededProperty, permissionItem);
                         });

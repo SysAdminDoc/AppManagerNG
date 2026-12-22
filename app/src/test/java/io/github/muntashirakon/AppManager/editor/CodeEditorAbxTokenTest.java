@@ -3,6 +3,7 @@
 package io.github.muntashirakon.AppManager.editor;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
@@ -29,6 +30,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -60,6 +62,7 @@ public class CodeEditorAbxTokenTest {
         assertTrue("CDSECT missing: " + xmlText, xmlText.contains("<![CDATA[<raw & text>]]>"));
         assertTrue("ENTITY_REF missing: " + xmlText, xmlText.contains("&amp;"));
         assertTrue("TEXT missing: " + xmlText, xmlText.contains("plain text"));
+        assertTrue("IGNORABLE_WHITESPACE missing: " + xmlText, xmlText.contains(">  plain text "));
 
         // Save-back path: XML text -> ABX binary -> read tokens back
         byte[] reencoded = CodeEditorViewModel.encode(xmlText, 2 /* XML_TYPE_ABX */);
@@ -70,7 +73,44 @@ public class CodeEditorAbxTokenTest {
         assertTrue("CDSECT lost on save-back: " + tokens, tokens.contains("CDSECT:<raw & text>"));
         assertTrue("ENTITY_REF lost on save-back: " + tokens, tokens.contains("ENTITY:amp"));
         assertTrue("TEXT lost on save-back: " + tokens, tokens.stream().anyMatch(t -> t.contains("plain text")));
+        assertTrue("IGNORABLE_WHITESPACE lost on save-back: " + tokens,
+                tokens.stream().anyMatch(t -> t.startsWith("WS:") || t.contains("  ")));
         assertTrue("ATTR lost on save-back: " + tokens, tokens.contains("ATTR:name=value"));
+    }
+
+    @Test
+    public void isBinaryXmlReturnsFalseWithoutThrowingOnShortBuffers() {
+        assertFalse(Xml.isBinaryXml(ByteBuffer.allocate(0)));
+        assertFalse(Xml.isBinaryXml(ByteBuffer.wrap(new byte[]{0x41})));
+        assertFalse(Xml.isBinaryXml(ByteBuffer.wrap(new byte[]{0x41, 0x42, 0x58})));
+    }
+
+    @Test(timeout = 15_000)
+    public void loadingMalformedAxmlFileFailsWithStructuredErrorAndNeverPublishesBlankDocument() throws Exception {
+        File malformedAxml = mTemp.newFile("malformed_axml.xml");
+        try (FileOutputStream fos = new FileOutputStream(malformedAxml)) {
+            // AXML magic header (type=0x0003, headerSize=0x0008) followed by bogus oversized chunk length
+            fos.write(new byte[]{0x03, 0x00, 0x08, 0x00, (byte) 0xFF, (byte) 0xFF, 0x00, 0x00});
+        }
+
+        Application app = ApplicationProvider.getApplicationContext();
+        CodeEditorViewModel vm = new CodeEditorViewModel(app);
+        vm.setOptions(new CodeEditorFragment.Options.Builder()
+                .setUri(Uri.fromFile(malformedAxml))
+                .build());
+
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<Content> observed = new AtomicReference<>(new Content("sentinel"));
+        vm.getContentLiveData().observeForever(content -> {
+            observed.set(content);
+            latch.countDown();
+        });
+        vm.loadFileContentIfAvailable();
+        awaitLatch(latch);
+
+        assertNull("Malformed AXML must publish null content rather than raw binary or blank", observed.get());
+        assertNotNull("Malformed AXML must record a structured load error", vm.getLastLoadError());
+        assertTrue(!vm.getLastLoadError().isEmpty());
     }
 
     @Test(timeout = 15_000)

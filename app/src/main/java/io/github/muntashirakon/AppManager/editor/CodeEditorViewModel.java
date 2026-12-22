@@ -551,23 +551,28 @@ public class CodeEditorViewModel extends AndroidViewModel {
         if (vfsId == 0) {
             return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
         }
-        VirtualFileSystem fs = VirtualFileSystem.getFileSystem(vfsId);
-        if (fs == null) {
+        try {
+            VirtualFileSystem fs = VirtualFileSystem.getFileSystem(vfsId);
+            if (fs == null) {
+                return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
+            }
+            Path root = fs.getRootPath();
+            if (root == null) {
+                return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
+            }
+            Path manifest = root.findFileOrNull("AndroidManifest.xml");
+            if (manifest == null || !manifest.isFile()) {
+                return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
+            }
+            byte[] manifestBytes = readFileBytes(manifest, MAX_FILE_BYTES);
+            if (manifestBytes == null) {
+                return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
+            }
+            return AndroidBinXmlDecoder.compileSdkOf(manifestBytes);
+        } catch (RuntimeException e) {
+            // Concurrent VFS unmount or I/O error: fall back cleanly to no-metadata rules.
             return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
         }
-        Path root = fs.getRootPath();
-        if (root == null) {
-            return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
-        }
-        Path manifest = root.findFileOrNull("AndroidManifest.xml");
-        if (manifest == null || !manifest.isFile()) {
-            return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
-        }
-        byte[] manifestBytes = readFileBytes(manifest, MAX_FILE_BYTES);
-        if (manifestBytes == null) {
-            return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
-        }
-        return AndroidBinXmlDecoder.compileSdkOf(manifestBytes);
     }
 
     private static int extractVfsId(@Nullable Uri uri) {
