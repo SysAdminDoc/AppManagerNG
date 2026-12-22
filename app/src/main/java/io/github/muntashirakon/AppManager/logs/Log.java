@@ -58,21 +58,45 @@ public class Log extends Logger {
         super(LOG_FILE, false);
     }
 
+    public static void v(@Nullable String tag, @Nullable String msg) {
+        println(VERBOSE, tag, msg, null);
+        android.util.Log.v(tag, msg);
+    }
+
+    public static void v(@Nullable String tag, @Nullable String msg, @Nullable Throwable tr) {
+        println(VERBOSE, tag, msg, tr);
+        android.util.Log.v(tag, msg, tr);
+    }
+
     public static void v(@Nullable String tag, @NonNull String format, Object... args) {
-        String msg = String.format(Locale.ROOT, format, args);
+        String msg = formatMessage(format, args);
         println(VERBOSE, tag, msg, null);
         android.util.Log.v(tag, msg);
     }
 
     public static void v(@Nullable String tag, @Nullable String format, @Nullable Throwable tr, Object... args) {
-        String msg = format != null ? String.format(Locale.ROOT, format, args) : null;
+        String msg = formatMessage(format, args);
         println(VERBOSE, tag, msg, tr);
         android.util.Log.v(tag, msg, tr);
     }
 
+    public static void d(@Nullable String tag, @Nullable String msg) {
+        if (BuildConfig.DEBUG) {
+            println(DEBUG, tag, msg, null);
+            android.util.Log.d(tag, msg);
+        }
+    }
+
+    public static void d(@Nullable String tag, @Nullable String msg, @Nullable Throwable tr) {
+        if (BuildConfig.DEBUG) {
+            println(DEBUG, tag, msg, tr);
+            android.util.Log.d(tag, msg, tr);
+        }
+    }
+
     public static void d(@Nullable String tag, @NonNull String format, Object... args) {
         if (BuildConfig.DEBUG) {
-            String msg = String.format(Locale.ROOT, format, args);
+            String msg = formatMessage(format, args);
             println(DEBUG, tag, msg, null);
             android.util.Log.d(tag, msg);
         }
@@ -80,32 +104,52 @@ public class Log extends Logger {
 
     public static void d(@Nullable String tag, @Nullable String format, @Nullable Throwable tr, Object... args) {
         if (BuildConfig.DEBUG) {
-            String msg = format != null ? String.format(Locale.ROOT, format, args) : null;
+            String msg = formatMessage(format, args);
             println(DEBUG, tag, msg, tr);
             android.util.Log.d(tag, msg, tr);
         }
     }
 
+    public static void i(@Nullable String tag, @Nullable String msg) {
+        println(INFO, tag, msg, null);
+        android.util.Log.i(tag, msg);
+    }
+
+    public static void i(@Nullable String tag, @Nullable String msg, @Nullable Throwable tr) {
+        println(INFO, tag, msg, tr);
+        android.util.Log.i(tag, msg, tr);
+    }
+
     public static void i(@Nullable String tag, @NonNull String format, Object... args) {
-        String msg = String.format(Locale.ROOT, format, args);
+        String msg = formatMessage(format, args);
         println(INFO, tag, msg, null);
         android.util.Log.i(tag, msg);
     }
 
     public static void i(@Nullable String tag, @Nullable String format, @Nullable Throwable tr, Object... args) {
-        String msg = format != null ? String.format(Locale.ROOT, format, args) : null;
+        String msg = formatMessage(format, args);
         println(INFO, tag, msg, tr);
         android.util.Log.i(tag, msg, tr);
     }
 
+    public static void w(@Nullable String tag, @Nullable String msg) {
+        println(WARN, tag, msg, null);
+        android.util.Log.w(tag, msg);
+    }
+
+    public static void w(@Nullable String tag, @Nullable String msg, @Nullable Throwable tr) {
+        println(WARN, tag, msg, tr);
+        android.util.Log.w(tag, msg, tr);
+    }
+
     public static void w(@Nullable String tag, @NonNull String format, Object... args) {
-        String msg = String.format(Locale.ROOT, format, args);
+        String msg = formatMessage(format, args);
         println(WARN, tag, msg, null);
         android.util.Log.w(tag, msg);
     }
 
     public static void w(@Nullable String tag, @Nullable String format, @Nullable Throwable tr, Object... args) {
-        String msg = format != null ? String.format(Locale.ROOT, format, args) : null;
+        String msg = formatMessage(format, args);
         println(WARN, tag, msg, tr);
         android.util.Log.w(tag, msg, tr);
     }
@@ -115,8 +159,18 @@ public class Log extends Logger {
         android.util.Log.w(tag, tr);
     }
 
+    public static void e(@Nullable String tag, @Nullable String msg) {
+        println(ERROR, tag, msg, null);
+        android.util.Log.e(tag, msg);
+    }
+
+    public static void e(@Nullable String tag, @Nullable String msg, @Nullable Throwable tr) {
+        println(ERROR, tag, msg, tr);
+        android.util.Log.e(tag, msg, tr);
+    }
+
     public static void e(@Nullable String tag, @NonNull String format, Object... args) {
-        String msg = String.format(Locale.ROOT, format, args);
+        String msg = formatMessage(format, args);
         println(ERROR, tag, msg, null);
         android.util.Log.e(tag, msg);
     }
@@ -127,9 +181,17 @@ public class Log extends Logger {
     }
 
     public static void e(@Nullable String tag, @Nullable String format, @Nullable Throwable tr, Object... args) {
-        String msg = format != null ? String.format(Locale.ROOT, format, args) : null;
+        String msg = formatMessage(format, args);
         println(ERROR, tag, msg, tr);
         android.util.Log.e(tag, msg, tr);
+    }
+
+    @Nullable
+    private static String formatMessage(@Nullable String format, @Nullable Object... args) {
+        if (format == null || args == null || args.length == 0) {
+            return format;
+        }
+        return String.format(Locale.ROOT, format, args);
     }
 
     private static void println(@Level int level, @Nullable String tag, @Nullable String msg, @Nullable Throwable tr) {

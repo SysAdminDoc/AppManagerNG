@@ -498,13 +498,6 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
   Research 2026-12-21: newer releases now available are `zstd-jni 1.6.0-2`, `org.json 20261213`, `Guava 33.8.0-android`, `androidx.window 1.5.1` (still minSdk 23), and `DependencyCheck 13.1.0`; `androidx.core 1.20.0`, `work 2.12.0`, `biometric 1.4.0`, and `webkit 1.18.0` now require minSdk 24 and stay pinned until the floor moves.
   Complexity: S
 
-- [ ] P2: Stop passing log messages in as format strings
-  Why: `Log.v/d/i/w/e(tag, format, args)` formats its first string, so a call like `Log.w(TAG, "Error: " + e.getMessage())` throws `MissingFormatArgumentException` or `UnknownFormatConversionException` when the message holds a `%`, such as a URL-encoded path. The SSAID read in `AppDb.updateVariableData` did this and stopped a package refresh on the test host. About 190 such calls remain in about 70 files.
-  Evidence: `logs/Log.java` (`String.format(Locale.ROOT, format, args)`); `rg 'Log\.[vdiwe]\(TAG, "[^"]*" \+' app/src/main`.
-  Touches: those call sites, or a `Log` overload that takes a plain message, and a test that logs a `%`.
-  Acceptance: no production call builds the format string from runtime text, a message holding `%3A` logs as written, and the change keeps each call's level and throwable.
-  Complexity: M
-
 - [ ] P2: Check the log recording and screen-time widgets on a phone's launcher
   Why: widget taps now go through a non-exported receiver instead of the widget provider (9f65e25ed), and the medium screen-time widget now places its bubbles in dp with each label centred on its bubble. Robolectric covers the tap's PendingIntent, the receiver and the layout geometry, but not a real launcher's broadcasts to the provider or how the widgets look there.
   Evidence: `logcat/RecordingWidgetActionReceiver.java`, `logcat/RecordingWidgetProvider.java`, `AndroidManifest.xml`, `res/layout/app_widget_screen_time.xml`.

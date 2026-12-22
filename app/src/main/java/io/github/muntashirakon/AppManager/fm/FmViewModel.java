@@ -460,7 +460,7 @@ public class FmViewModel extends AndroidViewModel implements ListOptions.ListOpt
                             Log.d(TAG, "Time to fetch files via SAF: %d ms", e - s);
                         }
                     } catch (Exception ex) {
-                        Log.w(TAG, "Failed query: %s", ex);
+                        Log.w(TAG, "Failed query", ex);
                     } finally {
                         IoUtils.closeQuietly(c);
                     }
