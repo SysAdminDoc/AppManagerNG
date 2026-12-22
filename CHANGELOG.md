@@ -17,6 +17,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Internet access blocking and allowing can now be run from batch operations and profiles (Android 14+), reporting every app whose rule was saved but not yet in force along with the reason.
 - Work and other profiles that ADB or shell-backed Shizuku cannot access now appear with their reason in the user picker and Privilege Health instead of vanishing silently.
 - On Android 17 in ADB or Shizuku mode, when Android refuses shell removal of a system app, the batch results screen now offers Freeze instead for those refused apps (falling back from Disable to Suspend when Disable is also refused) without counting the refusal as a removal.
+- AppManagerNG now records which apps it suspended per user so Unfreeze and batch Unfreeze-all leave pauses set by other tools untouched; externally paused apps show as "Paused by another app" with a separate "Lift external pause" action in App Info.
 
 ### Fixed
 - The backup dialog no longer crashes on wide screens (900 dp and up) when a backup tag policy exists.

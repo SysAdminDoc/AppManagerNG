@@ -421,13 +421,6 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
 
 ### P2
 
-- [ ] P2: Leave other tools' pauses alone
-  Why: NG suspends with a null `SuspendDialogInfo`, and in ADB mode the suspending package is the shell. A pause set by another shell tool, or by hand over adb, looks the same, so NG's unfreeze can lift a pause it never set. Thor fixed this in PR #599 by recording its own suspensions and keeping outside ones.
-  Evidence: `compat/PackageManagerCompat.java:693-711`, `utils/FreezeUtils.java:123` and `:130`, trinadhthatakula/Thor PR #599.
-  Touches: `PackageManagerCompat.java`, `FreezeUtils.java`, the freeze state store, host tests.
-  Acceptance: NG records which packages it suspended, per user. Unfreeze and unfreeze-all lift only those. A package someone else suspended shows as paused by another app, and lifting it is its own action. A host test covers an outside suspension surviving unfreeze-all.
-  Complexity: M
-
 - [ ] P2: Get ready for target SDK 37
   Why: at target 37, Android 17 enforces the local network permission (TCP to the LAN times out and UDP gets EPERM without it) and applies background activity launch rules to `IntentSender` starts. It also adds the normal permission `USE_LOOPBACK_INTERFACE`, which will guard 127.0.0.1 once `full_loopback_protections_enabled` is enforced. NG uses all three: Local sync and wireless ADB on the LAN, PendingIntents from notifications and the installer, and its local server on loopback.
   Evidence: developer.android.com Android 17 behavior changes for apps targeting 17, and the local network permission page. `core/api/current.txt` and `permissions/flags.aconfig` at android-17.0.0_r1. `AndroidManifest.xml:16` already declares `ACCESS_LOCAL_NETWORK`.

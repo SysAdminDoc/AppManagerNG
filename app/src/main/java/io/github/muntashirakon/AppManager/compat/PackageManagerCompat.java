@@ -715,6 +715,19 @@ public final class PackageManagerCompat {
         if (userId != UserHandleHidden.myUserId()) {
             BroadcastUtils.sendPackageAltered(ContextUtils.getContext(), packageNames);
         }
+        Context ctx = ContextUtils.getContext();
+        if (ctx != null && packageNames != null) {
+            for (String pkg : packageNames) {
+                if (pkg == null) {
+                    continue;
+                }
+                if (suspend) {
+                    io.github.muntashirakon.AppManager.utils.OwnSuspensionStore.recordSuspended(ctx, pkg, userId);
+                } else {
+                    io.github.muntashirakon.AppManager.utils.OwnSuspensionStore.clearSuspended(ctx, pkg, userId);
+                }
+            }
+        }
     }
 
     public static boolean isPackageSuspended(String packageName, @UserIdInt int userId) throws RemoteException {

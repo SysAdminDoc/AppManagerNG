@@ -10,6 +10,8 @@ import android.os.Build;
 import android.os.RemoteException;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 
 import io.github.muntashirakon.AppManager.apk.installer.AppArchiveManager;
@@ -48,7 +50,8 @@ public final class PackageStateVerifier {
     private PackageStateVerifier() {
     }
 
-    interface StateReader {
+    @VisibleForTesting
+    public interface StateReader {
         boolean isInstalled(@NonNull UserPackagePair pair) throws Throwable;
 
         boolean isFrozen(@NonNull UserPackagePair pair) throws Throwable;
@@ -74,10 +77,19 @@ public final class PackageStateVerifier {
         }
     }
 
+    @Nullable
+    private static volatile StateReader sTestingReader;
+
+    @VisibleForTesting
+    public static void setStateReaderForTesting(@Nullable StateReader reader) {
+        sTestingReader = reader;
+    }
+
     @NonNull
     public static Outcome verifyAgainstAndroidState(@BatchOpsManager.OpType int op,
                                                     @NonNull UserPackagePair pair) {
-        return verifyAgainstState(op, pair, AndroidStateReader.INSTANCE);
+        StateReader reader = sTestingReader;
+        return verifyAgainstState(op, pair, reader != null ? reader : AndroidStateReader.INSTANCE);
     }
 
     @NonNull

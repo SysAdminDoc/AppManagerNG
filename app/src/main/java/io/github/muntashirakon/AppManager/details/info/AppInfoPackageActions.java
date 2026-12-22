@@ -84,6 +84,25 @@ final class AppInfoPackageActions {
     }
 
     @WorkerThread
+    static boolean liftExternalSuspension(@NonNull Context context, @NonNull String packageName, int userId) {
+        MutationRecorder recorder = MutationRecorder.forSystem(MutationRecorder.newExecutionId(),
+                MutationRecorder.singleOperation(SingleAppActionHistoryItem.ACTION_UNFREEZE));
+        MutationRecorder.Pending image = recorder.begin(packageName, userId, MutationState.KIND_FREEZE, "",
+                MutationState.UNFROZEN);
+        try {
+            FreezeUtils.liftExternalSuspension(packageName, userId);
+            image.finish(true);
+            recordFreezeHistory(context, packageName, userId, false, true, null, recorder.getExecutionId());
+            return true;
+        } catch (Exception th) {
+            Log.e(TAG, th);
+            image.finish(false);
+            recordFreezeHistory(context, packageName, userId, false, false, th, recorder.getExecutionId());
+            return false;
+        }
+    }
+
+    @WorkerThread
     static boolean hide(@NonNull String packageName, int userId, boolean hide) {
         try {
             PackageManagerCompat.hidePackage(packageName, userId, hide);

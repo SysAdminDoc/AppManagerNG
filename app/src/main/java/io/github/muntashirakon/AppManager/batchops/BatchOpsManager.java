@@ -729,6 +729,7 @@ public class BatchOpsManager {
             MutationRecorder.Pending image = mRecorder.begin(pair.getPackageName(), pair.getUserId(),
                     MutationState.KIND_FREEZE, "",
                     freeze ? MutationState.requestedFreezeValue(method) : MutationState.UNFROZEN);
+            boolean preservedExternalPause = false;
             try {
                 if (freeze) {
                     int appliedType = RootlessDebloat.freezeWithDisableToSuspendFallback(
@@ -742,14 +743,22 @@ public class BatchOpsManager {
                         log("====> op=APP_FREEZE, pkg=" + pair + ", disable refused, suspended instead");
                     }
                 } else {
-                    FreezeUtils.unfreeze(pair.getPackageName(), pair.getUserId());
+                    boolean fullyUnfrozen = FreezeUtils.unfreezeRespectingExternalPause(
+                            pair.getPackageName(), pair.getUserId());
+                    if (!fullyUnfrozen) {
+                        preservedExternalPause = true;
+                        warnings.add(ContextUtils.getContext().getString(
+                                R.string.external_pause_preserved_warning,
+                                pair.getPackageName(), pair.getUserId()));
+                        log("====> op=APP_FREEZE, pkg=" + pair + ", external pause preserved");
+                    }
                 }
             } catch (Exception e) {
                 failed = true;
                 log("====> op=APP_FREEZE, pkg=" + pair + ", freeze = " + freeze, e);
                 failedPackages.add(pair);
             }
-            if (!failed && !verifyPackageState(freeze ? OP_FREEZE : OP_UNFREEZE, pair)) {
+            if (!failed && !preservedExternalPause && !verifyPackageState(freeze ? OP_FREEZE : OP_UNFREEZE, pair)) {
                 failed = true;
                 failedPackages.add(pair);
             }

@@ -1570,7 +1570,8 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         }
         if (tagCloud.isAppSuspended) {
             tagItems.add(new TagItem()
-                    .setTextRes(R.string.suspended)
+                    .setTextRes(tagCloud.isSuspendedByAnotherApp
+                            ? R.string.paused_by_another_app : R.string.suspended)
                     .setColor(ColorCodes.getAppSuspendedIndicatorColor(context)));
         }
         if (tagCloud.isAppHidden) {
@@ -2293,7 +2294,19 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                 builder.show();
             });
             // Enable/disable app (root/ADB only)
-            if (canFreeze && isFrozen) {
+            boolean suspendedByAnotherApp = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    && mApplicationInfo != null
+                    && ApplicationInfoCompat.isSuspended(mApplicationInfo)
+                    && !io.github.muntashirakon.AppManager.utils.OwnSuspensionStore.isOwnedByAppManager(
+                            mActivity, mPackageName, mUserId);
+            boolean frozenByAppManagerOrNonSuspension = mApplicationInfo != null
+                    && (!mApplicationInfo.enabled
+                    || ApplicationInfoCompat.isHidden(mApplicationInfo)
+                    || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    && ApplicationInfoCompat.isSuspended(mApplicationInfo)
+                    && io.github.muntashirakon.AppManager.utils.OwnSuspensionStore.isOwnedByAppManager(
+                            mActivity, mPackageName, mUserId)));
+            if (canFreeze && frozenByAppManagerOrNonSuspension) {
                 // Enable app
                 ActionItem unfreezeAction = new ActionItem(AppInfoActionOrderResolver.ACTION_FREEZE,
                         R.string.unfreeze, R.drawable.ic_snowflake_off);
@@ -2303,6 +2316,18 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                             createFreezeShortcut(true);
                             return true;
                         });
+            }
+            if (canFreeze && suspendedByAnotherApp) {
+                ActionItem liftPauseAction = new ActionItem(AppInfoActionOrderResolver.ACTION_FREEZE,
+                        R.string.lift_external_pause, R.drawable.ic_snowflake_off);
+                actionItems.add(liftPauseAction);
+                liftPauseAction.setOnClickListener(v -> new MaterialAlertDialogBuilder(mActivity)
+                        .setTitle(R.string.lift_external_pause)
+                        .setMessage(getString(R.string.lift_external_pause_confirm, mAppLabel))
+                        .setPositiveButton(R.string.lift_external_pause, (dialog, which) ->
+                                ThreadUtils.postOnBackgroundThread(this::doLiftExternalPause))
+                        .setNegativeButton(R.string.cancel, null)
+                        .show());
             }
             boolean accessibilityServiceRunning = UserHandleHidden.myUserId() == mUserId
                     && BaseAccessibilityService.isAccessibilityEnabled(mActivity);
@@ -3516,6 +3541,16 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
         Context context = mActivity != null ? mActivity : ContextUtils.getContext();
         if (!AppInfoPackageActions.unfreeze(context, mPackageName, mUserId)) {
             ThreadUtils.postOnMainThread(() -> displayLongToast(R.string.failed_to_unfreeze, mAppLabel));
+        }
+    }
+
+    @WorkerThread
+    private void doLiftExternalPause() {
+        Context context = mActivity != null ? mActivity : ContextUtils.getContext();
+        if (!AppInfoPackageActions.liftExternalSuspension(context, mPackageName, mUserId)) {
+            ThreadUtils.postOnMainThread(() -> displayLongToast(R.string.failed_to_unfreeze, mAppLabel));
+        } else {
+            ThreadUtils.postOnMainThread(this::refreshDetails);
         }
     }
 

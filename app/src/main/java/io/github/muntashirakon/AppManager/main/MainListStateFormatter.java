@@ -33,6 +33,12 @@ final class MainListStateFormatter {
         }
         // Suspending came with Android 7, and on Android 5 the same bit marked a privileged app
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && (item.flags & ApplicationInfo.FLAG_SUSPENDED) != 0) {
+            Context context = io.github.muntashirakon.AppManager.utils.ContextUtils.getContext();
+            if (context != null && item.packageName != null
+                    && !io.github.muntashirakon.AppManager.utils.OwnSuspensionStore.isAnyUserOwnedByAppManager(
+                            context, item.packageName, item.userIds)) {
+                return R.string.paused_by_another_app;
+            }
             return R.string.suspended;
         }
         if (item.isDisabled) {

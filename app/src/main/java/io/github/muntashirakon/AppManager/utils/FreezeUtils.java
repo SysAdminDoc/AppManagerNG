@@ -13,6 +13,7 @@ import android.os.UserHandleHidden;
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 
 import java.lang.annotation.Retention;
@@ -40,6 +41,72 @@ public final class FreezeUtils {
     public static final int FREEZE_SUSPEND = 1 << 1;
     public static final int FREEZE_HIDE = 1 << 2;
     public static final int FREEZE_ADV_SUSPEND = 1 << 3;
+
+    @VisibleForTesting
+    public interface FreezeBackend {
+        boolean isHidden(@NonNull String packageName, @UserIdInt int userId) throws RemoteException;
+
+        void setHidden(@NonNull String packageName, @UserIdInt int userId, boolean hide) throws RemoteException;
+
+        boolean isSuspended(@NonNull String packageName, @UserIdInt int userId) throws RemoteException;
+
+        void setSuspended(@NonNull String packageName, @UserIdInt int userId, boolean suspend) throws RemoteException;
+
+        int getEnabledSetting(@NonNull String packageName, @UserIdInt int userId) throws RemoteException;
+
+        void setEnabledSetting(@NonNull String packageName, @UserIdInt int userId, int newState) throws RemoteException;
+    }
+
+    private static final FreezeBackend SYSTEM_BACKEND = new FreezeBackend() {
+        @Override
+        public boolean isHidden(@NonNull String packageName, @UserIdInt int userId) throws RemoteException {
+            return PackageManagerCompat.isPackageHidden(packageName, userId);
+        }
+
+        @Override
+        public void setHidden(@NonNull String packageName, @UserIdInt int userId, boolean hide) throws RemoteException {
+            PackageManagerCompat.hidePackage(packageName, userId, hide);
+        }
+
+        @Override
+        public boolean isSuspended(@NonNull String packageName, @UserIdInt int userId) throws RemoteException {
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    && PackageManagerCompat.isPackageSuspended(packageName, userId);
+        }
+
+        @Override
+        public void setSuspended(@NonNull String packageName, @UserIdInt int userId, boolean suspend)
+                throws RemoteException {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                PackageManagerCompat.suspendPackages(new String[]{packageName}, userId, suspend);
+            }
+        }
+
+        @Override
+        public int getEnabledSetting(@NonNull String packageName, @UserIdInt int userId) {
+            return PackageManagerCompat.getApplicationEnabledSetting(packageName, userId);
+        }
+
+        @Override
+        public void setEnabledSetting(@NonNull String packageName, @UserIdInt int userId, int newState)
+                throws RemoteException {
+            PackageManagerCompat.setApplicationEnabledSetting(packageName, newState, 0, userId);
+        }
+    };
+
+    @Nullable
+    private static volatile FreezeBackend sTestingBackend;
+
+    @VisibleForTesting
+    public static void setTestingBackend(@Nullable FreezeBackend backend) {
+        sTestingBackend = backend;
+    }
+
+    @NonNull
+    private static FreezeBackend backend() {
+        FreezeBackend testing = sTestingBackend;
+        return testing != null ? testing : SYSTEM_BACKEND;
+    }
 
     /**
      * Whether {@code method} is exactly one of the defined freeze methods. Used to reject an
@@ -115,10 +182,25 @@ public final class FreezeUtils {
             }
             if (dhizukuMethod == FREEZE_SUSPEND && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 DhizukuOps.setSuspended(packageName, userId, true);
+                OwnSuspensionStore.recordSuspended(ContextUtils.getContext(), packageName, userId);
             } else {
                 DhizukuOps.setHidden(packageName, userId, true);
             }
             OsRevertMonitor.watchFreeze(ContextUtils.getContext(), packageName, userId, true);
+            return;
+        }
+        if (sTestingBackend != null) {
+            if (freezeType == FREEZE_HIDE) {
+                sTestingBackend.setHidden(packageName, userId, true);
+                return;
+            } else if ((freezeType == FREEZE_SUSPEND || freezeType == FREEZE_ADV_SUSPEND)
+                    && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                sTestingBackend.setSuspended(packageName, userId, true);
+                OwnSuspensionStore.recordSuspended(ContextUtils.getContext(), packageName, userId);
+                return;
+            }
+            sTestingBackend.setEnabledSetting(packageName, userId,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER);
             return;
         }
         if (freezeType == FREEZE_HIDE) {
@@ -138,6 +220,7 @@ public final class FreezeUtils {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 if (SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.SUSPEND_APPS)) {
                     PackageManagerCompat.suspendPackages(new String[]{packageName}, userId, true);
+                    OwnSuspensionStore.recordSuspended(ContextUtils.getContext(), packageName, userId);
                     OsRevertMonitor.watchFreeze(ContextUtils.getContext(), packageName, userId, true);
                     return;
                 }
@@ -145,6 +228,7 @@ public final class FreezeUtils {
             } else {
                 if (SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.MANAGE_USERS)) {
                     PackageManagerCompat.suspendPackages(new String[]{packageName}, userId, true);
+                    OwnSuspensionStore.recordSuspended(ContextUtils.getContext(), packageName, userId);
                     OsRevertMonitor.watchFreeze(ContextUtils.getContext(), packageName, userId, true);
                     return;
                 }
@@ -156,23 +240,66 @@ public final class FreezeUtils {
     }
 
     public static void unfreeze(@NonNull String packageName, @UserIdInt int userId) throws RemoteException {
-        if (!SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.MANAGE_USERS)
+        unfreezeRespectingExternalPause(packageName, userId);
+    }
+
+    /**
+     * Unfreezes {@code packageName} for {@code userId} while leaving any suspension applied by
+     * another app/tool untouched.
+     *
+     * @return {@code true} if no external suspension remains on the package, or {@code false} when
+     *         an external pause was preserved untouched.
+     */
+    public static boolean unfreezeRespectingExternalPause(@NonNull String packageName, @UserIdInt int userId)
+            throws RemoteException {
+        return unfreezeInternal(packageName, userId, false);
+    }
+
+    /**
+     * Explicitly lifts a suspension even when it was not recorded by AppManagerNG.
+     */
+    public static void liftExternalSuspension(@NonNull String packageName, @UserIdInt int userId)
+            throws RemoteException {
+        unfreezeInternal(packageName, userId, true);
+    }
+
+    private static boolean unfreezeInternal(@NonNull String packageName,
+                                            @UserIdInt int userId,
+                                            boolean includeExternalSuspension) throws RemoteException {
+        if (sTestingBackend == null
+                && !SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.MANAGE_USERS)
                 && DhizukuOps.canRun(DhizukuCapabilities.Operation.HIDE_APPS, userId)) {
-            unfreezeThroughDhizuku(packageName, userId);
+            boolean preservedExternal = unfreezeThroughDhizuku(packageName, userId, includeExternalSuspension);
             OsRevertMonitor.watchFreeze(ContextUtils.getContext(), packageName, userId, false);
-            return;
+            return !preservedExternal;
         }
-        // Ignore checking preference, unfreeze for all types
-        if (PackageManagerCompat.isPackageHidden(packageName, userId)) {
-            PackageManagerCompat.hidePackage(packageName, userId, false);
+        FreezeBackend b = backend();
+        boolean preservedExternalSuspension = false;
+        // Ignore checking preference, unfreeze for all types except external suspensions
+        if (b.isHidden(packageName, userId)) {
+            b.setHidden(packageName, userId, false);
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && PackageManagerCompat.isPackageSuspended(packageName, userId)) {
-            PackageManagerCompat.suspendPackages(new String[]{packageName}, userId, false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            if (b.isSuspended(packageName, userId)) {
+                boolean ownSuspension = OwnSuspensionStore.isOwnedByAppManager(
+                        ContextUtils.getContext(), packageName, userId);
+                if (includeExternalSuspension || ownSuspension) {
+                    b.setSuspended(packageName, userId, false);
+                    OwnSuspensionStore.clearSuspended(ContextUtils.getContext(), packageName, userId);
+                } else {
+                    preservedExternalSuspension = true;
+                }
+            } else {
+                OwnSuspensionStore.clearSuspended(ContextUtils.getContext(), packageName, userId);
+            }
         }
-        if (PackageManagerCompat.getApplicationEnabledSetting(packageName, userId) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
-            PackageManagerCompat.setApplicationEnabledSetting(packageName, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, 0, userId);
+        if (b.getEnabledSetting(packageName, userId) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+            b.setEnabledSetting(packageName, userId, PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
         }
-        OsRevertMonitor.watchFreeze(ContextUtils.getContext(), packageName, userId, false);
+        if (sTestingBackend == null) {
+            OsRevertMonitor.watchFreeze(ContextUtils.getContext(), packageName, userId, false);
+        }
+        return !preservedExternalSuspension;
     }
 
     /**
@@ -208,22 +335,35 @@ public final class FreezeUtils {
         return FREEZE_HIDE;
     }
 
-    private static void unfreezeThroughDhizuku(@NonNull String packageName, @UserIdInt int userId)
+    private static boolean unfreezeThroughDhizuku(@NonNull String packageName,
+                                                  @UserIdInt int userId,
+                                                  boolean includeExternalSuspension)
             throws RemoteException {
+        boolean preservedExternalSuspension = false;
         if (DhizukuOps.isHidden(packageName, userId)) {
             DhizukuOps.setHidden(packageName, userId, false);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
-                && DhizukuOps.canRun(DhizukuCapabilities.Operation.SUSPEND_APPS, userId)
-                && DhizukuOps.isSuspended(packageName, userId)) {
-            DhizukuOps.setSuspended(packageName, userId, false);
+                && DhizukuOps.canRun(DhizukuCapabilities.Operation.SUSPEND_APPS, userId)) {
+            if (DhizukuOps.isSuspended(packageName, userId)) {
+                boolean ownSuspension = OwnSuspensionStore.isOwnedByAppManager(
+                        ContextUtils.getContext(), packageName, userId);
+                if (includeExternalSuspension || ownSuspension) {
+                    DhizukuOps.setSuspended(packageName, userId, false);
+                    OwnSuspensionStore.clearSuspended(ContextUtils.getContext(), packageName, userId);
+                } else {
+                    preservedExternalSuspension = true;
+                }
+            } else {
+                OwnSuspensionStore.clearSuspended(ContextUtils.getContext(), packageName, userId);
+            }
         }
         int enabledSetting;
         try {
             enabledSetting = ContextUtils.getContext().getPackageManager().getApplicationEnabledSetting(packageName);
         } catch (IllegalArgumentException e) {
             // Not visible to this app, so there's nothing to re-enable that could be seen here
-            return;
+            return preservedExternalSuspension;
         }
         if (enabledSetting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
                 || enabledSetting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
@@ -233,5 +373,6 @@ public final class FreezeUtils {
             }
             PackageManagerCompat.setApplicationEnabledSetting(packageName, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, 0, userId);
         }
+        return preservedExternalSuspension;
     }
 }

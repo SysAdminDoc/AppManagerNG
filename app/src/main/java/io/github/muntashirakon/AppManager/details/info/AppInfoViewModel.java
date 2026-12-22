@@ -375,6 +375,8 @@ public class AppInfoViewModel extends AndroidViewModel {
             tagCloud.isForceStopped = ApplicationInfoCompat.isStopped(applicationInfo);
             tagCloud.isAppEnabled = applicationInfo.enabled;
             tagCloud.isAppSuspended = ApplicationInfoCompat.isSuspended(applicationInfo);
+        tagCloud.isSuspendedByAnotherApp = io.github.muntashirakon.AppManager.utils.OwnSuspensionStore
+                .isSuspendedByAnotherApp(getApplication(), packageName, userId, tagCloud.isAppSuspended);
             tagCloud.isAppHidden = ApplicationInfoCompat.isHidden(applicationInfo);
             if (ThreadUtils.isInterrupted()) {
                 return;
@@ -942,6 +944,7 @@ public class AppInfoViewModel extends AndroidViewModel {
         public boolean isAppEnabled;
         public boolean isAppHidden;
         public boolean isAppSuspended;
+        public boolean isSuspendedByAnotherApp;
         public boolean isMagiskHideEnabled;
         public boolean isMagiskDenyListEnabled;
         @DebloatObject.Removal

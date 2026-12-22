@@ -4412,6 +4412,10 @@
     <string name="rootless_debloat_android17_note">Android 17 may refuse shell removal for system apps without root. Any refused apps will stay failed (not counted as removed) with a Freeze fallback offered on the result.</string>
     <string name="rootless_debloat_refused_freeze_warning">%1$s (user %2$d): Android refused shell removal of this system app. Use Freeze instead.</string>
     <string name="rootless_debloat_disable_fallback_suspend_warning">%1$s (user %2$d): Android refused Disable in shell mode, so Suspend was applied instead.</string>
+    <string name="paused_by_another_app">Paused by another app</string>
+    <string name="lift_external_pause">Lift external pause</string>
+    <string name="lift_external_pause_confirm">%1$s was paused by another app or tool. Lift that pause anyway?</string>
+    <string name="external_pause_preserved_warning">%1$s (user %2$d): Paused by another app; left paused.</string>
     <string name="debloat_critical_package_confirm_title">Critical system package selected</string>
     <plurals name="debloat_critical_package_confirm_message">
         <item quantity="one">%1$d selected app is part of Android, Google Play services, vendor telephony, location, or AppManagerNG itself: %2$s.\n\nContinuing can break phone, location, package management, or recovery access for this user.</item>
