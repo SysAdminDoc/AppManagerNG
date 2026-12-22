@@ -12,10 +12,14 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Parcel;
@@ -25,7 +29,10 @@ import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
+import org.robolectric.shadows.ShadowActivity;
+import org.robolectric.shadows.ShadowPackageManager;
 import org.robolectric.shadows.ShadowToast;
 
 import java.io.File;
@@ -429,6 +436,211 @@ public class PackageInstallerActivityTest {
             controller.destroy();
             Ops.setAuthenticated(context, false);
         }
+    }
+
+    @Test
+    public void recreatingAfterUnlockKeepsCurrentAndQueuedApksWithoutDuplicating() throws Exception {
+        Uri first = Uri.parse("content://example.test/apk/first.apk");
+        Uri second = Uri.parse("content://example.test/apk/second.apk");
+        Context context = RuntimeEnvironment.getApplication();
+        Ops.setAuthenticated(context, true);
+        Intent launch = new Intent(Intent.ACTION_VIEW).setDataAndType(first, MIME_APK)
+                .setClass(context, PackageInstallerActivity.class);
+        ActivityController<PackageInstallerActivity> controller =
+                Robolectric.buildActivity(PackageInstallerActivity.class, launch).create().start().resume();
+        ActivityController<PackageInstallerActivity> recreated = null;
+        try {
+            PackageInstallerActivity activity = controller.get();
+            // First APK is now current (its dialog is up); queue a second APK while unlocked.
+            deliverFrom(activity, new Intent(Intent.ACTION_VIEW).setDataAndType(second, MIME_APK),
+                    "com.example.second");
+            assertNotNull(activity.currentItem());
+            assertEquals(first, activity.currentItem().getApkSource().getUri());
+            assertEquals(Collections.singletonList(second), queuedUris(activity));
+
+            // Simulate process-stop / activity recreation after unlock.
+            Bundle state = new Bundle();
+            controller.saveInstanceState(state);
+            controller.pause().stop().destroy();
+            controller = null;
+            Bundle restored = parceled(state);
+
+            recreated = Robolectric.buildActivity(PackageInstallerActivity.class, launch)
+                    .create(restored).start().restoreInstanceState(restored).resume();
+            PackageInstallerActivity next = recreated.get();
+
+            assertNotNull(next.currentItem());
+            assertEquals(first, next.currentItem().getApkSource().getUri());
+            assertEquals("Second APK must stay queued without re-enqueueing launch intent",
+                    Collections.singletonList(second), queuedUris(next));
+            assertEquals(Collections.singletonList("com.example.second"), queuedSenders(next));
+            // Cancelling the first advances to the second exactly once, then finishes.
+            next.triggerCancel();
+            assertNotNull(next.currentItem());
+            assertEquals(second, next.currentItem().getApkSource().getUri());
+            assertFalse(next.hasNext());
+            next.triggerCancel();
+            assertTrue(next.isFinishing());
+        } finally {
+            if (controller != null) controller.destroy();
+            if (recreated != null) recreated.destroy();
+            Ops.setAuthenticated(context, false);
+        }
+    }
+
+    @Test
+    public void recreatingAfterUnlockPreservesCachedApkFileAndBatchFlag() throws Exception {
+        File cachedFirst = newCacheFile();
+        File cachedSecond = newCacheFile();
+        Context context = RuntimeEnvironment.getApplication();
+        Ops.setAuthenticated(context, true);
+        Intent launch = PackageInstallerActivity.getBatchInstallInstance(
+                context, ApkSource.getOwnedCachedApkSource(cachedFirst, MIME_APK));
+        ActivityController<PackageInstallerActivity> controller =
+                Robolectric.buildActivity(PackageInstallerActivity.class, launch).create().start().resume();
+        ActivityController<PackageInstallerActivity> recreated = null;
+        try {
+            PackageInstallerActivity activity = controller.get();
+            activity.onNewIntent(PackageInstallerActivity.getBatchInstallInstance(
+                    context, ApkSource.getOwnedCachedApkSource(cachedSecond, MIME_APK)));
+            assertTrue(activity.isCurrentItemBatch());
+            assertEquals(Collections.singletonList(true), activity.queuedItemsSkippingPrompt());
+
+            Bundle state = new Bundle();
+            controller.saveInstanceState(state);
+            controller.pause().stop().destroy();
+            controller = null;
+            // Non-finishing destroy must NOT delete the owned cached APK needed after recreation.
+            assertTrue("Cached APK file must survive recreation", cachedFirst.isFile());
+
+            Bundle restored = parceled(state);
+            recreated = Robolectric.buildActivity(PackageInstallerActivity.class, launch)
+                    .create(restored).start().restoreInstanceState(restored).resume();
+            PackageInstallerActivity next = recreated.get();
+
+            assertTrue(next.isCurrentItemBatch());
+            assertEquals(Collections.singletonList(true), next.queuedItemsSkippingPrompt());
+            assertEquals(Uri.fromFile(cachedFirst), next.currentItem().getApkSource().getUri());
+            assertEquals(Collections.singletonList(Uri.fromFile(cachedSecond)), queuedUris(next));
+        } finally {
+            if (controller != null) controller.destroy();
+            if (recreated != null) recreated.destroy();
+            cachedFirst.delete();
+            cachedSecond.delete();
+            Ops.setAuthenticated(context, false);
+        }
+    }
+
+    @Test
+    public void recreatingAfterConfirmationHandledDoesNotRelaunchConfirmation() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        Ops.setAuthenticated(context, true);
+        Intent systemConfirm = registerFakeSystemConfirmActivity(context);
+        Intent launch = new Intent(PackageInstallerActivity.ACTION_PACKAGE_INSTALLED)
+                .setClass(context, PackageInstallerActivity.class)
+                .putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, "com.example.confirm")
+                .putExtra(PackageInstaller.EXTRA_SESSION_ID, 42)
+                .putExtra(Intent.EXTRA_INTENT, systemConfirm);
+
+        ActivityController<PackageInstallerActivity> controller =
+                Robolectric.buildActivity(PackageInstallerActivity.class, launch).create().start().resume();
+        ActivityController<PackageInstallerActivity> recreated = null;
+        try {
+            PackageInstallerActivity activity = controller.get();
+            ShadowActivity shadow = Shadows.shadowOf(activity);
+            Intent started = shadow.getNextStartedActivity();
+            assertNotNull("Initial confirmation launch should start system installer", started);
+            assertNull("Only one confirmation launch expected initially", shadow.getNextStartedActivity());
+
+            // Recreate while waiting for Android's confirmation screen.
+            Bundle state = new Bundle();
+            controller.saveInstanceState(state);
+            controller.pause().stop().destroy();
+            controller = null;
+            Bundle restored = parceled(state);
+
+            recreated = Robolectric.buildActivity(PackageInstallerActivity.class, launch)
+                    .create(restored).start().restoreInstanceState(restored).resume();
+            PackageInstallerActivity next = recreated.get();
+            ShadowActivity nextShadow = Shadows.shadowOf(next);
+
+            assertNull("Handled confirmation must not be launched a second time on recreate",
+                    nextShadow.getNextStartedActivity());
+            assertEquals(42, next.currentSessionId());
+            assertEquals("com.example.confirm", next.currentPackageName());
+        } finally {
+            if (controller != null) controller.destroy();
+            if (recreated != null) recreated.destroy();
+            Ops.setAuthenticated(context, false);
+        }
+    }
+
+    @Test
+    public void recreatingAfterConfirmationDuringQueueKeepsApksAndSkipsRelaunch() throws Exception {
+        Uri first = Uri.parse("content://example.test/apk/first.apk");
+        Uri second = Uri.parse("content://example.test/apk/second.apk");
+        Context context = RuntimeEnvironment.getApplication();
+        Ops.setAuthenticated(context, true);
+        Intent systemConfirm = registerFakeSystemConfirmActivity(context);
+        Intent launch = new Intent(Intent.ACTION_VIEW).setDataAndType(first, MIME_APK)
+                .setClass(context, PackageInstallerActivity.class);
+
+        ActivityController<PackageInstallerActivity> controller =
+                Robolectric.buildActivity(PackageInstallerActivity.class, launch).create().start().resume();
+        ActivityController<PackageInstallerActivity> recreated = null;
+        try {
+            PackageInstallerActivity activity = controller.get();
+            deliverFrom(activity, new Intent(Intent.ACTION_VIEW).setDataAndType(second, MIME_APK),
+                    "com.example.second");
+            Intent confirmDelivery = new Intent(PackageInstallerActivity.ACTION_PACKAGE_INSTALLED)
+                    .putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, "com.example.first")
+                    .putExtra(PackageInstaller.EXTRA_SESSION_ID, 99)
+                    .putExtra(Intent.EXTRA_INTENT, systemConfirm);
+            activity.onNewIntent(confirmDelivery);
+
+            ShadowActivity shadow = Shadows.shadowOf(activity);
+            assertNotNull("Confirmation should launch once when delivered", shadow.getNextStartedActivity());
+
+            // Recreate while the confirmation is up.
+            Bundle state = new Bundle();
+            controller.saveInstanceState(state);
+            controller.pause().stop().destroy();
+            controller = null;
+            Bundle restored = parceled(state);
+
+            recreated = Robolectric.buildActivity(PackageInstallerActivity.class, launch)
+                    .create(restored).start().restoreInstanceState(restored).resume();
+            PackageInstallerActivity next = recreated.get();
+            ShadowActivity nextShadow = Shadows.shadowOf(next);
+
+            assertNull("Confirmation must not be re-launched on recreate", nextShadow.getNextStartedActivity());
+            assertEquals(99, next.currentSessionId());
+            assertEquals("com.example.first", next.currentPackageName());
+            assertNotNull(next.currentItem());
+            assertEquals(first, next.currentItem().getApkSource().getUri());
+            assertEquals(Collections.singletonList(second), queuedUris(next));
+        } finally {
+            if (controller != null) controller.destroy();
+            if (recreated != null) recreated.destroy();
+            Ops.setAuthenticated(context, false);
+        }
+    }
+
+    private static Intent registerFakeSystemConfirmActivity(Context context) {
+        ComponentName component = new ComponentName("com.android.packageinstaller",
+                "com.android.packageinstaller.InstallStart");
+        Intent confirmIntent = new Intent(Intent.ACTION_VIEW).setComponent(component);
+        ShadowPackageManager spm = Shadows.shadowOf(context.getPackageManager());
+        ActivityInfo ai = new ActivityInfo();
+        ai.packageName = component.getPackageName();
+        ai.name = component.getClassName();
+        ai.applicationInfo = new ApplicationInfo();
+        ai.applicationInfo.packageName = component.getPackageName();
+        ai.applicationInfo.flags = ApplicationInfo.FLAG_SYSTEM;
+        ResolveInfo ri = new ResolveInfo();
+        ri.activityInfo = ai;
+        spm.addResolveInfoForIntent(confirmIntent, ri);
+        return confirmIntent;
     }
 
     /** How Android delivers a new intent: it names the sender only while onNewIntent runs. */

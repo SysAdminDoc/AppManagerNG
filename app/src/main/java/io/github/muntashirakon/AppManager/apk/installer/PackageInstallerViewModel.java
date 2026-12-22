@@ -203,6 +203,13 @@ public class PackageInstallerViewModel extends AndroidViewModel {
         }
     }
 
+    /** Whether a load has been started on this ViewModel instance (false after process death). */
+    public boolean hasLoadStarted() {
+        synchronized (mApkFileLock) {
+            return mLoadGeneration > 0;
+        }
+    }
+
     @GuardedBy("mApkFileLock")
     private boolean isCurrentLoad(int generation) {
         return !mCleared && generation == mLoadGeneration;

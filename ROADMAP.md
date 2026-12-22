@@ -464,13 +464,6 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
 
 ### P2
 
-- [ ] P2: Keep the install queue when the installer is recreated after unlocking
-  Why: the queue is a plain list on `PackageInstallerActivity`, and `handleNewIntent` calls `setIntent` with each APK or confirmation it handles. When the activity is recreated after the lock screen was passed (a rotation, or the process stopped while a confirmation waits), `onAuthenticated` queues `getIntent()` again. That's the last intent handled, so every other APK still waiting is dropped, and on the confirmation path a confirmation that was already handled is launched again. The manifest gives the activity no `configChanges`, so a rotation does recreate it.
-  Evidence: `apk/installer/PackageInstallerActivity.java` (`mApkQueue`, `setIntent` in `handleNewIntent`, `onAuthenticated`). Found by the 2026-11-13 review of the lock-screen fix, which only covers recreation before unlocking.
-  Touches: `PackageInstallerActivity.java` (save the queued sources and senders in `onSaveInstanceState` or keep the queue in `PackageInstallerViewModel`, and don't queue `getIntent()` again on a restore), `PackageInstallerActivityTest.java`.
-  Acceptance: with two APKs queued and the first one's dialog up, recreating the activity keeps both, each installs once, and a confirmation that was handled isn't launched again. A Robolectric test recreates the activity at each step.
-  Complexity: M
-
 - [ ] P2: Say why a work profile is out of reach in ADB mode
   Why: when a work profile sets `DISALLOW_DEBUGGING_FEATURES`, which managed profiles often do, Android refuses shell calls for that user. ADB mode then lists the main profile's apps and nothing from the work profile, with no reason. Upstream #2059 (2026-10-03, One UI 8.5, wireless ADB) is this report.
   Evidence: `UserController.handleIncomingUser` at android-16.0.0_r4 refuses shell for a user with that restriction. `users/Users.java`.

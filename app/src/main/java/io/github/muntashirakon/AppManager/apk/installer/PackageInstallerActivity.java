@@ -53,6 +53,8 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.PackageInfoCompat;
 import androidx.core.os.BundleCompat;
+import androidx.fragment.app.Fragment;
+import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.ViewModelProvider;
 
 import java.io.File;
@@ -160,6 +162,29 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
     public static final String ACTION_PACKAGE_INSTALLED = BuildConfig.APPLICATION_ID + ".action.PACKAGE_INSTALLED";
     private static final String STATE_HELD_INTENTS = "held_intents";
     private static final String STATE_HELD_SENDERS = "held_senders";
+    private static final String STATE_POST_AUTH_SAVED = "post_auth_saved";
+    private static final String STATE_INSTALLER_UI_ACTIVE = "installer_ui_active";
+    private static final String STATE_CURRENT_ITEM = "current_item";
+    private static final String STATE_CURRENT_BATCH = "current_batch";
+    private static final String STATE_QUEUED_ITEMS = "queued_items";
+    private static final String STATE_QUEUED_BATCH_FLAGS = "queued_batch_flags";
+    private static final String STATE_BATCH_TOKEN = "batch_token";
+    private static final String STATE_INSTALLING_CURRENT = "installing_current";
+    private static final String STATE_FINISHED_DIALOG_SHOWN = "finished_dialog_shown";
+    private static final String STATE_FINISHED_PACKAGE = "finished_package";
+    private static final String STATE_FINISHED_MESSAGE = "finished_message";
+    private static final String STATE_FINISHED_STATUS_MESSAGE = "finished_status_message";
+    private static final String STATE_FINISHED_DISPLAY_OPEN = "finished_display_open";
+    private static final String STATE_FINISHED_STATUS_CODE = "finished_status_code";
+    private static final String STATE_SESSION_ID = "session_id";
+    private static final String STATE_PACKAGE_NAME = "package_name";
+    private static final String STATE_CALLER_WANTS_RESULT = "caller_wants_result";
+    private static final String STATE_LAST_USER_ID = "last_user_id";
+    private static final String STATE_LAST_INSTALL_STATUS = "last_install_status";
+    private static final String STATE_LAST_INSTALLED_PACKAGE = "last_installed_package";
+    private static final String STATE_INSTALLER_OPTIONS = "installer_options";
+    private static final String STATE_PENDING_CHECKSUM_INTENT = "pending_checksum_intent";
+    private static final String STATE_PENDING_CHECKSUM_SHA256 = "pending_checksum_sha256";
 
     /** An intent sent while the lock screen was up, with the app that sent it. */
     private static final class HeldIntent {
@@ -240,6 +265,28 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
         }
     }
 
+    @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+    @Nullable
+    ApkQueueItem currentItem() {
+        return mCurrentItem;
+    }
+
+    @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+    boolean isCurrentItemBatch() {
+        return mBatchInstall;
+    }
+
+    @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+    int currentSessionId() {
+        return mSessionId;
+    }
+
+    @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+    @Nullable
+    String currentPackageName() {
+        return mPackageName;
+    }
+
     /**
      * @param sender The app that sent the intent, worked out while it was being delivered
      * @return how many items the intent added
@@ -286,6 +333,22 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
     private InstallerDialogFragment mInstallerDialogFragment;
     private boolean initiated = false;
     private boolean mBatchInstall;
+    private boolean mInstallerUiActive;
+    private boolean mServiceBound;
+    private boolean mInstallingCurrentItem;
+    private boolean mFinishedDialogShown;
+    @Nullable
+    private String mFinishedPackageName;
+    @Nullable
+    private CharSequence mFinishedMessage;
+    @Nullable
+    private String mFinishedStatusMessage;
+    private boolean mFinishedDisplayOpenAndAppInfo;
+    private int mFinishedStatusCode = STATUS_FAILURE_INVALID;
+    @Nullable
+    private Intent mPendingChecksumConfirmIntent;
+    @Nullable
+    private String mPendingChecksumSha256;
     @NonNull
     private List<InstallDependencyChecker.Issue> mPendingDependencyIssues = Collections.emptyList();
     private boolean mDeveloperVerificationWarningShown;
@@ -345,6 +408,9 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
         @Override
         public void onServiceConnected(ComponentName name, IBinder service) {
             mService = ((ForegroundService.Binder) service).getService();
+            if (mInstallingCurrentItem) {
+                setInstallFinishedListener();
+            }
         }
 
         @Override
@@ -362,6 +428,24 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
     protected void onAuthenticated(@Nullable Bundle savedInstanceState) {
         mAuthenticated = true;
         restoreIntentsSentWhileLocked(savedInstanceState);
+        boolean restoredAfterAuth = savedInstanceState != null
+                && savedInstanceState.getBoolean(STATE_POST_AUTH_SAVED, false);
+        if (restoredAfterAuth) {
+            restorePostAuthState(savedInstanceState);
+            if (!mInstallerUiActive && mCurrentItem == null && !hasNext() && !heldIntentsAskToInstall()) {
+                if (mPendingChecksumConfirmIntent != null && mPendingChecksumSha256 != null) {
+                    showInstallChecksumDialog(mPendingChecksumConfirmIntent, mPendingChecksumSha256);
+                }
+                handleIntentsSentWhileLocked();
+                return;
+            }
+            setupInstallerUi();
+            if (mPendingChecksumConfirmIntent != null && mPendingChecksumSha256 != null) {
+                showInstallChecksumDialog(mPendingChecksumConfirmIntent, mPendingChecksumSha256);
+            }
+            handleIntentsSentWhileLocked();
+            return;
+        }
         final Intent intent = getIntent();
         if (intent == null) {
             triggerCancel();
@@ -375,11 +459,7 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
             return;
         }
         mCallerWantsResult = intent.getBooleanExtra(Intent.EXTRA_RETURN_RESULT, false);
-        mModel = new ViewModelProvider(this).get(PackageInstallerViewModel.class);
-        if (!bindService(
-                new Intent(this, PackageInstallerService.class), mServiceConnection, BIND_AUTO_CREATE)) {
-            throw new RuntimeException("Unable to bind PackageInstallerService");
-        }
+        mInstallerUiActive = true;
         if (launchedForConfirmation) {
             // APKs sent while the lock screen was up still need the rest of the installer. Queue
             // them first: a confirmation that can't be shown closes an installer with nothing queued.
@@ -389,7 +469,46 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
             enqueue(intent, Utils.getRealReferrer(this));
             handleIntentsSentWhileLocked();
         }
+        setupInstallerUi();
+    }
+
+    private void setupInstallerUi() {
+        if (mModel != null && mInstallerDialogFragment != null) {
+            return;
+        }
+        mInstallerUiActive = true;
+        if (mModel == null) {
+            mModel = new ViewModelProvider(this).get(PackageInstallerViewModel.class);
+        }
+        if (!mServiceBound) {
+            if (!bindService(
+                    new Intent(this, PackageInstallerService.class), mServiceConnection, BIND_AUTO_CREATE)) {
+                throw new RuntimeException("Unable to bind PackageInstallerService");
+            }
+            mServiceBound = true;
+        }
+        Fragment existing = getSupportFragmentManager().findFragmentByTag(InstallerDialogFragment.TAG);
+        if (existing instanceof InstallerDialogFragment) {
+            mInstallerDialogFragment = (InstallerDialogFragment) existing;
+            mInstallerDialogFragment.setCancelable(false);
+            mInstallerDialogFragment.setFragmentStartedCallback(this::init);
+            if (mInstallerDialogFragment.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)
+                    && mInstallerDialogFragment.getDialog() instanceof AlertDialog) {
+                init(mInstallerDialogFragment, (AlertDialog) mInstallerDialogFragment.getDialog());
+            }
+        } else {
+            mInstallerDialogFragment = new InstallerDialogFragment();
+            mInstallerDialogFragment.setCancelable(false);
+            mInstallerDialogFragment.setFragmentStartedCallback(this::init);
+            mInstallerDialogFragment.showNow(getSupportFragmentManager(), InstallerDialogFragment.TAG);
+        }
+    }
+
+    private void observeViewModel() {
         mModel.packageInfoLiveData().observe(this, newPackageInfo -> {
+            if (mInstallingCurrentItem || mFinishedDialogShown) {
+                return;
+            }
             if (newPackageInfo == null) {
                 if (mBatchInstall) {
                     UIUtils.displayShortToast(R.string.failed_to_fetch_package_info);
@@ -437,21 +556,19 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
             showInstallationFinishedDialog(mModel.getPackageName(), STATUS_FAILURE_SIGNER_PIN, null,
                     "STATUS_FAILURE_SIGNER_PIN: " + refusal);
         });
-        // Init fragment
-        mInstallerDialogFragment = new InstallerDialogFragment();
-        mInstallerDialogFragment.setCancelable(false);
-        mInstallerDialogFragment.setFragmentStartedCallback(this::init);
-        mInstallerDialogFragment.showNow(getSupportFragmentManager(), InstallerDialogFragment.TAG);
     }
 
     @Override
     protected void onDestroy() {
-        if (mService != null) {
+        if (mServiceBound) {
+            mServiceBound = false;
             unbindService(mServiceConnection);
         }
         unsetInstallFinishedListener();
-        // Delete remaining cached file
-        if (mCurrentItem != null && (mCurrentItem.getApkSource() instanceof CachedApkSource)) {
+        // Only delete the cached file when finishing without handing ownership to the service;
+        // configuration changes and background recreation still need it.
+        if (isFinishing() && !mInstallingCurrentItem
+                && mCurrentItem != null && (mCurrentItem.getApkSource() instanceof CachedApkSource)) {
             ((CachedApkSource) mCurrentItem.getApkSource()).cleanup();
         }
         super.onDestroy();
@@ -464,6 +581,30 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
         }
         initiated = true;
         mDialogHelper = new InstallerDialogHelper(fragment, dialog);
+        observeViewModel();
+        if (mCurrentItem != null) {
+            mIsDealingWithApk = true;
+            if (mFinishedDialogShown) {
+                showInstallationFinishedDialog(mFinishedPackageName, mFinishedMessage,
+                        mFinishedStatusMessage, mFinishedDisplayOpenAndAppInfo, mFinishedStatusCode);
+            } else if (mInstallingCurrentItem) {
+                boolean canDisplayNotification = Utils.canDisplayNotification(this);
+                mDialogHelper.showInstallProgressDialog(canDisplayNotification ? v -> {
+                    mInstallingCurrentItem = false;
+                    unsetInstallFinishedListener();
+                    goToNext();
+                } : null);
+                if (mService != null) {
+                    setInstallFinishedListener();
+                }
+            } else {
+                mDialogHelper.initProgress(v -> triggerCancel());
+                if (!mModel.hasLoadStarted()) {
+                    mModel.getPackageInfo(mCurrentItem);
+                }
+            }
+            return;
+        }
         mDialogHelper.initProgress(v -> triggerCancel());
         goToNext();
     }
@@ -614,6 +755,96 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
             outState.putParcelableArrayList(STATE_HELD_INTENTS, intents);
             outState.putStringArrayList(STATE_HELD_SENDERS, senders);
         }
+        if (mAuthenticated) {
+            outState.putBoolean(STATE_POST_AUTH_SAVED, true);
+            outState.putBoolean(STATE_INSTALLER_UI_ACTIVE, mInstallerUiActive);
+            outState.putParcelable(STATE_CURRENT_ITEM, mCurrentItem);
+            outState.putBoolean(STATE_CURRENT_BATCH, mBatchInstall);
+            outState.putString(STATE_BATCH_TOKEN, BATCH_INSTALL_TOKEN);
+            ArrayList<ApkQueueItem> queued;
+            boolean[] batchFlags;
+            synchronized (mApkQueue) {
+                queued = new ArrayList<>(mApkQueue);
+                batchFlags = new boolean[queued.size()];
+                for (int i = 0; i < queued.size(); ++i) {
+                    batchFlags[i] = mBatchItems.contains(queued.get(i));
+                }
+            }
+            outState.putParcelableArrayList(STATE_QUEUED_ITEMS, queued);
+            outState.putBooleanArray(STATE_QUEUED_BATCH_FLAGS, batchFlags);
+            outState.putBoolean(STATE_INSTALLING_CURRENT, mInstallingCurrentItem);
+            outState.putBoolean(STATE_FINISHED_DIALOG_SHOWN, mFinishedDialogShown);
+            if (mFinishedDialogShown) {
+                outState.putString(STATE_FINISHED_PACKAGE, mFinishedPackageName);
+                outState.putCharSequence(STATE_FINISHED_MESSAGE, mFinishedMessage);
+                outState.putString(STATE_FINISHED_STATUS_MESSAGE, mFinishedStatusMessage);
+                outState.putBoolean(STATE_FINISHED_DISPLAY_OPEN, mFinishedDisplayOpenAndAppInfo);
+                outState.putInt(STATE_FINISHED_STATUS_CODE, mFinishedStatusCode);
+            }
+            outState.putInt(STATE_SESSION_ID, mSessionId);
+            outState.putString(STATE_PACKAGE_NAME, mPackageName);
+            outState.putBoolean(STATE_CALLER_WANTS_RESULT, mCallerWantsResult);
+            outState.putInt(STATE_LAST_USER_ID, mLastUserId);
+            outState.putInt(STATE_LAST_INSTALL_STATUS, mLastInstallStatusCode);
+            outState.putString(STATE_LAST_INSTALLED_PACKAGE, mLastInstalledPackage);
+            outState.putParcelable(STATE_INSTALLER_OPTIONS, mInstallerOptions);
+            if (mPendingChecksumConfirmIntent != null && mPendingChecksumSha256 != null) {
+                outState.putParcelable(STATE_PENDING_CHECKSUM_INTENT, mPendingChecksumConfirmIntent);
+                outState.putString(STATE_PENDING_CHECKSUM_SHA256, mPendingChecksumSha256);
+            }
+        }
+    }
+
+    private void restorePostAuthState(@NonNull Bundle savedInstanceState) {
+        savedInstanceState.setClassLoader(getClassLoader());
+        boolean sameProcessBatchToken = BATCH_INSTALL_TOKEN.equals(
+                savedInstanceState.getString(STATE_BATCH_TOKEN));
+        mInstallerUiActive = savedInstanceState.getBoolean(STATE_INSTALLER_UI_ACTIVE, false);
+        mCurrentItem = BundleCompat.getParcelable(savedInstanceState, STATE_CURRENT_ITEM, ApkQueueItem.class);
+        mBatchInstall = sameProcessBatchToken && savedInstanceState.getBoolean(STATE_CURRENT_BATCH, false);
+        mIsDealingWithApk = mCurrentItem != null;
+        List<ApkQueueItem> queued = BundleCompat.getParcelableArrayList(
+                savedInstanceState, STATE_QUEUED_ITEMS, ApkQueueItem.class);
+        boolean[] batchFlags = savedInstanceState.getBooleanArray(STATE_QUEUED_BATCH_FLAGS);
+        synchronized (mApkQueue) {
+            mApkQueue.clear();
+            mBatchItems.clear();
+            if (queued != null) {
+                for (int i = 0; i < queued.size(); ++i) {
+                    ApkQueueItem item = queued.get(i);
+                    if (item == null) {
+                        continue;
+                    }
+                    mApkQueue.add(item);
+                    if (sameProcessBatchToken && batchFlags != null && i < batchFlags.length && batchFlags[i]) {
+                        mBatchItems.add(item);
+                    }
+                }
+            }
+        }
+        mInstallingCurrentItem = savedInstanceState.getBoolean(STATE_INSTALLING_CURRENT, false);
+        mFinishedDialogShown = savedInstanceState.getBoolean(STATE_FINISHED_DIALOG_SHOWN, false);
+        if (mFinishedDialogShown) {
+            mFinishedPackageName = savedInstanceState.getString(STATE_FINISHED_PACKAGE);
+            mFinishedMessage = savedInstanceState.getCharSequence(STATE_FINISHED_MESSAGE);
+            mFinishedStatusMessage = savedInstanceState.getString(STATE_FINISHED_STATUS_MESSAGE);
+            mFinishedDisplayOpenAndAppInfo = savedInstanceState.getBoolean(STATE_FINISHED_DISPLAY_OPEN, false);
+            mFinishedStatusCode = savedInstanceState.getInt(STATE_FINISHED_STATUS_CODE, STATUS_FAILURE_INVALID);
+        }
+        mSessionId = savedInstanceState.getInt(STATE_SESSION_ID, -1);
+        mPackageName = savedInstanceState.getString(STATE_PACKAGE_NAME);
+        mCallerWantsResult = savedInstanceState.getBoolean(STATE_CALLER_WANTS_RESULT, false);
+        mLastUserId = savedInstanceState.getInt(STATE_LAST_USER_ID, 0);
+        mLastInstallStatusCode = savedInstanceState.getInt(STATE_LAST_INSTALL_STATUS, STATUS_FAILURE_INVALID);
+        mLastInstalledPackage = savedInstanceState.getString(STATE_LAST_INSTALLED_PACKAGE);
+        InstallerOptions savedOptions = BundleCompat.getParcelable(
+                savedInstanceState, STATE_INSTALLER_OPTIONS, InstallerOptions.class);
+        if (savedOptions != null) {
+            mInstallerOptions.copy(savedOptions);
+        }
+        mPendingChecksumConfirmIntent = BundleCompat.getParcelable(
+                savedInstanceState, STATE_PENDING_CHECKSUM_INTENT, Intent.class);
+        mPendingChecksumSha256 = savedInstanceState.getString(STATE_PENDING_CHECKSUM_SHA256);
     }
 
     @Override
@@ -762,12 +993,15 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
         }
         ContextCompat.startForegroundService(this, intent);
         if (!alwaysOnBackground && mService != null) {
+            mInstallingCurrentItem = true;
             setInstallFinishedListener();
             mDialogHelper.showInstallProgressDialog(canDisplayNotification ? v -> {
+                mInstallingCurrentItem = false;
                 unsetInstallFinishedListener();
                 goToNext();
             } : null);
         } else {
+            mInstallingCurrentItem = false;
             unsetInstallFinishedListener();
             // For some reason, the service is empty
             // Install next app instead
@@ -813,7 +1047,6 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
     }
 
     private void handleNewIntent(@NonNull Intent intent, @Nullable String sender) {
-        setIntent(intent);
         // Check for action first
         if (ACTION_PACKAGE_INSTALLED.equals(intent.getAction())) {
             mSessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
@@ -850,11 +1083,17 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
         }
         // New APK files added, or nothing at all when the installer is just brought back
         if (enqueue(intent, sender) > 0) {
-            UIUtils.displayShortToast(R.string.added_to_queue);
+            if (mAuthenticated && !mInstallerUiActive) {
+                setupInstallerUi();
+            } else {
+                UIUtils.displayShortToast(R.string.added_to_queue);
+            }
         }
     }
 
     private void showInstallChecksumDialog(@NonNull Intent confirmIntent, @NonNull String sessionSha256) {
+        mPendingChecksumConfirmIntent = confirmIntent;
+        mPendingChecksumSha256 = sessionSha256;
         String packageName = mPackageName != null ? mPackageName : "";
         InstallSessionDetails details = InstallSessionDetails.get(mSessionId);
         View body = InstallSessionPrompt.inflate(this, details, packageName, sessionSha256);
@@ -867,8 +1106,14 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
                 .setTitle(R.string.installer_session_sha256_title)
                 .setView(body)
                 .setCancelable(false)
-                .setPositiveButton(R.string.action_continue, (dialog, which) -> launchInstallConfirmation(confirmIntent))
+                .setPositiveButton(R.string.action_continue, (dialog, which) -> {
+                    mPendingChecksumConfirmIntent = null;
+                    mPendingChecksumSha256 = null;
+                    launchInstallConfirmation(confirmIntent);
+                })
                 .setNegativeButton(R.string.cancel, (dialog, which) -> {
+                    mPendingChecksumConfirmIntent = null;
+                    mPendingChecksumSha256 = null;
                     PackageInstallerCompat.sendCompletedBroadcast(this, packageName,
                             PackageInstallerCompat.STATUS_FAILURE_ABORTED, mSessionId);
                     if (!hasNext() && !mIsDealingWithApk) {
@@ -1260,6 +1505,13 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
     private void goToNext() {
         mInstallerOptions.setForceAdbInstall(false);
         mCurrentItem = null;
+        mInstallingCurrentItem = false;
+        mFinishedDialogShown = false;
+        mFinishedPackageName = null;
+        mFinishedMessage = null;
+        mFinishedStatusMessage = null;
+        mFinishedDisplayOpenAndAppInfo = false;
+        mFinishedStatusCode = STATUS_FAILURE_INVALID;
         mMultiplexer.enableInstall(false);
         mMultiplexer.enableUninstall(false);
         if (hasNext()) {
@@ -1348,6 +1600,13 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
     public void showInstallationFinishedDialog(String packageName, CharSequence message,
                                                @Nullable String statusMessage, boolean displayOpenAndAppInfo,
                                                int statusCode) {
+        mInstallingCurrentItem = false;
+        mFinishedDialogShown = true;
+        mFinishedPackageName = packageName;
+        mFinishedMessage = message;
+        mFinishedStatusMessage = statusMessage;
+        mFinishedDisplayOpenAndAppInfo = displayOpenAndAppInfo;
+        mFinishedStatusCode = statusCode;
         mLastInstallStatusCode = statusCode;
         mLastInstalledPackage = packageName;
         // Whatever the screen showed before, the result names the app it's about (#118)
