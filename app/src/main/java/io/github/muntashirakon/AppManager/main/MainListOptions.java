@@ -296,15 +296,30 @@ public class MainListOptions extends ListOptions {
                 }
             });
         });
-        selectUserView.setVisibility(Users.getUsersIds().length <= 1 ? View.GONE : View.VISIBLE);
+        List<Users.UnreachableProfile> initialUnreachable = Users.getUnreachableProfiles();
+        selectUserView.setVisibility((Users.getUsersIds().length <= 1 && initialUnreachable.isEmpty())
+                ? View.GONE : View.VISIBLE);
         selectUserView.setOnClickListener(v -> {
             List<UserInfo> userInfoList = Users.getUsers();
-            List<Integer> userIdList = new ArrayList<>(userInfoList.size());
-            CharSequence[] userInfoReadable = new CharSequence[userInfoList.size()];
+            List<Users.UnreachableProfile> unreachableProfiles = Users.getUnreachableProfiles();
+            int total = userInfoList.size() + unreachableProfiles.size();
+            List<Integer> userIdList = new ArrayList<>(total);
+            List<Integer> reachableIds = new ArrayList<>(userInfoList.size());
+            List<Integer> disabledIds = new ArrayList<>(unreachableProfiles.size());
+            CharSequence[] userInfoReadable = new CharSequence[total];
             int i = 0;
             for (UserInfo userInfo : userInfoList) {
                 userInfoReadable[i] = userInfo.toLocalizedString(requireContext());
                 userIdList.add(userInfo.id);
+                reachableIds.add(userInfo.id);
+                ++i;
+            }
+            for (Users.UnreachableProfile unreachable : unreachableProfiles) {
+                userInfoReadable[i] = getString(R.string.user_profile_unreachable_item,
+                        unreachable.userInfo.toLocalizedString(requireContext()),
+                        unreachable.describeReason(requireContext()));
+                userIdList.add(unreachable.userInfo.id);
+                disabledIds.add(unreachable.userInfo.id);
                 ++i;
             }
             List<Integer> selections;
@@ -313,27 +328,39 @@ public class MainListOptions extends ListOptions {
                 if (selectedUsers != null) {
                     selections = new ArrayList<>();
                     for (int userId : selectedUsers) {
-                        selections.add(userId);
-                    }
-                } else selections = userIdList;
-            } else selections = userIdList;
-            new SearchableMultiChoiceDialogBuilder<>(requireContext(), userIdList, userInfoReadable)
-                    .setTitle(R.string.filter)
-                    .setNegativeButton(R.string.close, null)
-                    .addSelections(selections)
-                    .showSelectAll(true)
-                    .hideSearchBar(true)
-                    .setPositiveButton(R.string.filter, (dialog, which, selectedItems) -> {
-                        if (activity.viewModel != null) {
-                            if (selectedItems.size() == userInfoList.size()) {
-                                // All users
-                                activity.viewModel.setSelectedUsers(null);
-                            } else {
-                                activity.viewModel.setSelectedUsers(ArrayUtils.convertToIntArray(selectedItems));
-                            }
+                        if (!disabledIds.contains(userId)) {
+                            selections.add(userId);
                         }
-                    })
-                    .show();
+                    }
+                } else selections = reachableIds;
+            } else selections = reachableIds;
+            SearchableMultiChoiceDialogBuilder<Integer> dialogBuilder =
+                    new SearchableMultiChoiceDialogBuilder<>(requireContext(), userIdList, userInfoReadable)
+                            .setTitle(R.string.filter)
+                            .setNegativeButton(R.string.close, null)
+                            .addSelections(selections)
+                            .showSelectAll(true)
+                            .hideSearchBar(true)
+                            .setPositiveButton(R.string.filter, (dialog, which, selectedItems) -> {
+                                if (activity.viewModel != null) {
+                                    List<Integer> filtered = new ArrayList<>(selectedItems.size());
+                                    for (Integer id : selectedItems) {
+                                        if (!disabledIds.contains(id)) {
+                                            filtered.add(id);
+                                        }
+                                    }
+                                    if (filtered.isEmpty() || filtered.size() == userInfoList.size()) {
+                                        // All reachable users
+                                        activity.viewModel.setSelectedUsers(null);
+                                    } else {
+                                        activity.viewModel.setSelectedUsers(ArrayUtils.convertToIntArray(filtered));
+                                    }
+                                }
+                            });
+            if (!disabledIds.isEmpty()) {
+                dialogBuilder.addDisabledItems(disabledIds);
+            }
+            dialogBuilder.show();
         });
     }
 

@@ -61,6 +61,7 @@ public class PrivilegeHealthPreferences extends PreferenceFragment {
     private Preference mModePref;
     private Preference mSelfTestPref;
     private Preference mCapabilityCoveragePref;
+    private Preference mUnreachableProfilesPref;
     private Preference mRootManagerPref;
     private Preference mRootModulesPref;
     private Preference mCapabilityDroppingPref;
@@ -86,6 +87,7 @@ public class PrivilegeHealthPreferences extends PreferenceFragment {
         mModePref = requirePreference("privilege_health_mode");
         mSelfTestPref = requirePreference("privilege_health_self_test");
         mCapabilityCoveragePref = requirePreference("privilege_health_capability_coverage");
+        mUnreachableProfilesPref = requirePreference("privilege_health_unreachable_profiles");
         mRootManagerPref = requirePreference("privilege_health_root_manager");
         mRootModulesPref = requirePreference("privilege_health_modules");
         mCapabilityDroppingPref = requirePreference("privilege_health_capability_dropping");
@@ -161,6 +163,7 @@ public class PrivilegeHealthPreferences extends PreferenceFragment {
         bindUntestedAndroid();
         bindMode(context);
         bindCapabilityCoverage(context);
+        bindUnreachableProfilesAsync(context.getApplicationContext());
         bindShizuku(context);
         bindDhizuku(context);
         bindAdb(context);
@@ -200,6 +203,41 @@ public class PrivilegeHealthPreferences extends PreferenceFragment {
     private void bindCapabilityCoverage(@NonNull Context context) {
         mCapabilityCoveragePref.setSummary(PrivilegeCapabilitySummary.buildSummary(context,
                 PrivilegeCapabilitySummary.probe()));
+    }
+
+    private void bindUnreachableProfilesAsync(@NonNull Context appContext) {
+        ThreadUtils.postOnBackgroundThread(() -> {
+            List<Users.UnreachableProfile> unreachable = Users.getUnreachableProfiles();
+            ThreadUtils.postOnMainThread(() -> bindUnreachableProfiles(appContext, unreachable));
+        });
+    }
+
+    private void bindUnreachableProfiles(@NonNull Context context,
+                                         @NonNull List<Users.UnreachableProfile> unreachable) {
+        if (!isAdded()) return;
+        if (unreachable.isEmpty()) {
+            mUnreachableProfilesPref.setVisible(false);
+            return;
+        }
+        mUnreachableProfilesPref.setVisible(true);
+        mUnreachableProfilesPref.setSummary(formatUnreachableProfilesSummary(context, unreachable));
+    }
+
+    @androidx.annotation.VisibleForTesting
+    @NonNull
+    public static String formatUnreachableProfilesSummary(@NonNull Context context,
+                                                          @NonNull List<Users.UnreachableProfile> unreachable) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < unreachable.size(); ++i) {
+            if (i > 0) {
+                sb.append('\n');
+            }
+            Users.UnreachableProfile profile = unreachable.get(i);
+            sb.append(context.getString(R.string.user_profile_unreachable_item,
+                    profile.userInfo.toLocalizedString(context),
+                    profile.describeReason(context)));
+        }
+        return sb.toString();
     }
 
     private void bindRootManagerAsync(@NonNull Context appContext) {

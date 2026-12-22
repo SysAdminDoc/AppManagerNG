@@ -15,6 +15,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - On Android 15 and later, App Info lists recent starts. Each one says why Android started the app (launcher, push message, scheduled job, broadcast and the rest), whether it was a cold, warm or hot start, which process it was and whether it came right after a force stop.
 - Typing a backup name that's already taken asks whether to replace that backup or keep both. Keep both saves the new one under a free name.
 - Internet access blocking and allowing can now be run from batch operations and profiles (Android 14+), reporting every app whose rule was saved but not yet in force along with the reason.
+- Work and other profiles that ADB or shell-backed Shizuku cannot access now appear with their reason in the user picker and Privilege Health instead of vanishing silently.
 
 ### Fixed
 - The backup dialog no longer crashes on wide screens (900 dp and up) when a backup tag policy exists.

@@ -421,13 +421,6 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
 
 ### P2
 
-- [ ] P2: Say why a work profile is out of reach in ADB mode
-  Why: when a work profile sets `DISALLOW_DEBUGGING_FEATURES`, which managed profiles often do, Android refuses shell calls for that user. ADB mode then lists the main profile's apps and nothing from the work profile, with no reason. Upstream #2059 (2026-10-03, One UI 8.5, wireless ADB) is this report.
-  Evidence: `UserController.handleIncomingUser` at android-16.0.0_r4 refuses shell for a user with that restriction. `users/Users.java`.
-  Touches: `users/Users.java`, the main list's user filter, Privilege Health, a host test.
-  Acceptance: in ADB mode, or Shizuku running as shell, a profile NG can't reach shows in the user picker and Privilege Health with a short reason instead of vanishing. The reason comes from the restriction where it's readable, else from the `SecurityException`. Root mode is unchanged. Related: "Let ADB mode start in a work profile" is about NG running inside the profile.
-  Complexity: S
-
 - [ ] P2: Freeze instead when Android refuses a system app uninstall
   Why: Android 17 refuses `pm uninstall --user` of a system app unless the caller is root, so rootless debloat fails there. UAD-ng made disable its default in v1.3.0 (2026-11-02) for this reason (issues #1426 and #1436), and HN 49193173 discussed the same change. NG's rootless debloat runs that exact command.
   Evidence: `PackageManagerShellCommand.java` at android-17.0.0_r1. `debloat/RootlessDebloat.java:33-63` builds `pm uninstall --user`. Callers: `batchops/BatchOpsManager.java:1211-1224` and `debloat/DebloaterActivity.java:480`. The freeze fallback at `DebloaterActivity.java:617` (`rootless_debloat_oem_disable_fallbacks`) covers a fixed OEM list only.

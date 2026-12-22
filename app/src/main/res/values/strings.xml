@@ -5794,4 +5794,9 @@ Components removed: %8$s</string>
         <item quantity="one">Internet access could not be allowed for %d app</item>
         <item quantity="other">Internet access could not be allowed for %d apps</item>
     </plurals>
+    <string name="user_profile_unreachable_debugging_disallowed">Debugging is disabled in this profile, so ADB/Shizuku shell cannot access it</string>
+    <string name="user_profile_unreachable_security_error">Android refused shell access (%1$s)</string>
+    <string name="user_profile_unreachable_security_generic">Android refused shell access to this profile</string>
+    <string name="user_profile_unreachable_item">%1$s — %2$s</string>
+    <string name="privilege_health_unreachable_profiles_title">Unreachable profiles</string>
 </resources>

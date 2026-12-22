@@ -28,6 +28,12 @@
         app:summary="@string/loading"
         app:iconSpaceReserved="false" />
 
+    <Preference
+        app:key="privilege_health_unreachable_profiles"
+        app:title="@string/privilege_health_unreachable_profiles_title"
+        app:isPreferenceVisible="false"
+        app:iconSpaceReserved="false" />
+
     <PreferenceCategory
         app:key="privilege_health_providers_category"
         app:title="@string/privilege_health_providers_category"

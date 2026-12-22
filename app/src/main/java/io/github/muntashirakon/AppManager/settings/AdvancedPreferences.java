@@ -33,6 +33,7 @@ import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.apk.ApkUtils;
 import io.github.muntashirakon.AppManager.servermanager.LocalServer;
 import io.github.muntashirakon.AppManager.users.ProfileVisibilityDiagnostics;
+import io.github.muntashirakon.AppManager.users.Users;
 import io.github.muntashirakon.AppManager.utils.MotionUtils;
 import io.github.muntashirakon.AppManager.settings.crypto.ImportExportKeyStoreDialogFragment;
 import io.github.muntashirakon.AppManager.utils.AppPref;
@@ -188,33 +189,56 @@ public class AdvancedPreferences extends PreferenceFragment {
         super.onViewCreated(view, savedInstanceState);
         mModel.selectUsers().observe(getViewLifecycleOwner(), users -> {
             if (users == null) return;
+            List<Users.UnreachableProfile> unreachableProfiles = Users.getUnreachableProfiles();
             int[] selectedUsers = Prefs.Misc.getSelectedUsers();
-            Integer[] userIds = new Integer[users.size()];
-            CharSequence[] userInfo = new CharSequence[users.size()];
+            int total = users.size() + unreachableProfiles.size();
+            Integer[] userIds = new Integer[total];
+            CharSequence[] userInfo = new CharSequence[total];
             List<Integer> preselectedUserIds = new ArrayList<>();
+            List<Integer> disabledUserIds = new ArrayList<>(unreachableProfiles.size());
+            int idx = 0;
             for (int i = 0; i < users.size(); ++i) {
-                userIds[i] = users.get(i).id;
-                userInfo[i] = users.get(i).toLocalizedString(requireContext());
-                if (selectedUsers == null || ArrayUtils.contains(selectedUsers, userIds[i])) {
-                    preselectedUserIds.add(userIds[i]);
+                userIds[idx] = users.get(i).id;
+                userInfo[idx] = users.get(i).toLocalizedString(requireContext());
+                if (selectedUsers == null || ArrayUtils.contains(selectedUsers, userIds[idx])) {
+                    preselectedUserIds.add(userIds[idx]);
                 }
+                ++idx;
+            }
+            for (Users.UnreachableProfile unreachable : unreachableProfiles) {
+                userIds[idx] = unreachable.userInfo.id;
+                userInfo[idx] = getString(R.string.user_profile_unreachable_item,
+                        unreachable.userInfo.toLocalizedString(requireContext()),
+                        unreachable.describeReason(requireContext()));
+                disabledUserIds.add(unreachable.userInfo.id);
+                ++idx;
             }
             FragmentActivity activity = requireActivity();
-            new SearchableMultiChoiceDialogBuilder<>(activity, userIds, userInfo)
-                    .setTitle(R.string.pref_selected_users)
-                    .addSelections(preselectedUserIds)
-                    .setPositiveButton(R.string.save, (dialog, which, selectedUserIds) -> {
-                        if (!selectedUserIds.isEmpty()) {
-                            Prefs.Misc.setSelectedUsers(ArrayUtils.convertToIntArray(selectedUserIds));
-                        } else Prefs.Misc.setSelectedUsers(null);
-                        Utils.relaunchApp(activity);
-                    })
-                    .setNegativeButton(R.string.cancel, null)
-                    .setNeutralButton(R.string.use_default, (dialog, which, selectedUserIds) -> {
-                        Prefs.Misc.setSelectedUsers(null);
-                        Utils.relaunchApp(activity);
-                    })
-                    .show();
+            SearchableMultiChoiceDialogBuilder<Integer> dialogBuilder =
+                    new SearchableMultiChoiceDialogBuilder<>(activity, userIds, userInfo)
+                            .setTitle(R.string.pref_selected_users)
+                            .addSelections(preselectedUserIds)
+                            .setPositiveButton(R.string.save, (dialog, which, selectedUserIds) -> {
+                                List<Integer> filtered = new ArrayList<>(selectedUserIds.size());
+                                for (Integer id : selectedUserIds) {
+                                    if (!disabledUserIds.contains(id)) {
+                                        filtered.add(id);
+                                    }
+                                }
+                                if (!filtered.isEmpty()) {
+                                    Prefs.Misc.setSelectedUsers(ArrayUtils.convertToIntArray(filtered));
+                                } else Prefs.Misc.setSelectedUsers(null);
+                                Utils.relaunchApp(activity);
+                            })
+                            .setNegativeButton(R.string.cancel, null)
+                            .setNeutralButton(R.string.use_default, (dialog, which, selectedUserIds) -> {
+                                Prefs.Misc.setSelectedUsers(null);
+                                Utils.relaunchApp(activity);
+                            });
+            if (!disabledUserIds.isEmpty()) {
+                dialogBuilder.addDisabledItems(disabledUserIds);
+            }
+            dialogBuilder.show();
         });
         mModel.getLocalServerPortRebindResult().observe(getViewLifecycleOwner(), result -> {
             if (result == null || mAdbLocalServerPortPreference == null) return;

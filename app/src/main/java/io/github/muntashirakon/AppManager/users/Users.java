@@ -4,6 +4,7 @@ package io.github.muntashirakon.AppManager.users;
 
 import android.annotation.UserIdInt;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.IUserManager;
 import android.os.Process;
@@ -11,15 +12,22 @@ import android.os.RemoteException;
 import android.os.UserHandle;
 import android.os.UserHandleHidden;
 import android.os.UserManager;
+import android.text.TextUtils;
 
+import androidx.annotation.IntDef;
 import androidx.annotation.IntRange;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.compat.ManifestCompat;
+import io.github.muntashirakon.AppManager.compat.PackageManagerCompat;
 import io.github.muntashirakon.AppManager.ipc.LocalServices;
 import io.github.muntashirakon.AppManager.ipc.ProxyBinder;
 import io.github.muntashirakon.AppManager.logs.Log;
@@ -32,7 +40,55 @@ import io.github.muntashirakon.AppManager.utils.ExUtils;
 public final class Users {
     public static final String TAG = "Users";
 
+    public static final class UnreachableProfile {
+        public static final int REASON_DEBUGGING_DISALLOWED = 1;
+        public static final int REASON_SECURITY_EXCEPTION = 2;
+
+        @IntDef({REASON_DEBUGGING_DISALLOWED, REASON_SECURITY_EXCEPTION})
+        @Retention(RetentionPolicy.SOURCE)
+        public @interface ReasonCode {
+        }
+
+        @NonNull
+        public final UserInfo userInfo;
+        @ReasonCode
+        public final int reasonCode;
+        @Nullable
+        public final String detail;
+
+        public UnreachableProfile(@NonNull UserInfo userInfo, @ReasonCode int reasonCode, @Nullable String detail) {
+            this.userInfo = userInfo;
+            this.reasonCode = reasonCode;
+            this.detail = detail;
+        }
+
+        @NonNull
+        public String describeReason(@NonNull Context context) {
+            if (reasonCode == REASON_DEBUGGING_DISALLOWED) {
+                return context.getString(R.string.user_profile_unreachable_debugging_disallowed);
+            }
+            if (!TextUtils.isEmpty(detail)) {
+                return context.getString(R.string.user_profile_unreachable_security_error, detail);
+            }
+            return context.getString(R.string.user_profile_unreachable_security_generic);
+        }
+    }
+
+    @VisibleForTesting
+    interface UserReachabilityProbe {
+        void checkReachable(@UserIdInt int userId) throws RemoteException, SecurityException;
+    }
+
+    private static final UserReachabilityProbe DEFAULT_REACHABILITY_PROBE = userId -> {
+        try {
+            PackageManagerCompat.getApplicationInfo("android", 0, userId);
+        } catch (PackageManager.NameNotFoundException ignore) {
+            // Package lookup reached the user cleanly; only SecurityException means user access is refused.
+        }
+    };
+
     private static final List<UserInfo> sUserInfoList = new ArrayList<>();
+    private static final List<UnreachableProfile> sUnreachableProfiles = new ArrayList<>();
     // Guards the compound check-then-populate (clear()+add()) on sUserInfoList and
     // the sUnprivilegedMode flip below. Without it, two subsystems on different
     // threads (e.g. an AppDb worker and the widget-update binder callback) can both
@@ -40,6 +96,7 @@ public final class Users {
     // it, yielding ConcurrentModificationException or duplicate/partial population.
     private static final Object sLock = new Object();
     private static boolean sUnprivilegedMode = false;
+    private static int sCachedUid = -1;
 
     @NonNull
     public static List<UserInfo> getAllUsers() {
@@ -48,18 +105,38 @@ public final class Users {
         }
     }
 
+    /**
+     * Profiles discovered on the device that the current operating mode (such as ADB or Shizuku
+     * running as shell) cannot access, paired with the reason Android refused access.
+     */
+    @NonNull
+    public static List<UnreachableProfile> getUnreachableProfiles() {
+        synchronized (sLock) {
+            getAllUsersLocked();
+            return new ArrayList<>(sUnreachableProfiles);
+        }
+    }
+
+    public static void clearCache() {
+        synchronized (sLock) {
+            sUserInfoList.clear();
+            sUnreachableProfiles.clear();
+            sUnprivilegedMode = false;
+            sCachedUid = -1;
+        }
+    }
+
     @NonNull
     private static List<UserInfo> getAllUsersLocked() {
-        if (sUserInfoList.isEmpty() || sUnprivilegedMode) {
-            int uid = getSelfOrRemoteUid();
+        int uid = getSelfOrRemoteUid();
+        if (sUserInfoList.isEmpty() || sUnprivilegedMode || sCachedUid != uid) {
+            sCachedUid = uid;
+            sUserInfoList.clear();
+            sUnreachableProfiles.clear();
             IUserManager userManager = IUserManager.Stub.asInterface(ProxyBinder.getService(Context.USER_SERVICE));
             if (SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.MANAGE_USERS)
                     || SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.CREATE_USERS)) {
-                if (sUnprivilegedMode) {
-                    // User info were previously fetched in unprivileged mode. We need to fetch them again.
-                    sUnprivilegedMode = false;
-                    sUserInfoList.clear();
-                }
+                sUnprivilegedMode = false;
                 List<android.content.pm.UserInfo> userInfoList = null;
                 try {
                     userInfoList = userManager.getUsers(true);
@@ -69,17 +146,8 @@ public final class Users {
                     }
                 }
                 if (userInfoList != null) {
-                    for (android.content.pm.UserInfo userInfo : userInfoList) {
-                        try {
-                            if (uid == Ops.SHELL_UID && userManager.hasUserRestriction(UserManager.DISALLOW_DEBUGGING_FEATURES, userInfo.id)) {
-                                Log.w(TAG, "Shell cannot access user %s as debugging is disallowed.", userInfo.id);
-                                continue;
-                            }
-                        } catch (RemoteException e) {
-                            ExUtils.rethrowFromSystemServer(e);
-                        }
-                        sUserInfoList.add(new UserInfo(userInfo));
-                    }
+                    partitionUsers(uid, UserHandleHidden.myUserId(), userManager, userInfoList,
+                            DEFAULT_REACHABILITY_PROBE, sUserInfoList, sUnreachableProfiles);
                 }
             }
             if (sUserInfoList.isEmpty()) {
@@ -96,6 +164,49 @@ public final class Users {
         // Defensive copy: callers iterate the result, so never hand out the live
         // mutable field (a concurrent re-population would CME their iteration).
         return new ArrayList<>(sUserInfoList);
+    }
+
+    @VisibleForTesting
+    static void partitionUsers(int uid,
+                               @UserIdInt int selfUserId,
+                               @NonNull IUserManager userManager,
+                               @NonNull List<android.content.pm.UserInfo> rawUsers,
+                               @Nullable UserReachabilityProbe probe,
+                               @NonNull List<UserInfo> outReachable,
+                               @NonNull List<UnreachableProfile> outUnreachable) {
+        for (android.content.pm.UserInfo raw : rawUsers) {
+            UserInfo info = new UserInfo(raw);
+            if (uid == Ops.SHELL_UID) {
+                try {
+                    if (userManager.hasUserRestriction(UserManager.DISALLOW_DEBUGGING_FEATURES, raw.id)) {
+                        Log.w(TAG, "Shell cannot access user %s as debugging is disallowed.", raw.id);
+                        outUnreachable.add(new UnreachableProfile(info,
+                                UnreachableProfile.REASON_DEBUGGING_DISALLOWED, null));
+                        continue;
+                    }
+                } catch (SecurityException e) {
+                    Log.w(TAG, "Shell cannot query restrictions for user %s.", e, raw.id);
+                    outUnreachable.add(new UnreachableProfile(info,
+                            UnreachableProfile.REASON_SECURITY_EXCEPTION, e.getMessage()));
+                    continue;
+                } catch (RemoteException e) {
+                    ExUtils.rethrowFromSystemServer(e);
+                }
+                if (raw.id != selfUserId && probe != null) {
+                    try {
+                        probe.checkReachable(raw.id);
+                    } catch (SecurityException e) {
+                        Log.w(TAG, "Shell cannot access user %s.", e, raw.id);
+                        outUnreachable.add(new UnreachableProfile(info,
+                                UnreachableProfile.REASON_SECURITY_EXCEPTION, e.getMessage()));
+                        continue;
+                    } catch (RemoteException e) {
+                        Log.w(TAG, "Transient IPC failure probing user %s.", e, raw.id);
+                    }
+                }
+            }
+            outReachable.add(info);
+        }
     }
 
     @NonNull
