@@ -87,6 +87,12 @@
         app:iconSpaceReserved="false" />
 
     <SwitchPreferenceCompat
+        app:key="block_internet"
+        app:title="@string/block_internet_access"
+        app:summary="@string/profile_block_internet_msg"
+        app:iconSpaceReserved="false" />
+
+    <SwitchPreferenceCompat
         app:key="save_apk"
         app:title="@string/save_apk"
         app:summary="@string/profile_save_apk_msg"

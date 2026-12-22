@@ -527,6 +527,10 @@ public final class PerAppRollbackManager {
                 return singleTargetQueue(BatchOpsManager.OP_UNBLOCK_TRACKERS, sourceItem, targetIndex, null);
             case BatchOpsManager.OP_UNBLOCK_TRACKERS:
                 return singleTargetQueue(BatchOpsManager.OP_BLOCK_TRACKERS, sourceItem, targetIndex, null);
+            case BatchOpsManager.OP_BLOCK_INTERNET:
+                return singleTargetQueue(BatchOpsManager.OP_ALLOW_INTERNET, sourceItem, targetIndex, null);
+            case BatchOpsManager.OP_ALLOW_INTERNET:
+                return singleTargetQueue(BatchOpsManager.OP_BLOCK_INTERNET, sourceItem, targetIndex, null);
             case BatchOpsManager.OP_BLOCK_COMPONENTS:
                 if (options instanceof BatchComponentOptions) {
                     return singleTargetQueue(BatchOpsManager.OP_UNBLOCK_COMPONENTS, sourceItem, targetIndex, options);

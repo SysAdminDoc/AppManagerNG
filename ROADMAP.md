@@ -807,15 +807,6 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
 
 ## Found While Adding Internet Blocking (2026-11-15)
 
-### P2
-
-- [ ] P2: Block internet access from batch operations and profiles
-  Why: an INTERNET rule can only be set one app at a time from its Permissions tab. Batch operations and profiles still offer only the metered background network policy, which doesn't cut an app off.
-  Evidence: `batchops/struct/BatchNetPolicyOptions.java` and `profiles/` have no INTERNET rule; `rules/internet/InternetAccess.java` has `setBlocked(packageName, userId, blocked)`.
-  Touches: `batchops/BatchOpsManager.java`, `batchops/struct/`, `profiles/`, the batch op picker, a batch op test.
-  Acceptance: WHEN a batch operation or profile blocks or allows internet access for a set of apps, the system SHALL call `InternetAccess.setBlocked` for each one and report every app whose rule is saved but not in force, with the reason; a test against the fake firewall SHALL check both outcomes.
-  Complexity: M
-
 ### P3
 
 - [ ] P3: Say when another app's block cuts this app off

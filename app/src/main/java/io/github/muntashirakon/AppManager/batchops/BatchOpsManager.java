@@ -63,6 +63,8 @@ import io.github.muntashirakon.AppManager.rules.compontents.ComponentUtils;
 import io.github.muntashirakon.AppManager.rules.compontents.ComponentBlockingBatch;
 import io.github.muntashirakon.AppManager.rules.compontents.ComponentsBlocker;
 import io.github.muntashirakon.AppManager.rules.compontents.ExternalComponentsImporter;
+import io.github.muntashirakon.AppManager.rules.internet.InternetAccess;
+import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.safety.CriticalPackageGuard;
 import io.github.muntashirakon.AppManager.safety.AppOpsUidGuard;
 import io.github.muntashirakon.AppManager.safety.SystemAppRescueArtifacts;
@@ -86,9 +88,11 @@ public class BatchOpsManager {
             OP_NONE,
             OP_ADVANCED_FREEZE,
             OP_ARCHIVE,
+            OP_ALLOW_INTERNET,
             OP_BACKUP_APK,
             OP_BACKUP,
             OP_BLOCK_COMPONENTS,
+            OP_BLOCK_INTERNET,
             OP_BLOCK_TRACKERS,
             OP_CLEAR_CACHE,
             OP_CLEAR_DATA,
@@ -142,6 +146,8 @@ public class BatchOpsManager {
     public static final int OP_ARCHIVE = 23;
     public static final int OP_UNARCHIVE = 24;
     public static final int OP_INSTALL_EXISTING = 25;
+    public static final int OP_BLOCK_INTERNET = 26;
+    public static final int OP_ALLOW_INTERNET = 27;
 
     @SuppressLint("WrongThreadInterprocedural") // Pure operation validation; no package-manager work occurs here.
     @AnyThread
@@ -149,9 +155,11 @@ public class BatchOpsManager {
         switch (op) {
             case OP_ADVANCED_FREEZE:
             case OP_ARCHIVE:
+            case OP_ALLOW_INTERNET:
             case OP_BACKUP_APK:
             case OP_BACKUP:
             case OP_BLOCK_COMPONENTS:
+            case OP_BLOCK_INTERNET:
             case OP_BLOCK_TRACKERS:
             case OP_CLEAR_CACHE:
             case OP_CLEAR_DATA:
@@ -382,6 +390,10 @@ public class BatchOpsManager {
                 return opInstallExisting(info);
             case OP_NET_POLICY:
                 return opNetPolicy(info);
+            case OP_BLOCK_INTERNET:
+                return opInternetAccess(info, true);
+            case OP_ALLOW_INTERNET:
+                return opInternetAccess(info, false);
             case OP_DEXOPT:
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     return opPerformDexOpt(info);
@@ -920,6 +932,51 @@ public class BatchOpsManager {
             recordTargetFinished(pair, failed);
         }
         return new Result(failedPackages);
+    }
+
+    @NonNull
+    private Result opInternetAccess(@NonNull BatchOpsInfo info, boolean blocked) {
+        List<UserPackagePair> failedPackages = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        Context context = ContextUtils.getContext();
+        int myUserId = UserHandleHidden.myUserId();
+        float lastProgress = mProgressHandler != null ? mProgressHandler.getLastProgress() : 0;
+        int max = info.size();
+        for (int i = 0; i < max; ++i) {
+            updateProgress(lastProgress, i + 1);
+            UserPackagePair pair = info.getPair(i);
+            boolean failed = false;
+            try {
+                InternetAccess.Status status = InternetAccess.setBlocked(
+                        pair.getPackageName(), pair.getUserId(), blocked);
+                if (!status.inForce) {
+                    failed = true;
+                    String reason = status.describe(context);
+                    if (reason == null || reason.isEmpty()) {
+                        reason = status.unavailable != null
+                                ? status.unavailable.describe(context)
+                                : context.getString(R.string.internet_access_change_failed);
+                    }
+                    String target = pair.getUserId() == myUserId
+                            ? pair.getPackageName()
+                            : pair.getPackageName() + " (user " + pair.getUserId() + ")";
+                    String warning = target + ": " + reason;
+                    warnings.add(warning);
+                    log("====> op=INTERNET_ACCESS, pkg=" + pair + ", blocked=" + blocked + ", reason=" + reason);
+                    failedPackages.add(pair);
+                }
+            } catch (Throwable e) {
+                failed = true;
+                String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                warnings.add(pair.getPackageName() + ": " + msg);
+                log("====> op=INTERNET_ACCESS, pkg=" + pair + ", blocked=" + blocked, e);
+                failedPackages.add(pair);
+            }
+            recordTargetFinished(pair, failed);
+        }
+        Result result = new Result(failedPackages);
+        result.addWarnings(warnings);
+        return result;
     }
 
     @NonNull

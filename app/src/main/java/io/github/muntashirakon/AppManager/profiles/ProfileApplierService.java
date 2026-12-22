@@ -247,17 +247,21 @@ public class ProfileApplierService extends ForegroundService {
     private String getProfileFailureMessage(@NonNull ProfileApplierResult profileApplierResult) {
         String failedTargets = getFailedTargetsSummary(profileApplierResult);
         String skippedOperations = getSkippedOperationsSummary(profileApplierResult);
+        String base;
         if (failedTargets != null && skippedOperations != null) {
-            return getString(R.string.profile_apply_result_failed_targets_and_skips,
+            base = getString(R.string.profile_apply_result_failed_targets_and_skips,
                     failedTargets, skippedOperations);
+        } else if (failedTargets != null) {
+            base = getString(R.string.profile_apply_result_failed_targets, failedTargets);
+        } else if (skippedOperations != null) {
+            base = getString(R.string.profile_apply_result_skipped_ops, skippedOperations);
+        } else {
+            base = getString(R.string.operation_result_review_history);
         }
-        if (failedTargets != null) {
-            return getString(R.string.profile_apply_result_failed_targets, failedTargets);
+        if (profileApplierResult.hasWarnings()) {
+            return base + "\n" + android.text.TextUtils.join("\n", profileApplierResult.getWarnings());
         }
-        if (skippedOperations != null) {
-            return getString(R.string.profile_apply_result_skipped_ops, skippedOperations);
-        }
-        return getString(R.string.operation_result_review_history);
+        return base;
     }
 
     @Nullable

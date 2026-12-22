@@ -27,6 +27,7 @@ public class MainBatchOpsHandler implements MultiSelectionView.OnSelectionChange
     private final MenuItem mPreventBackgroundMenu;
     private final MenuItem mBlockUnblockTrackersMenu;
     private final MenuItem mNetPolicyMenu;
+    private final MenuItem mInternetAccessMenu;
     private final MenuItem mExportRulesMenu;
     private final MenuItem mExportAppListMenu;
     private final MenuItem mOptimizeMenu;
@@ -53,6 +54,7 @@ public class MainBatchOpsHandler implements MultiSelectionView.OnSelectionChange
         mPreventBackgroundMenu = selectionMenu.findItem(R.id.action_disable_background);
         mBlockUnblockTrackersMenu = selectionMenu.findItem(R.id.action_block_unblock_trackers);
         mNetPolicyMenu = selectionMenu.findItem(R.id.action_net_policy);
+        mInternetAccessMenu = selectionMenu.findItem(R.id.action_internet_access);
         mExportRulesMenu = selectionMenu.findItem(R.id.action_export_blocking_rules);
         mExportAppListMenu = selectionMenu.findItem(R.id.action_export_app_list);
         mOptimizeMenu = selectionMenu.findItem(R.id.action_optimize);
@@ -107,6 +109,7 @@ public class MainBatchOpsHandler implements MultiSelectionView.OnSelectionChange
         mClearDataCacheMenu.setEnabled(nonZeroSelection && areAllInstalled);
         mPreventBackgroundMenu.setEnabled(nonZeroSelection && areAllInstalled);
         mNetPolicyMenu.setEnabled(nonZeroSelection && areAllInstalled);
+        mInternetAccessMenu.setEnabled(nonZeroSelection);
         mBlockUnblockTrackersMenu.setEnabled(nonZeroSelection && areAllInstalled);
         // Enable “Save APK” action iff all selections are installed or the uninstalled apps are all system apps
         mSaveApkMenu.setEnabled(nonZeroSelection && (areAllInstalled || areAllUninstalledSystem));
@@ -124,6 +127,7 @@ public class MainBatchOpsHandler implements MultiSelectionView.OnSelectionChange
         mClearDataCacheMenu.setVisible(mCanClearData || mCanClearCache);
         mPreventBackgroundMenu.setVisible(mCanModifyAppOpMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N);
         mNetPolicyMenu.setVisible(mCanModifyNetPolicy);
+        mInternetAccessMenu.setVisible(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE);
         mBlockUnblockTrackersMenu.setVisible(mCanModifyComponentState);
         mOptimizeMenu.setVisible(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N);
         return true;

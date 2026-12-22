@@ -135,6 +135,13 @@ public class BatchOpsResultsActivity extends BaseActivity {
         mRetryStarted = false;
         setTitle(R.string.batch_ops_results_title);
         String failureMessage = intent.getStringExtra(BatchOpsService.EXTRA_FAILURE_MESSAGE);
+        ArrayList<String> warnings = intent.getStringArrayListExtra(BatchOpsService.EXTRA_WARNINGS);
+        if (warnings != null && !warnings.isEmpty()) {
+            String joinedWarnings = TextUtils.join("\n", warnings);
+            failureMessage = TextUtils.isEmpty(failureMessage)
+                    ? joinedWarnings
+                    : failureMessage + "\n\n" + joinedWarnings;
+        }
         ArrayList<CharSequence> packageLabels = PackageUtils.packagesToAppLabels(getPackageManager(),
                 mBatchQueueItem.getPackages(), mBatchQueueItem.getUsers());
         RecyclerAdapter adapter = new RecyclerAdapter(packageLabels);

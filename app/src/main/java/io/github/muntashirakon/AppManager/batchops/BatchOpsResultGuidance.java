@@ -33,7 +33,9 @@ final class BatchOpsResultGuidance {
             case BatchOpsManager.OP_UNARCHIVE:
             case BatchOpsManager.OP_UNFREEZE:
                 return R.string.batch_results_guidance_package_state;
+            case BatchOpsManager.OP_ALLOW_INTERNET:
             case BatchOpsManager.OP_BLOCK_COMPONENTS:
+            case BatchOpsManager.OP_BLOCK_INTERNET:
             case BatchOpsManager.OP_BLOCK_TRACKERS:
             case BatchOpsManager.OP_FORCE_STOP:
             case BatchOpsManager.OP_GRANT_PERMISSIONS:

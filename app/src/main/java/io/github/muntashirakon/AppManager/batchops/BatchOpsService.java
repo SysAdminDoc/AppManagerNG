@@ -66,6 +66,10 @@ public class BatchOpsService extends ForegroundService {
      */
     public static final String EXTRA_FAILURE_MESSAGE = "EXTRA_FAILURE_MESSAGE";
     /**
+     * Optional per-target warning lines (e.g., saved internet rules not yet in force).
+     */
+    public static final String EXTRA_WARNINGS = "EXTRA_WARNINGS";
+    /**
      * Boolean value to describe whether a reboot is required.
      */
     public static final String EXTRA_REQUIRES_RESTART = "requires_restart";
@@ -387,6 +391,10 @@ public class BatchOpsService extends ForegroundService {
                     intent.setIdentifier(String.valueOf(System.currentTimeMillis()));
                 }
                 intent.putExtra(EXTRA_FAILURE_MESSAGE, message);
+                ArrayList<String> warnings = opResult.getWarnings();
+                if (!warnings.isEmpty()) {
+                    intent.putStringArrayListExtra(EXTRA_WARNINGS, warnings);
+                }
                 IntentCompat.putWrappedParcelableExtra(intent, EXTRA_QUEUE_ITEM, queueItem);
                 PendingIntent pendingIntent = PendingIntentCompat.getActivity(this, 0, intent,
                         PendingIntent.FLAG_ONE_SHOT, false);
@@ -460,6 +468,10 @@ public class BatchOpsService extends ForegroundService {
                 return context.getString(R.string.force_stop);
             case BatchOpsManager.OP_NET_POLICY:
                 return context.getString(R.string.net_policy);
+            case BatchOpsManager.OP_BLOCK_INTERNET:
+                return context.getString(R.string.block_internet_access);
+            case BatchOpsManager.OP_ALLOW_INTERNET:
+                return context.getString(R.string.allow_internet_access);
             case BatchOpsManager.OP_UNINSTALL:
                 return context.getString(R.string.uninstall);
             case BatchOpsManager.OP_UNBLOCK_TRACKERS:
@@ -532,6 +544,10 @@ public class BatchOpsService extends ForegroundService {
                 return context.getResources().getQuantityString(R.plurals.alert_failed_to_install_existing, failedCount, failedCount);
             case BatchOpsManager.OP_DEXOPT:
                 return context.getResources().getQuantityString(R.plurals.alert_failed_to_optimize_apps, failedCount, failedCount);
+            case BatchOpsManager.OP_BLOCK_INTERNET:
+                return context.getResources().getQuantityString(R.plurals.alert_failed_to_block_internet, failedCount, failedCount);
+            case BatchOpsManager.OP_ALLOW_INTERNET:
+                return context.getResources().getQuantityString(R.plurals.alert_failed_to_allow_internet, failedCount, failedCount);
         }
         return context.getString(R.string.error);
     }
@@ -585,6 +601,10 @@ public class BatchOpsService extends ForegroundService {
                 return context.getResources().getQuantityString(R.plurals.alert_succeeded_uninstall, successCount, successCount);
             case BatchOpsManager.OP_DEXOPT:
                 return context.getResources().getQuantityString(R.plurals.alert_succeeded_dexopt, successCount, successCount);
+            case BatchOpsManager.OP_BLOCK_INTERNET:
+                return context.getResources().getQuantityString(R.plurals.alert_succeeded_block_internet, successCount, successCount);
+            case BatchOpsManager.OP_ALLOW_INTERNET:
+                return context.getResources().getQuantityString(R.plurals.alert_succeeded_allow_internet, successCount, successCount);
             default:
                 return null;
         }

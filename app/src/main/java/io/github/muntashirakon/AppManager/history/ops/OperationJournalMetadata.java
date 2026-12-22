@@ -193,6 +193,9 @@ public final class OperationJournalMetadata implements IJsonSerializer {
                 .setRecoveryActions(getRecoveryActionsForRollbackHint(ROLLBACK_MANUAL_REAPPLY, failedCount,
                         true, requiresRestart, false))
                 .setTargetPreview(getProfileTargetPreview(item, result));
+        if (result != null && result.hasWarnings()) {
+            builder.setWarnings(result.getWarnings());
+        }
         if (!success && failureMessage != null && !failureMessage.isEmpty()) {
             builder.setFailureMessage(failureMessage);
         }
@@ -340,6 +343,8 @@ public final class OperationJournalMetadata implements IJsonSerializer {
 
     private static boolean isReversibleBatchOp(@BatchOpsManager.OpType int op) {
         switch (op) {
+            case BatchOpsManager.OP_ALLOW_INTERNET:
+            case BatchOpsManager.OP_BLOCK_INTERNET:
             case BatchOpsManager.OP_BLOCK_TRACKERS:
             case BatchOpsManager.OP_FREEZE:
             case BatchOpsManager.OP_ADVANCED_FREEZE:
@@ -362,6 +367,8 @@ public final class OperationJournalMetadata implements IJsonSerializer {
                 return ROLLBACK_DELETE_ARTIFACT;
             case BatchOpsManager.OP_RESTORE_BACKUP:
                 return ROLLBACK_RESTORE_BACKUP;
+            case BatchOpsManager.OP_ALLOW_INTERNET:
+            case BatchOpsManager.OP_BLOCK_INTERNET:
             case BatchOpsManager.OP_BLOCK_TRACKERS:
             case BatchOpsManager.OP_FREEZE:
             case BatchOpsManager.OP_ADVANCED_FREEZE:

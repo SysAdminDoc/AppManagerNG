@@ -143,6 +143,7 @@ public abstract class AppsBaseProfile extends BaseProfile {
     public boolean clearCache = false;  // misc.clear_cache (false = remove)
     public boolean clearData = false;  // misc.clear_data (false = remove)
     public boolean blockTrackers = false;  // misc.block_trackers (false = remove)
+    public boolean blockInternet = false;  // misc.block_internet (false = remove)
     public boolean saveApk = false;  // misc.save_apk (false = remove)
 
     protected AppsBaseProfile(@NonNull String profileId, @NonNull String profileName, int profileType) {
@@ -165,6 +166,7 @@ public abstract class AppsBaseProfile extends BaseProfile {
         clearCache = profile.clearCache;
         clearData = profile.clearData;
         blockTrackers = profile.blockTrackers;
+        blockInternet = profile.blockInternet;
         saveApk = profile.saveApk;
     }
 
@@ -298,6 +300,24 @@ public abstract class AppsBaseProfile extends BaseProfile {
             result = batchOpsManager.performOp(info, progressHandler);
             recordResult(profileApplierResult, result);
         } else Log.d(TAG, "Skipped block trackers.");
+        // Block/allow internet access
+        if (this.blockInternet) {
+            log(logger, "====> Started block/allow internet access. State: " + state);
+            int op;
+            switch (state) {
+                case BaseProfile.STATE_ON:
+                    op = BatchOpsManager.OP_BLOCK_INTERNET;
+                    break;
+                case BaseProfile.STATE_OFF:
+                    op = BatchOpsManager.OP_ALLOW_INTERNET;
+                    break;
+                default:
+                    op = BatchOpsManager.OP_NONE;
+            }
+            BatchOpsManager.BatchOpsInfo info = BatchOpsManager.BatchOpsInfo.getInstance(op, packageList, assocUsers, null);
+            result = batchOpsManager.performOp(info, progressHandler);
+            recordResult(profileApplierResult, result);
+        } else Log.d(TAG, "Skipped internet access.");
         // Backup apk
         if (this.saveApk) {
             log(logger, "====> Started backup apk.");
@@ -348,6 +368,10 @@ public abstract class AppsBaseProfile extends BaseProfile {
             aggregate.markFailed();
             aggregate.recordFailedPackages(result.getFailedPackages());
         }
+        List<String> warnings = result.getWarnings();
+        if (!warnings.isEmpty()) {
+            aggregate.addWarnings(warnings);
+        }
     }
 
     @NonNull
@@ -392,6 +416,7 @@ public abstract class AppsBaseProfile extends BaseProfile {
         if (clearCache && !unsupportedOperations.contains(PROFILE_OP_CLEAR_CACHE)) ++opCount;
         if (clearData && !unsupportedOperations.contains(PROFILE_OP_CLEAR_DATA)) ++opCount;
         if (blockTrackers && !unsupportedOperations.contains(PROFILE_OP_TRACKERS)) ++opCount;
+        if (blockInternet) ++opCount;
         if (saveApk) ++opCount;
         if (backupData != null) ++opCount;
         return opCount * packageCount;
@@ -419,6 +444,7 @@ public abstract class AppsBaseProfile extends BaseProfile {
         if (clearCache) arrayList.add(context.getString(R.string.clear_cache));
         if (clearData) arrayList.add(context.getString(R.string.clear_data));
         if (blockTrackers) arrayList.add(context.getString(R.string.trackers));
+        if (blockInternet) arrayList.add(context.getString(R.string.internet_access));
         if (saveApk) arrayList.add(context.getString(R.string.save_apk));
         return arrayList;
     }
@@ -463,6 +489,7 @@ public abstract class AppsBaseProfile extends BaseProfile {
         if (clearCache) jsonArray.put("clear_cache");
         if (clearData) jsonArray.put("clear_data");
         if (blockTrackers) jsonArray.put("block_trackers");
+        if (blockInternet) jsonArray.put("block_internet");
         if (saveApk) jsonArray.put("save_apk");
         if (jsonArray.length() > 0) profileObj.put("misc", jsonArray);
         return profileObj;
@@ -507,6 +534,7 @@ public abstract class AppsBaseProfile extends BaseProfile {
             clearCache = miscConfig.contains("clear_cache");
             clearData = miscConfig.contains("clear_data");
             blockTrackers = miscConfig.contains("block_trackers");
+            blockInternet = miscConfig.contains("block_internet");
             saveApk = miscConfig.contains("save_apk");
         } catch (Exception ignore) {
         }

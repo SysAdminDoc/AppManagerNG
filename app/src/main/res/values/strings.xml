@@ -5774,4 +5774,24 @@ Components removed: %8$s</string>
     <string name="internet_access_reason_platform">the device\'s firewall didn\'t keep the rule</string>
     <string name="internet_access_reason_platform_error">the device\'s firewall refused it (%1$s)</string>
     <string name="internet_access_reason_shared_uid">%1$s shares this app\'s UID and is still blocked</string>
+    <string name="block_internet_access">Block internet access</string>
+    <string name="allow_internet_access">Allow internet access</string>
+    <string name="batch_internet_dialog_message">Block or allow internet access for <xliff:g id="selected_count" example="3 selected apps">%1$s</xliff:g>. On Android 14 and later, changes take effect immediately while root, ADB, or Shizuku is running; otherwise rules are saved until enforceable.</string>
+    <string name="profile_block_internet_msg">Blocks internet access in apps (Android 14+)</string>
+    <plurals name="alert_succeeded_block_internet">
+        <item quantity="one">Blocked internet access for %d app</item>
+        <item quantity="other">Blocked internet access for %d apps</item>
+    </plurals>
+    <plurals name="alert_succeeded_allow_internet">
+        <item quantity="one">Allowed internet access for %d app</item>
+        <item quantity="other">Allowed internet access for %d apps</item>
+    </plurals>
+    <plurals name="alert_failed_to_block_internet">
+        <item quantity="one">Internet block not in force for %d app</item>
+        <item quantity="other">Internet block not in force for %d apps</item>
+    </plurals>
+    <plurals name="alert_failed_to_allow_internet">
+        <item quantity="one">Internet access could not be allowed for %d app</item>
+        <item quantity="other">Internet access could not be allowed for %d apps</item>
+    </plurals>
 </resources>

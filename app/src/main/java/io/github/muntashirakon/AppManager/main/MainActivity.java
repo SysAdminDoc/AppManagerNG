@@ -655,6 +655,8 @@ public class MainActivity extends BaseActivity implements AdvancedSearchView.OnQ
                         handleBatchOp(BatchOpsManager.OP_NET_POLICY, options);
                     })
                     .show();
+        } else if (id == R.id.action_internet_access) {
+            showInternetAccessBatchDialog();
         } else if (id == R.id.action_optimize) {
             DexOptDialog dialog = DexOptDialog.getInstance(viewModel.getSelectedPackages().keySet().toArray(new String[0]));
             dialog.show(getSupportFragmentManager(), DexOptDialog.TAG);
@@ -1121,6 +1123,19 @@ public class MainActivity extends BaseActivity implements AdvancedSearchView.OnQ
                 .setNegativeButton(R.string.cancel, null)
                 .setNeutralButton(R.string.unblock, (dialog, which) ->
                         handleBatchOp(BatchOpsManager.OP_UNBLOCK_TRACKERS))
+                .show();
+    }
+
+    private void showInternetAccessBatchDialog() {
+        new MaterialAlertDialogBuilder(this)
+                .setIcon(R.drawable.ic_security_network)
+                .setTitle(R.string.internet_access)
+                .setMessage(getString(R.string.batch_internet_dialog_message, getSelectedAppCountLabel()))
+                .setPositiveButton(R.string.block, (dialog, which) ->
+                        handleBatchOp(BatchOpsManager.OP_BLOCK_INTERNET))
+                .setNegativeButton(R.string.cancel, null)
+                .setNeutralButton(R.string.app_op_mode_allow, (dialog, which) ->
+                        handleBatchOp(BatchOpsManager.OP_ALLOW_INTERNET))
                 .show();
     }
 

@@ -4,7 +4,9 @@ package io.github.muntashirakon.AppManager.profiles.struct;
 
 import androidx.annotation.NonNull;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 public class ProfileApplierResult {
@@ -17,6 +19,8 @@ public class ProfileApplierResult {
     private final Set<String> mFailedPackages = new LinkedHashSet<>();
     @NonNull
     private final Set<Integer> mSkippedOperations = new LinkedHashSet<>();
+    @NonNull
+    private final List<String> mWarnings = new ArrayList<>();
 
     public void setRequiresRestart(boolean requiresRestart) {
         mRequiresRestart = requiresRestart;
@@ -58,6 +62,23 @@ public class ProfileApplierResult {
                 mSkippedOperations.add(operation);
             }
         }
+    }
+
+    public void addWarnings(@NonNull Iterable<String> warnings) {
+        for (String warning : warnings) {
+            if (warning != null && !warning.isEmpty()) {
+                mWarnings.add(warning);
+            }
+        }
+    }
+
+    public boolean hasWarnings() {
+        return !mWarnings.isEmpty();
+    }
+
+    @NonNull
+    public List<String> getWarnings() {
+        return new ArrayList<>(mWarnings);
     }
 
     public boolean hasSkippedOperations() {

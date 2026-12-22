@@ -699,6 +699,9 @@ public class AppsProfileViewModel extends AndroidViewModel implements ListOption
             case "block_trackers":
                 mProfile.blockTrackers = value;
                 break;
+            case "block_internet":
+                mProfile.blockInternet = value;
+                break;
             case "save_apk":
                 mProfile.saveApk = value;
                 break;
@@ -721,6 +724,8 @@ public class AppsProfileViewModel extends AndroidViewModel implements ListOption
                 return mProfile.clearData;
             case "block_trackers":
                 return mProfile.blockTrackers;
+            case "block_internet":
+                return mProfile.blockInternet;
             case "save_apk":
                 return mProfile.saveApk;
             case "allow_routine":
