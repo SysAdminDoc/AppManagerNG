@@ -118,6 +118,23 @@ public class PackageInstallerConfirmNotificationTest {
     }
 
     @Test
+    public void directStartActivityFailureFallsBackToNonSilentConfirmNotification() {
+        android.content.ContextWrapper throwingContext = new android.content.ContextWrapper(mContext) {
+            @Override
+            public void startActivity(Intent intent) {
+                throw new SecurityException("BAL blocked");
+            }
+        };
+        PackageInstallerBroadcastReceiver receiver = new PackageInstallerBroadcastReceiver();
+        receiver.setPackageName("com.example.app");
+        receiver.setAppLabel("Example");
+        receiver.onReceive(throwingContext, pendingUserAction(installConfirmationResolvingToSystem(), 11));
+
+        assertEquals("Confirmation notification must still be posted when direct launch fails",
+                1, mNotifications.size());
+    }
+
+    @Test
     public void failureRetiresTheConfirmationNotification() {
         PackageInstallerBroadcastReceiver receiver = receiverWithPostedConfirmation();
 

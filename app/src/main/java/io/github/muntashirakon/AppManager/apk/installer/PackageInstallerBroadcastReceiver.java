@@ -132,11 +132,18 @@ class PackageInstallerBroadcastReceiver extends BroadcastReceiver {
                 intent2.putExtra(PackageInstaller.EXTRA_SESSION_ID, sessionId);
                 intent2.putExtra(EXTRA_SESSION_SHA256, mSessionSha256);
                 intent2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                boolean appInForeground = Utils.isAppInForeground();
-                if (appInForeground) {
-                    // Open activity directly and issue a silent notification
-                    context.startActivity(intent2);
+                boolean launchedDirectly = false;
+                if (Utils.isAppInForeground()) {
+                    // Open activity directly and issue a silent notification; fall back to a
+                    // non-silent notification if the platform blocks or rejects direct launch.
+                    try {
+                        context.startActivity(intent2);
+                        launchedDirectly = true;
+                    } catch (RuntimeException e) {
+                        Log.w(TAG, "Could not launch install confirmation directly; falling back to notification.", e);
+                    }
                 }
+                final boolean silentNotification = launchedDirectly;
                 // Delete intent: aborts the operation
                 Intent broadcastCancel = new Intent(PackageInstallerCompat.ACTION_INSTALL_COMPLETED);
                 broadcastCancel.setPackage(context.getPackageName());
@@ -147,7 +154,7 @@ class PackageInstallerBroadcastReceiver extends BroadcastReceiver {
                 CharSequence title = mAppLabel != null ? mAppLabel : mPackageName;
                 mConfirmNotificationId = NotificationUtils.displayInstallConfirmNotification(context, builder -> builder
                         .setAutoCancel(false)
-                        .setSilent(appInForeground)
+                        .setSilent(silentNotification)
                         .setDefaults(Notification.DEFAULT_ALL)
                         .setWhen(System.currentTimeMillis())
                         .setSmallIcon(R.drawable.ic_default_notification)

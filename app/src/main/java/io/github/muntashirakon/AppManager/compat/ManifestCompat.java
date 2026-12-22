@@ -61,6 +61,7 @@ public final class ManifestCompat {
         public static final String UPDATE_APP_OPS_STATS = "android.permission.UPDATE_APP_OPS_STATS";
         @RequiresApi(Build.VERSION_CODES.S)
         public static final String UPDATE_DOMAIN_VERIFICATION_USER_SELECTION = "android.permission.UPDATE_DOMAIN_VERIFICATION_USER_SELECTION";
+        public static final String USE_LOOPBACK_INTERFACE = "android.permission.USE_LOOPBACK_INTERFACE";
         @RequiresApi(Build.VERSION_CODES.P)
         public static final String WATCH_APPOPS = "android.permission.WATCH_APPOPS";
     }

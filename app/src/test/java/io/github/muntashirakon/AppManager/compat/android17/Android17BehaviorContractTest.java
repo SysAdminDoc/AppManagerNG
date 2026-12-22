@@ -47,6 +47,24 @@ public class Android17BehaviorContractTest {
     }
 
     @Test
+    public void manifestDeclaresLoopbackInterfacePermissionBeforeTarget37() throws Exception {
+        Document manifest = parse(findAppProjectDir().resolve("src/main/AndroidManifest.xml"));
+        NodeList permissions = manifest.getElementsByTagName("uses-permission");
+        boolean found = false;
+        for (int i = 0; i < permissions.getLength(); i++) {
+            Element permission = (Element) permissions.item(i);
+            if ("android.permission.USE_LOOPBACK_INTERFACE".equals(
+                    permission.getAttributeNS(ANDROID_NS, "name"))) {
+                found = true;
+                break;
+            }
+        }
+
+        assertTrue("Android 17 targetSdk 37 requires USE_LOOPBACK_INTERFACE for the local loopback server",
+                found);
+    }
+
+    @Test
     public void localNetworkPermissionRecoveryRequestsRuntimePermissionDirectly() throws Exception {
         Path source = findProjectRoot().resolve(
                 "app/src/main/java/io/github/muntashirakon/AppManager/settings/Ops.java");
