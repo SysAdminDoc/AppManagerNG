@@ -171,6 +171,16 @@ public class AppDetailsTabArrivalOrderTest {
         assertEquals("com.example.arrival.NEW_PERM_2", shown.get(1).name);
     }
 
+    @Test
+    public void permissionsTabHidesEmptyAlertWhenNoHelpStringApplies() {
+        AppDetailsPermissionsFragment fragment = attachFragment(
+                new AppDetailsPermissionsFragment(), AppDetailsFragment.PERMISSIONS);
+        android.view.View alertView = fragment.requireView().findViewById(R.id.alert_text);
+        assertNotNull(alertView);
+        assertEquals("Empty alert banner must stay GONE when no help text or warning applies",
+                android.view.View.GONE, alertView.getVisibility());
+    }
+
     @NonNull
     private <T extends Fragment> T attachFragment(@NonNull T fragment, int property) {
         Bundle args = new Bundle();

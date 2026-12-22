@@ -101,6 +101,11 @@ public final class JadxDecompilePolicy {
         }
     }
 
+    interface BoundedDecompileTask {
+        @NonNull
+        String run() throws Exception;
+    }
+
     @VisibleForTesting
     interface DecompileRunner {
         @NonNull
@@ -191,19 +196,16 @@ public final class JadxDecompilePolicy {
                             @NonNull Limits limits,
                             @Nullable CancellationCheck cancellationCheck,
                             @NonNull DecompileRunner runner) throws JadxDecompileException {
+        validateDexFile(dexFile, limits);
+        return runBounded(limits, cancellationCheck, () -> runner.run(dexFile, limits));
+    }
+
+    @NonNull
+    static String runBounded(@NonNull Limits limits,
+                             @Nullable CancellationCheck cancellationCheck,
+                             @NonNull BoundedDecompileTask task) throws JadxDecompileException {
         CancellationCheck check = cancellationCheck != null ? cancellationCheck : () -> false;
         checkCancelled(check);
-        if (!dexFile.isFile() || !dexFile.canRead()) {
-            throw new JadxDecompileException(ErrorKind.MALFORMED_INPUT, "DEX input file is unreadable.");
-        }
-        long length = dexFile.length();
-        if (length <= 0) {
-            throw new JadxDecompileException(ErrorKind.MALFORMED_INPUT, "DEX input file is empty.");
-        }
-        if (length > limits.maxInputBytes) {
-            throw new JadxDecompileException(ErrorKind.INPUT_TOO_LARGE,
-                    "DEX input size " + length + " exceeds limit " + limits.maxInputBytes + " bytes.");
-        }
         checkMemoryHeadroom(limits);
 
         AtomicBoolean workerCancelled = new AtomicBoolean(false);
@@ -216,7 +218,7 @@ public final class JadxDecompilePolicy {
             if (workerCancelled.get() || Thread.currentThread().isInterrupted()) {
                 throw new JadxDecompileException(ErrorKind.CANCELLED, "Decompilation cancelled.");
             }
-            return runner.run(dexFile, limits);
+            return task.run();
         });
         long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(limits.timeoutMs);
         try {
@@ -265,8 +267,22 @@ public final class JadxDecompilePolicy {
         }
     }
 
+    static void validateDexFile(@NonNull File dexFile, @NonNull Limits limits) throws JadxDecompileException {
+        if (!dexFile.isFile() || !dexFile.canRead()) {
+            throw new JadxDecompileException(ErrorKind.MALFORMED_INPUT, "DEX input file is unreadable.");
+        }
+        long length = dexFile.length();
+        if (length <= 0) {
+            throw new JadxDecompileException(ErrorKind.MALFORMED_INPUT, "DEX input file is empty.");
+        }
+        if (length > limits.maxInputBytes) {
+            throw new JadxDecompileException(ErrorKind.INPUT_TOO_LARGE,
+                    "DEX input size " + length + " exceeds limit " + limits.maxInputBytes + " bytes.");
+        }
+    }
+
     @NonNull
-    private static String decompileWithJadx(@NonNull File dexFile, @NonNull Limits limits)
+    static String decompileWithJadx(@NonNull File dexFile, @NonNull Limits limits)
             throws JadxDecompileException {
         JadxArgs args = createSafeArgs(dexFile);
         try (JadxDecompiler decompiler = new JadxDecompiler(args)) {

@@ -231,6 +231,31 @@ public class JadxDecompilePolicyTest {
         } catch (JadxDecompileException e) {
             assertEquals(ErrorKind.MALFORMED_INPUT, e.getKind());
         }
+
+        // 4. Smali entry point must also enforce memory headroom before assembly
+        Limits impossibleHeap = new Limits(1024 * 1024, 16, 4096, 5_000L, Long.MAX_VALUE);
+        try {
+            DexUtils.toJavaCode(Collections.singletonList(VALID_SMALI), 23, impossibleHeap);
+            fail("Expected LOW_MEMORY on smali path");
+        } catch (JadxDecompileException e) {
+            assertEquals(ErrorKind.LOW_MEMORY, e.getKind());
+        }
+
+        // 5. Malformed ClassDef RuntimeException during DexPool interning is classified as MALFORMED_INPUT
+        com.android.tools.smali.dexlib2.iface.ClassDef badClassDef =
+                (com.android.tools.smali.dexlib2.iface.ClassDef)
+                        java.lang.reflect.Proxy.newProxyInstance(
+                                com.android.tools.smali.dexlib2.iface.ClassDef.class.getClassLoader(),
+                                new Class<?>[]{com.android.tools.smali.dexlib2.iface.ClassDef.class},
+                                (proxy, method, args) -> {
+                                    throw new IllegalStateException("synthetic broken classDef");
+                                });
+        try {
+            DexUtils.toJavaCode(badClassDef, com.android.tools.smali.dexlib2.Opcodes.getDefault());
+            fail("Expected MALFORMED_INPUT on broken ClassDef");
+        } catch (JadxDecompileException e) {
+            assertEquals(ErrorKind.MALFORMED_INPUT, e.getKind());
+        }
     }
 
     @Test

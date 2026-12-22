@@ -95,6 +95,37 @@ public class CodeEditorReplacementPolicyTest {
         assertTrue(secondCaret.valid);
         assertEquals(1, secondCaret.replacedCount);
         assertEquals("# line1\n# line2", secondCaret.text);
+
+        // Repeated replaceCurrent on `$` advances across lines instead of looping on line 1
+        CodeEditorReplacementPolicy.Result dollar1 = CodeEditorReplacementPolicy.replaceCurrent(
+                "one\ntwo", 0, 0, "$", ";", REGEX);
+        assertTrue(dollar1.valid);
+        assertEquals("one;\ntwo", dollar1.text);
+        CodeEditorReplacementPolicy.Result dollar2 = CodeEditorReplacementPolicy.replaceCurrent(
+                dollar1.text, dollar1.newCursorOffset, dollar1.newCursorOffset, "$", ";", REGEX);
+        assertTrue(dollar2.valid);
+        assertEquals("one;\ntwo;", dollar2.text);
+
+        // Repeated replaceCurrent on lookahead `(?=\d)` advances past the matched digit
+        CodeEditorReplacementPolicy.Result look1 = CodeEditorReplacementPolicy.replaceCurrent(
+                "a1b2", 0, 0, "(?=\\d)", "-", REGEX);
+        assertTrue(look1.valid);
+        assertEquals("a-1b2", look1.text);
+        CodeEditorReplacementPolicy.Result look2 = CodeEditorReplacementPolicy.replaceCurrent(
+                look1.text, look1.newCursorOffset, look1.newCursorOffset, "(?=\\d)", "-", REGEX);
+        assertTrue(look2.valid);
+        assertEquals("a-1b-2", look2.text);
+
+        // Repeated replaceCurrent on `^` with empty replacement advances to the next line
+        CodeEditorReplacementPolicy.Result empty1 = CodeEditorReplacementPolicy.replaceCurrent(
+                "one\ntwo", 0, 0, "^", "", REGEX);
+        assertTrue(empty1.valid);
+        assertEquals(0, empty1.matchStart);
+        assertEquals(1, empty1.newCursorOffset);
+        CodeEditorReplacementPolicy.Result empty2 = CodeEditorReplacementPolicy.replaceCurrent(
+                empty1.text, empty1.newCursorOffset, empty1.newCursorOffset, "^", "", REGEX);
+        assertTrue(empty2.valid);
+        assertEquals(4, empty2.matchStart);
     }
 
     @Test

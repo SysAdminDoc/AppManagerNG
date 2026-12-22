@@ -127,6 +127,25 @@ public class UsersUnreachableProfileTest {
         assertTrue("Root mode must not mark work profiles unreachable", unreachable.isEmpty());
     }
 
+    @Test
+    public void unprivilegedFallbackDeduplicatesUnreachableProfiles() {
+        android.content.pm.UserInfo mainUser = rawUser(0, "Owner", 0);
+        android.content.pm.UserInfo workProfile = rawUser(
+                10, "Work", android.content.pm.UserInfo.FLAG_MANAGED_PROFILE);
+        List<UserInfo> reachable = new ArrayList<>();
+        reachable.add(new UserInfo(mainUser));
+        List<Users.UnreachableProfile> unreachable = new ArrayList<>();
+        unreachable.add(new Users.UnreachableProfile(
+                new UserInfo(mainUser), Users.UnreachableProfile.REASON_SECURITY_EXCEPTION, "denied"));
+        unreachable.add(new Users.UnreachableProfile(
+                new UserInfo(workProfile), Users.UnreachableProfile.REASON_DEBUGGING_DISALLOWED, null));
+
+        Users.removeReachableFromUnreachable(reachable, unreachable);
+
+        assertEquals(1, unreachable.size());
+        assertEquals(10, unreachable.get(0).userInfo.id);
+    }
+
     private static android.content.pm.UserInfo rawUser(int id, String name, int flags) {
         android.content.pm.UserInfo user = new android.content.pm.UserInfo();
         user.id = id;

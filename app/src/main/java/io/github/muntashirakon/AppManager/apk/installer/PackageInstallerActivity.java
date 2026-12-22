@@ -636,14 +636,10 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
 
     @UiThread
     private void reconcileInProgressInstallWithService() {
-        if (!(mService instanceof PackageInstallerService)) {
+        if (mDialogHelper == null || !(mService instanceof PackageInstallerService)) {
             return;
         }
         PackageInstallerService service = (PackageInstallerService) mService;
-        if (service.isInstallActive()) {
-            setInstallFinishedListener();
-            return;
-        }
         String expectedPkg = mPackageName != null ? mPackageName
                 : (mCurrentItem != null ? mCurrentItem.getPackageName() : null);
         PackageInstallerService.FinishedResult pending = service.consumeLastUnobservedResult(expectedPkg);
@@ -651,6 +647,10 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
             mInstallingCurrentItem = false;
             showInstallationFinishedDialog(pending.packageName, pending.status,
                     pending.blockingPackage, pending.statusMessage);
+            return;
+        }
+        if (service.isInstallActive()) {
+            setInstallFinishedListener();
             return;
         }
         // Service is idle (e.g. finished across process death); avoid hanging on progress dialog.
@@ -1055,6 +1055,7 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
             // For unprivileged mode, use accessibility service if enabled
             mMultiplexer.enableInstall(true);
         }
+        mFinishedDialogShown = false;
         ContextCompat.startForegroundService(this, intent);
         if (!alwaysOnBackground && mService != null) {
             mInstallingCurrentItem = true;
@@ -1751,12 +1752,12 @@ public class PackageInstallerActivity extends BaseActivity implements InstallerD
     }
 
     private void retryCurrentInstallViaAdb() {
+        mFinishedDialogShown = false;
         mDeveloperVerificationWarningShown = true;
         mInstallerOptions.setForceAdbInstall(true);
         if (mCurrentItem != null && mModel != null && mModel.getApkFile() == null) {
             // After process death on a finished Developer Verification dialog, reload the APK
             // before launching the service so selected splits and payload metadata are populated.
-            mFinishedDialogShown = false;
             mBatchInstall = true;
             if (mDialogHelper != null) {
                 mDialogHelper.initProgress(v -> triggerCancel());

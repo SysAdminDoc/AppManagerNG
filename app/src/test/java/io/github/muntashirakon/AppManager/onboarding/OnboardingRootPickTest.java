@@ -303,12 +303,16 @@ public class OnboardingRootPickTest {
 
     @Test
     public void recheckTimeoutAnnouncesOnceAndIgnoresLateArrivals() {
+        installMagisk(31100);
         showSheet();
         sQueued.clear();
 
         tap(R.id.btn_recheck);
         List<FutureTask<?>> slowTasks = new ArrayList<>(sQueued);
         assertEquals(0, mSheet.getRecheckAnnouncementCount());
+
+        android.widget.TextView rootStatus = mSheet.requireView().findViewById(R.id.status_root);
+        CharSequence rootTextBeforeTimeout = rootStatus.getText();
 
         ShadowLooper.idleMainLooper(OnboardingFragment.CAPABILITY_PROBE_TIMEOUT_MS,
                 java.util.concurrent.TimeUnit.MILLISECONDS);
@@ -320,6 +324,27 @@ public class OnboardingRootPickTest {
         }
         assertEquals("Late probes after timeout must not trigger a second announcement",
                 1, mSheet.getRecheckAnnouncementCount());
+        assertEquals("Late probes after timeout must not mutate card status text",
+                rootTextBeforeTimeout.toString(), rootStatus.getText().toString());
+    }
+
+    @Test
+    public void dhizukuStatusBelongsToShizukuCardDescriptionNotNoRootCard() {
+        showSheet();
+        android.view.View root = mSheet.requireView();
+        android.widget.TextView dhizukuStatus = root.findViewById(R.id.status_dhizuku);
+        dhizukuStatus.setText("Dhizuku active as device owner");
+        dhizukuStatus.setVisibility(android.view.View.VISIBLE);
+        mSheet.updateCardContentDescriptions(root, Ops.MODE_NO_ROOT);
+
+        android.view.View shizukuCard = root.findViewById(R.id.card_mode_shizuku);
+        android.view.View noRootCard = root.findViewById(R.id.card_mode_no_root);
+        assertTrue("Shizuku card must include visible Dhizuku status text",
+                shizukuCard.getContentDescription() != null
+                        && shizukuCard.getContentDescription().toString().contains("Dhizuku active as device owner"));
+        assertFalse("No-root card must not include Shizuku card's Dhizuku status text",
+                noRootCard.getContentDescription() != null
+                        && noRootCard.getContentDescription().toString().contains("Dhizuku active as device owner"));
     }
 
     @Test

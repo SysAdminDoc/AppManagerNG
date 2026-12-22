@@ -314,6 +314,8 @@ public class ConfPreferences extends PreferenceFragmentCompat {
                 .setChecked(mModel.getBoolean("clear_data", false));
         ((SwitchPreferenceCompat) Objects.requireNonNull(findPreference("block_trackers")))
                 .setChecked(mModel.getBoolean("block_trackers", false));
+        ((SwitchPreferenceCompat) Objects.requireNonNull(findPreference("block_internet")))
+                .setChecked(mModel.getBoolean("block_internet", false));
         ((SwitchPreferenceCompat) Objects.requireNonNull(findPreference("save_apk")))
                 .setChecked(mModel.getBoolean("save_apk", false));
         ((SwitchPreferenceCompat) Objects.requireNonNull(findPreference("allow_routine")))

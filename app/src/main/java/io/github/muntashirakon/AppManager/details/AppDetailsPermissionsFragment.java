@@ -95,6 +95,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
     private boolean mIsExternalApk;
     private boolean mRefreshOnResume;
     private boolean mHelpAlertShown;
+    private boolean mWarningAlertActive;
     @PermissionProperty
     private int mNeededProperty;
     private int mSortOrder;
@@ -113,6 +114,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
         mAdapter = new AppDetailsRecyclerAdapter();
         recyclerView.setAdapter(mAdapter);
         alertView.setEndIconOnClickListener(v -> {
+            mWarningAlertActive = false;
             alertView.hide();
             // Check tips
             if (mNeededProperty == APP_OPS) {
@@ -125,6 +127,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                 TipsPrefs.getInstance().setDisplayInPermissionsTab(false);
             }
         });
+        mWarningAlertActive = false;
         mHelpAlertShown = false;
         updateHelpAlert();
         if (viewModel == null) return;
@@ -141,10 +144,14 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
             } else showProgress(false);
         });
         viewModel.getRuleApplicationStatus().observe(getViewLifecycleOwner(), status -> {
-            alertView.setAlertType(MaterialAlertView.ALERT_TYPE_WARN);
             if (status == AppDetailsViewModel.RULE_NOT_APPLIED) {
+                mWarningAlertActive = true;
+                alertView.setAlertType(MaterialAlertView.ALERT_TYPE_WARN);
                 alertView.show();
-            } else alertView.hide();
+            } else {
+                mWarningAlertActive = false;
+                alertView.hide();
+            }
         });
         viewModel.getPermOpResult().observe(getViewLifecycleOwner(), result -> {
             // Three permission tabs observe this shared LiveData; only the tab that
@@ -162,6 +169,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                     refreshDetails();
                 }
             } else if (result.uidImpact != null) {
+                mWarningAlertActive = true;
                 alertView.setAlertType(MaterialAlertView.ALERT_TYPE_WARN);
                 alertView.setText(formatUidImpact(result.uidImpact));
                 alertView.show();
@@ -372,15 +380,25 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
     }
 
     private void updateHelpAlert() {
+        if (mWarningAlertActive) {
+            return;
+        }
         if (mHelpAlertShown) {
             return;
         }
         int helpStringRes = getHelpString(mNeededProperty);
         if (helpStringRes != 0) {
             mHelpAlertShown = true;
+            alertView.setAlertType(MaterialAlertView.ALERT_TYPE_INFO);
             alertView.setText(helpStringRes);
             alertView.setVisibility(View.VISIBLE);
-            alertView.postDelayed(() -> alertView.hide(), 15_000);
+            alertView.postDelayed(() -> {
+                if (!mWarningAlertActive) {
+                    alertView.hide();
+                }
+            }, 15_000);
+        } else {
+            alertView.setVisibility(View.GONE);
         }
     }
 

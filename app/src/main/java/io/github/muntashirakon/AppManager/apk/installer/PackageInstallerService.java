@@ -106,11 +106,13 @@ public class PackageInstallerService extends ForegroundService {
         }
     }
 
+    private final Object mResultLock = new Object();
     @Nullable
-    private OnInstallFinished mOnInstallFinished;
-    private volatile boolean mInstallActive;
+    private volatile OnInstallFinished mOnInstallFinished;
+    private boolean mInstallActive;
+    private int mPendingStartCount;
     @Nullable
-    private volatile FinishedResult mLastUnobservedResult;
+    private FinishedResult mLastUnobservedResult;
     private NotificationProgressHandler mProgressHandler;
     private NotificationInfo mNotificationInfo;
     private PowerManager.WakeLock mWakeLock;
@@ -183,6 +185,11 @@ public class PackageInstallerService extends ForegroundService {
 
     @Override
     public int onStartCommand(@Nullable Intent intent, int flags, int startId) {
+        if (getQueueItem(intent) != null) {
+            synchronized (mResultLock) {
+                ++mPendingStartCount;
+            }
+        }
         if (isWorking()) {
             mProgressHandler.onStartedAgain(this);
             return super.onStartCommand(intent, flags, startId);
@@ -210,12 +217,19 @@ public class PackageInstallerService extends ForegroundService {
         if (apkQueueItem == null) {
             return;
         }
-        mInstallActive = true;
-        mLastUnobservedResult = null;
+        synchronized (mResultLock) {
+            mInstallActive = true;
+            mLastUnobservedResult = null;
+        }
         try {
             handleInstallIntent(apkQueueItem);
         } finally {
-            mInstallActive = false;
+            synchronized (mResultLock) {
+                mInstallActive = false;
+                if (mPendingStartCount > 0) {
+                    --mPendingStartCount;
+                }
+            }
         }
     }
 
@@ -382,6 +396,13 @@ public class PackageInstallerService extends ForegroundService {
     protected void onDropped(@Nullable Intent intent) {
         // What onHandleIntent() would have let go of once the install was done
         ApkQueueItem apkQueueItem = getQueueItem(intent);
+        if (apkQueueItem != null) {
+            synchronized (mResultLock) {
+                if (mPendingStartCount > 0) {
+                    --mPendingStartCount;
+                }
+            }
+        }
         ApkSource apkSource = apkQueueItem != null ? apkQueueItem.getApkSource() : null;
         if (apkSource == null) {
             return;
@@ -419,20 +440,24 @@ public class PackageInstallerService extends ForegroundService {
     }
 
     public boolean isInstallActive() {
-        return mInstallActive;
+        synchronized (mResultLock) {
+            return mInstallActive || mPendingStartCount > 0;
+        }
     }
 
     @Nullable
     public FinishedResult consumeLastUnobservedResult(@Nullable String expectedPackageName) {
-        FinishedResult result = mLastUnobservedResult;
-        if (result == null) {
+        synchronized (mResultLock) {
+            FinishedResult result = mLastUnobservedResult;
+            if (result == null) {
+                return null;
+            }
+            if (expectedPackageName == null || expectedPackageName.equals(result.packageName)) {
+                mLastUnobservedResult = null;
+                return result;
+            }
             return null;
         }
-        if (expectedPackageName == null || expectedPackageName.equals(result.packageName)) {
-            mLastUnobservedResult = null;
-            return result;
-        }
-        return null;
     }
 
     public void setOnInstallFinished(@Nullable OnInstallFinished onInstallFinished) {
@@ -473,17 +498,31 @@ public class PackageInstallerService extends ForegroundService {
         LanSyncInstallTracker.onInstallFinished(this, packageName, status,
                 getStringFromStatus(this, status, appLabel != null ? appLabel : packageName, blockingPackage),
                 InstallerStatusMessages.describe(this, statusMessage));
-        if (mOnInstallFinished != null) {
+        FinishedResult finishedResult = new FinishedResult(packageName, status, blockingPackage, statusMessage);
+        OnInstallFinished listener = mOnInstallFinished;
+        synchronized (mResultLock) {
+            mLastUnobservedResult = finishedResult;
+        }
+        if (listener != null) {
             ThreadUtils.postOnMainThread(() -> {
-                if (mOnInstallFinished != null) {
-                    mOnInstallFinished.onFinished(packageName, status, blockingPackage, statusMessage);
+                OnInstallFinished activeListener;
+                synchronized (mResultLock) {
+                    if (mLastUnobservedResult != finishedResult) {
+                        // Already consumed by a recreated activity via consumeLastUnobservedResult().
+                        return;
+                    }
+                    activeListener = mOnInstallFinished;
+                    if (activeListener != null) {
+                        mLastUnobservedResult = null;
+                    }
+                }
+                if (activeListener != null) {
+                    activeListener.onFinished(packageName, status, blockingPackage, statusMessage);
                 } else {
-                    mLastUnobservedResult = new FinishedResult(packageName, status, blockingPackage, statusMessage);
                     sendNotification(packageName, status, appLabel, blockingPackage, statusMessage);
                 }
             });
         } else {
-            mLastUnobservedResult = new FinishedResult(packageName, status, blockingPackage, statusMessage);
             sendNotification(packageName, status, appLabel, blockingPackage, statusMessage);
         }
     }

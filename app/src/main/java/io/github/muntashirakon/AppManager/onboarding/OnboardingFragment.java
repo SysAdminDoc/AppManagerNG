@@ -97,10 +97,12 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
         private final EnumSet<AsyncProbe> mPending = EnumSet.noneOf(AsyncProbe.class);
         private boolean mAnnounceOnFinish;
         private boolean mAnnounced;
+        private boolean mTimedOut;
         private boolean mTornDown;
 
         int start(@NonNull EnumSet<AsyncProbe> probes, boolean announceOnFinish) {
             mTornDown = false;
+            mTimedOut = false;
             ++mGeneration;
             mPending.clear();
             mPending.addAll(probes);
@@ -123,14 +125,13 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
 
         /**
          * Marks {@code probe} finished for {@code generation}. Returns {@code false} when the
-         * generation is stale or torn down so the caller drops the result.
+         * generation is stale, timed out, or torn down so the caller drops the result.
          */
         boolean onProbeFinished(int generation, @NonNull AsyncProbe probe) {
-            if (!isCurrent(generation)) {
+            if (!isCurrent(generation) || mTimedOut) {
                 return false;
             }
-            mPending.remove(probe);
-            return true;
+            return mPending.remove(probe);
         }
 
         /**
@@ -141,6 +142,7 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
             if (!isCurrent(generation) || mPending.isEmpty()) {
                 return false;
             }
+            mTimedOut = true;
             mPending.clear();
             return true;
         }
@@ -159,6 +161,7 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
 
         void tearDown() {
             mTornDown = true;
+            mTimedOut = false;
             ++mGeneration;
             mPending.clear();
             mAnnounceOnFinish = false;
@@ -190,13 +193,13 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
                     R.string.onboarding_mode_auto_title, R.string.onboarding_mode_auto_summary),
             new CardSpec(R.id.card_mode_root, R.id.status_root, View.NO_ID, Ops.MODE_ROOT,
                     R.string.onboarding_mode_root_title, R.string.onboarding_mode_root_summary),
-            new CardSpec(R.id.card_mode_shizuku, R.id.status_shizuku, View.NO_ID, Ops.MODE_SHIZUKU,
+            new CardSpec(R.id.card_mode_shizuku, R.id.status_shizuku, R.id.status_dhizuku, Ops.MODE_SHIZUKU,
                     R.string.onboarding_mode_shizuku_title, R.string.onboarding_mode_shizuku_summary),
             new CardSpec(R.id.card_mode_adb_wifi, R.id.status_adb_wifi, View.NO_ID, Ops.MODE_ADB_WIFI,
                     R.string.onboarding_mode_adb_wifi_title, R.string.onboarding_mode_adb_wifi_summary),
             new CardSpec(R.id.card_mode_adb_tcp, R.id.status_adb_tcp, View.NO_ID, Ops.MODE_ADB_OVER_TCP,
                     R.string.onboarding_mode_adb_tcp_title, R.string.onboarding_mode_adb_tcp_summary),
-            new CardSpec(R.id.card_mode_no_root, R.id.status_dhizuku, View.NO_ID, Ops.MODE_NO_ROOT,
+            new CardSpec(R.id.card_mode_no_root, View.NO_ID, View.NO_ID, Ops.MODE_NO_ROOT,
                     R.string.onboarding_mode_no_root_title, R.string.onboarding_mode_no_root_summary),
     };
 
@@ -759,31 +762,42 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
      * Rebuilds every mode card's spoken description directly from the current visible status text
      * and active-mode selection, so TalkBack never reads stale pre-probe descriptions.
      */
-    private void updateCardContentDescriptions(@NonNull View root, @NonNull String activeMode) {
+    @VisibleForTesting
+    void updateCardContentDescriptions(@NonNull View root, @NonNull String activeMode) {
         if (!isAdded()) return;
         for (CardSpec spec : CARD_SPECS) {
             View card = root.findViewById(spec.cardId);
             if (card == null) continue;
             String title = getString(spec.titleRes);
             String summary = getString(spec.summaryRes);
-            CharSequence statusText = null;
-            if (spec.statusId != View.NO_ID) {
-                TextView statusView = root.findViewById(spec.statusId);
-                if (statusView != null && statusView.getVisibility() == View.VISIBLE) {
-                    CharSequence text = statusView.getText();
-                    if (text != null && text.length() > 0) {
-                        statusText = text;
-                    }
-                }
-            }
-            String baseDescription = statusText != null
-                    ? getString(R.string.onboarding_mode_card_status_a11y, title, summary, statusText)
+            StringBuilder statusBuilder = new StringBuilder();
+            appendVisibleStatusText(root, spec.statusId, statusBuilder);
+            appendVisibleStatusText(root, spec.secondaryStatusId, statusBuilder);
+            String baseDescription = statusBuilder.length() > 0
+                    ? getString(R.string.onboarding_mode_card_status_a11y, title, summary, statusBuilder.toString())
                     : getString(R.string.onboarding_mode_card_a11y, title, summary);
             card.setTag(baseDescription);
             if (spec.mode.equals(activeMode)) {
                 card.setContentDescription(getString(R.string.onboarding_mode_card_active_a11y, baseDescription));
             } else {
                 card.setContentDescription(baseDescription);
+            }
+        }
+    }
+
+    private static void appendVisibleStatusText(@NonNull View root, int statusViewId,
+                                                @NonNull StringBuilder out) {
+        if (statusViewId == View.NO_ID) {
+            return;
+        }
+        TextView statusView = root.findViewById(statusViewId);
+        if (statusView != null && statusView.getVisibility() == View.VISIBLE) {
+            CharSequence text = statusView.getText();
+            if (text != null && text.length() > 0) {
+                if (out.length() > 0) {
+                    out.append(", ");
+                }
+                out.append(text);
             }
         }
     }

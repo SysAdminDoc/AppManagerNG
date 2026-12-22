@@ -68,9 +68,9 @@ public final class CodeEditorReplacementPolicy {
 
         @NonNull
         static Result single(@NonNull String updatedText, int matchStart, int matchEnd,
-                             @NonNull String expandedReplacement) {
+                             @NonNull String expandedReplacement, int newCursorOffset) {
             return new Result(true, null, updatedText, 1, matchStart, matchEnd,
-                    expandedReplacement, matchStart + expandedReplacement.length());
+                    expandedReplacement, newCursorOffset);
         }
 
         @NonNull
@@ -224,7 +224,30 @@ public final class CodeEditorReplacementPolicy {
 
         String nonNullExpanded = Objects.requireNonNull(chosenExpanded);
         String updated = text.substring(0, chosenStart) + nonNullExpanded + text.substring(chosenEnd);
-        return Result.single(updated, chosenStart, chosenEnd, nonNullExpanded);
+        int newCursorOffset = chosenStart + nonNullExpanded.length();
+        if (chosenStart == chosenEnd) {
+            // If the same zero-width pattern still matches right at the post-replacement cursor
+            // (e.g., `$` with `;`, `(?=\d)` with `-`, `^` with `""`, `\b` with `|`), step past the
+            // boundary so repeated Replace progresses instead of looping on the same position.
+            Matcher postMatcher = pattern.matcher(updated);
+            if (newCursorOffset <= updated.length()
+                    && postMatcher.find(newCursorOffset)
+                    && postMatcher.start() == newCursorOffset
+                    && postMatcher.end() == newCursorOffset) {
+                if (newCursorOffset < updated.length()) {
+                    if (updated.charAt(newCursorOffset) == '\r'
+                            && newCursorOffset + 1 < updated.length()
+                            && updated.charAt(newCursorOffset + 1) == '\n') {
+                        newCursorOffset += 2;
+                    } else {
+                        newCursorOffset += 1;
+                    }
+                } else {
+                    newCursorOffset = 0;
+                }
+            }
+        }
+        return Result.single(updated, chosenStart, chosenEnd, nonNullExpanded, newCursorOffset);
     }
 
     /**

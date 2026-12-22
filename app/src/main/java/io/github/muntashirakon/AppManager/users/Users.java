@@ -146,7 +146,7 @@ public final class Users {
                     }
                 }
                 if (userInfoList != null) {
-                    partitionUsers(uid, UserHandleHidden.myUserId(), userManager, userInfoList,
+                    partitionUsers(uid, UserHandleHidden.getUserId(uid), userManager, userInfoList,
                             DEFAULT_REACHABILITY_PROBE, sUserInfoList, sUnreachableProfiles);
                 }
             }
@@ -159,11 +159,30 @@ public final class Users {
                 for (android.content.pm.UserInfo userInfo : userInfoList) {
                     sUserInfoList.add(new UserInfo(userInfo));
                 }
+                removeReachableFromUnreachable(sUserInfoList, sUnreachableProfiles);
             }
         }
         // Defensive copy: callers iterate the result, so never hand out the live
         // mutable field (a concurrent re-population would CME their iteration).
         return new ArrayList<>(sUserInfoList);
+    }
+
+    @VisibleForTesting
+    static void removeReachableFromUnreachable(@NonNull List<UserInfo> reachable,
+                                               @NonNull List<UnreachableProfile> unreachable) {
+        if (reachable.isEmpty() || unreachable.isEmpty()) {
+            return;
+        }
+        java.util.Iterator<UnreachableProfile> it = unreachable.iterator();
+        while (it.hasNext()) {
+            int unreachableId = it.next().userInfo.id;
+            for (UserInfo info : reachable) {
+                if (info.id == unreachableId) {
+                    it.remove();
+                    break;
+                }
+            }
+        }
     }
 
     @VisibleForTesting
