@@ -53,6 +53,7 @@ import io.github.muntashirakon.AppManager.utils.ThreadUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 
 /**
@@ -74,6 +75,130 @@ import java.util.List;
 public class OnboardingFragment extends BottomSheetDialogFragment {
     public static final String TAG = "OnboardingFragment";
     private static final String MIN_RECOMMENDED_ADB_SECURITY_PATCH = "2026-05-01";
+    @VisibleForTesting
+    static final long CAPABILITY_PROBE_TIMEOUT_MS = 5_000L;
+
+    @VisibleForTesting
+    enum AsyncProbe {
+        ROOT_MANAGER,
+        ADB_TCPIP,
+        DHIZUKU
+    }
+
+    /**
+     * Tracks generation-scoped async capability probes so completion is announced once only after
+     * every probe in the latest generation finishes (or times out), and stale generations or
+     * callbacks arriving after view teardown are discarded.
+     */
+    @VisibleForTesting
+    static final class ProbeCoordinator {
+        private int mGeneration;
+        @NonNull
+        private final EnumSet<AsyncProbe> mPending = EnumSet.noneOf(AsyncProbe.class);
+        private boolean mAnnounceOnFinish;
+        private boolean mAnnounced;
+        private boolean mTornDown;
+
+        int start(@NonNull EnumSet<AsyncProbe> probes, boolean announceOnFinish) {
+            mTornDown = false;
+            ++mGeneration;
+            mPending.clear();
+            mPending.addAll(probes);
+            mAnnounceOnFinish = announceOnFinish;
+            mAnnounced = false;
+            return mGeneration;
+        }
+
+        int currentGeneration() {
+            return mGeneration;
+        }
+
+        boolean isCurrent(int generation) {
+            return !mTornDown && generation == mGeneration;
+        }
+
+        boolean hasPending(int generation) {
+            return isCurrent(generation) && !mPending.isEmpty();
+        }
+
+        /**
+         * Marks {@code probe} finished for {@code generation}. Returns {@code false} when the
+         * generation is stale or torn down so the caller drops the result.
+         */
+        boolean onProbeFinished(int generation, @NonNull AsyncProbe probe) {
+            if (!isCurrent(generation)) {
+                return false;
+            }
+            mPending.remove(probe);
+            return true;
+        }
+
+        /**
+         * Marks any remaining probes in {@code generation} timed out. Returns {@code true} if the
+         * generation was still current and had pending probes.
+         */
+        boolean onTimeout(int generation) {
+            if (!isCurrent(generation) || mPending.isEmpty()) {
+                return false;
+            }
+            mPending.clear();
+            return true;
+        }
+
+        /**
+         * Returns {@code true} exactly once per generation when an announcement was requested and
+         * every pending probe has settled.
+         */
+        boolean consumeCompletionAnnouncement(int generation) {
+            if (!isCurrent(generation) || !mAnnounceOnFinish || mAnnounced || !mPending.isEmpty()) {
+                return false;
+            }
+            mAnnounced = true;
+            return true;
+        }
+
+        void tearDown() {
+            mTornDown = true;
+            ++mGeneration;
+            mPending.clear();
+            mAnnounceOnFinish = false;
+            mAnnounced = false;
+        }
+    }
+
+    private static final class CardSpec {
+        final int cardId;
+        final int statusId;
+        final int secondaryStatusId;
+        @NonNull final String mode;
+        @StringRes final int titleRes;
+        @StringRes final int summaryRes;
+
+        CardSpec(int cardId, int statusId, int secondaryStatusId, @NonNull String mode,
+                 @StringRes int titleRes, @StringRes int summaryRes) {
+            this.cardId = cardId;
+            this.statusId = statusId;
+            this.secondaryStatusId = secondaryStatusId;
+            this.mode = mode;
+            this.titleRes = titleRes;
+            this.summaryRes = summaryRes;
+        }
+    }
+
+    private static final CardSpec[] CARD_SPECS = new CardSpec[]{
+            new CardSpec(R.id.card_mode_auto, View.NO_ID, View.NO_ID, Ops.MODE_AUTO,
+                    R.string.onboarding_mode_auto_title, R.string.onboarding_mode_auto_summary),
+            new CardSpec(R.id.card_mode_root, R.id.status_root, View.NO_ID, Ops.MODE_ROOT,
+                    R.string.onboarding_mode_root_title, R.string.onboarding_mode_root_summary),
+            new CardSpec(R.id.card_mode_shizuku, R.id.status_shizuku, View.NO_ID, Ops.MODE_SHIZUKU,
+                    R.string.onboarding_mode_shizuku_title, R.string.onboarding_mode_shizuku_summary),
+            new CardSpec(R.id.card_mode_adb_wifi, R.id.status_adb_wifi, View.NO_ID, Ops.MODE_ADB_WIFI,
+                    R.string.onboarding_mode_adb_wifi_title, R.string.onboarding_mode_adb_wifi_summary),
+            new CardSpec(R.id.card_mode_adb_tcp, R.id.status_adb_tcp, View.NO_ID, Ops.MODE_ADB_OVER_TCP,
+                    R.string.onboarding_mode_adb_tcp_title, R.string.onboarding_mode_adb_tcp_summary),
+            new CardSpec(R.id.card_mode_no_root, R.id.status_dhizuku, View.NO_ID, Ops.MODE_NO_ROOT,
+                    R.string.onboarding_mode_no_root_title, R.string.onboarding_mode_no_root_summary),
+    };
 
     /** True when this fragment has not yet been dismissed for this user. */
     public static boolean shouldShow() {
@@ -127,7 +252,13 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
     private View mBoundView;
     @Nullable
     private CapabilitySnapshot mCapabilitySnapshot;
-    private int mCapabilityProbeGeneration;
+    private final ProbeCoordinator mProbeCoordinator = new ProbeCoordinator();
+    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
+    @Nullable
+    private Runnable mProbeTimeoutRunnable;
+    private int mRecheckAnnouncementCount;
+    @Nullable
+    private CharSequence mLastRecheckAnnouncement;
     private boolean mNotificationPermissionPromptShown;
     /** A Root pick is being checked, so another tap on Root waits for its answer. */
     private final RootPicks mRootPicks = new RootPicks();
@@ -182,11 +313,8 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
         View recheck = view.findViewById(R.id.btn_recheck);
         if (recheck != null) {
             recheck.setOnClickListener(v -> {
-                refreshCapabilityStatuses(view, true);
+                refreshCapabilityStatuses(view, true, true);
                 highlightActiveMode(view, Ops.getMode());
-                com.google.android.material.snackbar.Snackbar.make(view,
-                        R.string.onboarding_recheck_done,
-                        com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show();
             });
         }
     }
@@ -283,15 +411,82 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
      * probes.
      */
     private void refreshCapabilityStatuses(@NonNull View view, boolean forceProbe) {
+        refreshCapabilityStatuses(view, forceProbe, false);
+    }
+
+    private void refreshCapabilityStatuses(@NonNull View view, boolean forceProbe, boolean announceOnFinish) {
         CapabilitySnapshot snapshot = mCapabilitySnapshot;
         boolean runProbes = shouldRunCapabilityProbe(forceProbe, snapshot);
+        int generation = mProbeCoordinator.currentGeneration();
         if (runProbes) {
+            cancelProbeTimeout();
             snapshot = captureCapabilitySnapshot();
             mCapabilitySnapshot = snapshot;
-            mCapabilityProbeGeneration++;
+            EnumSet<AsyncProbe> probesToRun = EnumSet.of(AsyncProbe.ADB_TCPIP, AsyncProbe.DHIZUKU);
+            if (view.findViewById(R.id.status_root) != null) {
+                probesToRun.add(AsyncProbe.ROOT_MANAGER);
+            }
+            generation = mProbeCoordinator.start(probesToRun, announceOnFinish);
+            scheduleProbeTimeout(view, snapshot, generation);
         }
-        bindCapabilityStatuses(view, snapshot, mCapabilityProbeGeneration, runProbes);
+        bindCapabilityStatuses(view, snapshot, generation, runProbes);
         bindConfidenceChecklist(view, snapshot);
+        updateCardContentDescriptions(view, Ops.getMode());
+        if (runProbes) {
+            maybeAnnounceRecheckFinished(view, snapshot, generation);
+        }
+    }
+
+    private void scheduleProbeTimeout(@NonNull View view, @NonNull CapabilitySnapshot snapshot, int generation) {
+        cancelProbeTimeout();
+        mProbeTimeoutRunnable = () -> {
+            mProbeTimeoutRunnable = null;
+            if (!isAdded() || snapshot != mCapabilitySnapshot) {
+                return;
+            }
+            if (!mProbeCoordinator.onTimeout(generation)) {
+                return;
+            }
+            bindConfidenceChecklist(view, snapshot);
+            updateCardContentDescriptions(view, Ops.getMode());
+            maybeAnnounceRecheckFinished(view, snapshot, generation);
+        };
+        mMainHandler.postDelayed(mProbeTimeoutRunnable, CAPABILITY_PROBE_TIMEOUT_MS);
+    }
+
+    private void cancelProbeTimeout() {
+        if (mProbeTimeoutRunnable != null) {
+            mMainHandler.removeCallbacks(mProbeTimeoutRunnable);
+            mProbeTimeoutRunnable = null;
+        }
+    }
+
+    private void maybeAnnounceRecheckFinished(@NonNull View view, @NonNull CapabilitySnapshot snapshot,
+                                              int generation) {
+        if (!isAdded() || snapshot != mCapabilitySnapshot) {
+            return;
+        }
+        if (!mProbeCoordinator.consumeCompletionAnnouncement(generation)) {
+            return;
+        }
+        cancelProbeTimeout();
+        String modeStatus = buildConfidenceModeStatus(snapshot);
+        String message = getString(R.string.onboarding_recheck_done) + " " + modeStatus;
+        mRecheckAnnouncementCount++;
+        mLastRecheckAnnouncement = message;
+        com.google.android.material.snackbar.Snackbar.make(view, message,
+                com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show();
+    }
+
+    @VisibleForTesting
+    int getRecheckAnnouncementCount() {
+        return mRecheckAnnouncementCount;
+    }
+
+    @VisibleForTesting
+    @Nullable
+    CharSequence getLastRecheckAnnouncement() {
+        return mLastRecheckAnnouncement;
     }
 
     @VisibleForTesting
@@ -337,16 +532,21 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
         }
     }
 
-    private void bindConfidenceChecklist(@NonNull View view, @NonNull CapabilitySnapshot snapshot) {
-        TextView checklist = view.findViewById(R.id.onboarding_confidence_checklist);
-        if (checklist == null) return;
+    @NonNull
+    private String buildConfidenceModeStatus(@NonNull CapabilitySnapshot snapshot) {
         int modeStatusRes = getConfidenceModeStatusRes(Ops.getMode(),
                 snapshot.rootAvailable, isShizukuReady(snapshot), isAdbReady(snapshot),
                 snapshot.dhizukuState == DhizukuState.PERMITTED);
-        String modeStatus = modeStatusRes == R.string.onboarding_confidence_mode_no_root_dhizuku
+        return modeStatusRes == R.string.onboarding_confidence_mode_no_root_dhizuku
                 ? getString(modeStatusRes, DhizukuStatusText.joinLabels(requireContext(),
                 DhizukuCapabilities.runnable(snapshot.dhizukuState, Build.VERSION.SDK_INT)))
                 : getString(modeStatusRes);
+    }
+
+    private void bindConfidenceChecklist(@NonNull View view, @NonNull CapabilitySnapshot snapshot) {
+        TextView checklist = view.findViewById(R.id.onboarding_confidence_checklist);
+        if (checklist == null) return;
+        String modeStatus = buildConfidenceModeStatus(snapshot);
         checklist.setText(getString(R.string.onboarding_confidence_checklist_body,
                 modeStatus,
                 getString(R.string.onboarding_confidence_backup_restore),
@@ -433,10 +633,15 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
             }
             final DhizukuState finalState = state;
             ThreadUtils.postOnMainThread(() -> {
-                if (!isAdded() || generation != mCapabilityProbeGeneration || snapshot != mCapabilitySnapshot) {
+                if (!isAdded() || snapshot != mCapabilitySnapshot
+                        || !mProbeCoordinator.onProbeFinished(generation, AsyncProbe.DHIZUKU)) {
                     return;
                 }
                 applyDhizukuState(snapshot, finalState);
+                View view = getView();
+                if (view != null) {
+                    maybeAnnounceRecheckFinished(view, snapshot, generation);
+                }
             });
         });
     }
@@ -447,6 +652,7 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
         if (view == null) return;
         bindDhizukuStatus(view.findViewById(R.id.status_dhizuku), snapshot);
         bindConfidenceChecklist(view, snapshot);
+        updateCardContentDescriptions(view, Ops.getMode());
     }
 
     private void requestDhizukuPermission(@NonNull CapabilitySnapshot snapshot) {
@@ -477,13 +683,26 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
         // pool and any throw there is uncaught.
         final android.content.Context appContext = requireContext().getApplicationContext();
         ThreadUtils.postOnBackgroundThread(() -> {
-            RootManagerInfo info = RootManagerInfo.detect(appContext);
+            RootManagerInfo info = null;
+            try {
+                info = RootManagerInfo.detect(appContext);
+            } catch (Throwable e) {
+                Log.w(TAG, "Could not detect root manager.", e);
+            }
+            final RootManagerInfo finalInfo = info;
             ThreadUtils.postOnMainThread(() -> {
-                if (!isAdded() || generation != mCapabilityProbeGeneration || snapshot != mCapabilitySnapshot) {
+                if (!isAdded() || snapshot != mCapabilitySnapshot
+                        || !mProbeCoordinator.onProbeFinished(generation, AsyncProbe.ROOT_MANAGER)) {
                     return;
                 }
-                snapshot.rootManagerInfo = info;
-                bindRootManagerStatus(rootStatus, info);
+                snapshot.rootManagerInfo = finalInfo;
+                bindRootManagerStatus(rootStatus, finalInfo);
+                View view = getView();
+                if (view != null) {
+                    bindConfidenceChecklist(view, snapshot);
+                    updateCardContentDescriptions(view, Ops.getMode());
+                    maybeAnnounceRecheckFinished(view, snapshot, generation);
+                }
             });
         });
     }
@@ -530,17 +749,40 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
             if (!(v instanceof com.google.android.material.card.MaterialCardView)) continue;
             com.google.android.material.card.MaterialCardView card =
                     (com.google.android.material.card.MaterialCardView) v;
-            Object tag = card.getTag();
-            CharSequence baseDescription = tag instanceof CharSequence
-                    ? (CharSequence) tag
-                    : card.getContentDescription();
             card.setStrokeWidth(strokeWidth);
-            if (id == activeCardId) {
-                card.setCardBackgroundColor(activeBackground);
-                card.setContentDescription(getString(R.string.onboarding_mode_card_active_a11y,
-                        baseDescription != null ? baseDescription : ""));
+            card.setCardBackgroundColor(id == activeCardId ? activeBackground : inactiveBackground);
+        }
+        updateCardContentDescriptions(root, activeMode);
+    }
+
+    /**
+     * Rebuilds every mode card's spoken description directly from the current visible status text
+     * and active-mode selection, so TalkBack never reads stale pre-probe descriptions.
+     */
+    private void updateCardContentDescriptions(@NonNull View root, @NonNull String activeMode) {
+        if (!isAdded()) return;
+        for (CardSpec spec : CARD_SPECS) {
+            View card = root.findViewById(spec.cardId);
+            if (card == null) continue;
+            String title = getString(spec.titleRes);
+            String summary = getString(spec.summaryRes);
+            CharSequence statusText = null;
+            if (spec.statusId != View.NO_ID) {
+                TextView statusView = root.findViewById(spec.statusId);
+                if (statusView != null && statusView.getVisibility() == View.VISIBLE) {
+                    CharSequence text = statusView.getText();
+                    if (text != null && text.length() > 0) {
+                        statusText = text;
+                    }
+                }
+            }
+            String baseDescription = statusText != null
+                    ? getString(R.string.onboarding_mode_card_status_a11y, title, summary, statusText)
+                    : getString(R.string.onboarding_mode_card_a11y, title, summary);
+            card.setTag(baseDescription);
+            if (spec.mode.equals(activeMode)) {
+                card.setContentDescription(getString(R.string.onboarding_mode_card_active_a11y, baseDescription));
             } else {
-                card.setCardBackgroundColor(inactiveBackground);
                 card.setContentDescription(baseDescription);
             }
         }
@@ -739,14 +981,27 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
     private void refreshAdbTcpipSessionStatus(@Nullable TextView statusView, @Nullable View useTcpipAction,
                                               @NonNull CapabilitySnapshot snapshot, int generation) {
         ThreadUtils.postOnBackgroundThread(() -> {
-            boolean reachable = AdbTcpipProbe.isDefaultTcpipSessionReachable();
+            boolean reachable = false;
+            try {
+                reachable = AdbTcpipProbe.isDefaultTcpipSessionReachable();
+            } catch (Throwable e) {
+                Log.w(TAG, "Could not probe ADB TCP/IP session.", e);
+            }
+            final boolean finalReachable = reachable;
             ThreadUtils.postOnMainThread(() -> {
-                if (!isAdded() || generation != mCapabilityProbeGeneration || snapshot != mCapabilitySnapshot) {
+                if (!isAdded() || snapshot != mCapabilitySnapshot
+                        || !mProbeCoordinator.onProbeFinished(generation, AsyncProbe.ADB_TCPIP)) {
                     return;
                 }
-                mAdbTcpipSessionDetected = reachable;
-                snapshot.adbTcpipSessionDetected = reachable;
+                mAdbTcpipSessionDetected = finalReachable;
+                snapshot.adbTcpipSessionDetected = finalReachable;
                 bindAdbTcpStatus(statusView, useTcpipAction, snapshot);
+                View view = getView();
+                if (view != null) {
+                    bindConfidenceChecklist(view, snapshot);
+                    updateCardContentDescriptions(view, Ops.getMode());
+                    maybeAnnounceRecheckFinished(view, snapshot, generation);
+                }
             });
         });
     }
@@ -1229,6 +1484,8 @@ public class OnboardingFragment extends BottomSheetDialogFragment {
 
     @Override
     public void onDestroyView() {
+        cancelProbeTimeout();
+        mProbeCoordinator.tearDown();
         dismissSheetDialogs();
         mWirelessSetupCallback = null;
         mBoundView = null;

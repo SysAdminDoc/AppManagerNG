@@ -8,7 +8,11 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.util.EnumSet;
+
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.onboarding.OnboardingFragment.AsyncProbe;
+import io.github.muntashirakon.AppManager.onboarding.OnboardingFragment.ProbeCoordinator;
 import io.github.muntashirakon.AppManager.settings.Ops;
 
 public class OnboardingFragmentTest {
@@ -77,5 +81,43 @@ public class OnboardingFragmentTest {
         // A ready shell mode already covers what Dhizuku does
         assertEquals(R.string.onboarding_confidence_mode_auto_ready,
                 OnboardingFragment.getConfidenceModeStatusRes(Ops.MODE_AUTO, true, false, false, true));
+    }
+
+    @Test
+    public void probeCoordinatorAnnouncesExactlyOnceAfterAllProbesComplete() {
+        ProbeCoordinator coordinator = new ProbeCoordinator();
+        int gen = coordinator.start(EnumSet.allOf(AsyncProbe.class), true);
+
+        assertFalse(coordinator.consumeCompletionAnnouncement(gen));
+        assertTrue(coordinator.onProbeFinished(gen, AsyncProbe.ROOT_MANAGER));
+        assertFalse(coordinator.consumeCompletionAnnouncement(gen));
+        assertTrue(coordinator.onProbeFinished(gen, AsyncProbe.ADB_TCPIP));
+        assertFalse(coordinator.consumeCompletionAnnouncement(gen));
+        assertTrue(coordinator.onProbeFinished(gen, AsyncProbe.DHIZUKU));
+        assertTrue(coordinator.consumeCompletionAnnouncement(gen));
+        assertFalse("Completion must announce at most once per generation",
+                coordinator.consumeCompletionAnnouncement(gen));
+    }
+
+    @Test
+    public void probeCoordinatorDiscardsStaleGenerationsAndTeardown() {
+        ProbeCoordinator coordinator = new ProbeCoordinator();
+        int gen1 = coordinator.start(EnumSet.allOf(AsyncProbe.class), true);
+        int gen2 = coordinator.start(EnumSet.allOf(AsyncProbe.class), true);
+
+        assertFalse("Stale generation probe must be rejected",
+                coordinator.onProbeFinished(gen1, AsyncProbe.ROOT_MANAGER));
+        assertFalse(coordinator.consumeCompletionAnnouncement(gen1));
+
+        // Timeout settles remaining probes in gen2 once and permits announcement
+        assertTrue(coordinator.onTimeout(gen2));
+        assertFalse(coordinator.onTimeout(gen2));
+        assertTrue(coordinator.consumeCompletionAnnouncement(gen2));
+
+        // Teardown invalidates active generation
+        int gen3 = coordinator.start(EnumSet.of(AsyncProbe.ROOT_MANAGER), true);
+        coordinator.tearDown();
+        assertFalse(coordinator.onProbeFinished(gen3, AsyncProbe.ROOT_MANAGER));
+        assertFalse(coordinator.consumeCompletionAnnouncement(gen3));
     }
 }

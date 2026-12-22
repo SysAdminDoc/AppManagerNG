@@ -402,18 +402,6 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Research 2026-11-13: Obtainium 1.7.4 (2026-11-01) added a per-app install method, so a preset may need a per-app default as well as a global one.
   Complexity: M
 
-## Audit Findings — 2026-09-25
-
-- [ ] P2 — Announce onboarding access checks only after they finish
-  Category: Accessibility
-  Where: `app/src/main/java/io/github/muntashirakon/AppManager/onboarding/OnboardingFragment.java:161-168,267-276,361-414,445-471,659-692`
-  Problem: Re-check announces completion before asynchronous root and ADB probes finish, and stored accessibility descriptions can continue to describe the previous result.
-  Evidence: The completion snackbar is posted immediately after starting background checks, while content descriptions are assembled from snapshots that are not recomputed for every result.
-  Fix: Aggregate a generation-scoped pending check set, announce only the final combined state, discard stale generations, and rebuild descriptions from the published result.
-  Acceptance: TalkBack hears one accurate completion announcement per re-check; slow older probes cannot overwrite newer state; every row's spoken status matches its visible state under success, denial, timeout, and teardown.
-  Confidence: Verified
-  Effort: M
-
 ## Research-Driven Additions (2026-09-30)
 
 Sources and reasoning: RESEARCH.md (2026-09-30).

@@ -245,6 +245,99 @@ public class OnboardingRootPickTest {
         assertFalse(mSheetDialog.isShowing());
     }
 
+    @Test
+    public void recheckAnnouncesOnlyAfterAllAsyncProbesCompleteAndUpdatesDescriptions() {
+        installMagisk(31100);
+        showSheet();
+        sQueued.clear();
+
+        tap(R.id.btn_recheck);
+        assertEquals("Re-check must not announce before async probes finish",
+                0, mSheet.getRecheckAnnouncementCount());
+        assertEquals("Expected root, ADB TCP, and Dhizuku probes", 3, sQueued.size());
+
+        answer(sQueued.get(0));
+        assertEquals(0, mSheet.getRecheckAnnouncementCount());
+        answer(sQueued.get(1));
+        assertEquals(0, mSheet.getRecheckAnnouncementCount());
+        answer(sQueued.get(2));
+
+        assertEquals("Expected one combined announcement after all probes finish",
+                1, mSheet.getRecheckAnnouncementCount());
+        CharSequence announcement = mSheet.getLastRecheckAnnouncement();
+        assertTrue("Announcement should start with recheck_done copy: " + announcement,
+                announcement != null && announcement.toString().startsWith(
+                        mContext.getString(R.string.onboarding_recheck_done)));
+
+        android.widget.TextView rootStatus = mSheet.requireView().findViewById(R.id.status_root);
+        android.view.View rootCard = mSheet.requireView().findViewById(R.id.card_mode_root);
+        assertTrue("Root card spoken description must reflect updated visible status text",
+                rootCard.getContentDescription() != null
+                        && rootCard.getContentDescription().toString().contains(rootStatus.getText().toString()));
+    }
+
+    @Test
+    public void staleRecheckProbesCannotAnnounceOrOverwriteNewerGeneration() {
+        showSheet();
+        sQueued.clear();
+
+        tap(R.id.btn_recheck);
+        List<FutureTask<?>> gen1Tasks = new ArrayList<>(sQueued);
+        sQueued.clear();
+
+        tap(R.id.btn_recheck);
+        List<FutureTask<?>> gen2Tasks = new ArrayList<>(sQueued);
+        sQueued.clear();
+
+        for (FutureTask<?> stale : gen1Tasks) {
+            answer(stale);
+        }
+        assertEquals("Stale generation probes must never trigger an announcement",
+                0, mSheet.getRecheckAnnouncementCount());
+
+        for (FutureTask<?> current : gen2Tasks) {
+            answer(current);
+        }
+        assertEquals(1, mSheet.getRecheckAnnouncementCount());
+    }
+
+    @Test
+    public void recheckTimeoutAnnouncesOnceAndIgnoresLateArrivals() {
+        showSheet();
+        sQueued.clear();
+
+        tap(R.id.btn_recheck);
+        List<FutureTask<?>> slowTasks = new ArrayList<>(sQueued);
+        assertEquals(0, mSheet.getRecheckAnnouncementCount());
+
+        ShadowLooper.idleMainLooper(OnboardingFragment.CAPABILITY_PROBE_TIMEOUT_MS,
+                java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertEquals("Timed-out recheck should announce once with available results",
+                1, mSheet.getRecheckAnnouncementCount());
+
+        for (FutureTask<?> late : slowTasks) {
+            answer(late);
+        }
+        assertEquals("Late probes after timeout must not trigger a second announcement",
+                1, mSheet.getRecheckAnnouncementCount());
+    }
+
+    @Test
+    public void recheckTeardownSuppressesLateProbeAnnouncement() {
+        showSheet();
+        sQueued.clear();
+
+        tap(R.id.btn_recheck);
+        List<FutureTask<?>> inFlight = new ArrayList<>(sQueued);
+        mSheet.dismissNow();
+        ShadowLooper.idleMainLooper();
+
+        for (FutureTask<?> late : inFlight) {
+            answer(late);
+        }
+        assertEquals(0, mSheet.getRecheckAnnouncementCount());
+    }
+
     private void showSheet() {
         shadowOf((Application) mContext).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
         mController = Robolectric.buildActivity(AppCompatActivity.class);
