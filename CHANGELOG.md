@@ -59,6 +59,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Internet Access rules now record any UID that a failed firewall change may have left denied even if the saved rule was dropped, keep the INTERNET switch usable to lift it, and clear the leftover deny on the next `applyAll()` once a privileged mode is available.
 - Internet Access rules now record the device boot count (`Settings.Global.BOOT_COUNT` on Android 7+) alongside the denied UID so after a reboot the INTERNET row reports the block as not in force, keeps the switch usable without a privileged mode, and allows dropping pre-reboot rules (while legacy rules without a boot count keep conservative behavior).
 - Code Editor now supports every ABX binary XML token (CDATA, entity references, processing instructions, comments, document declarations, and ignorable whitespace) across binary-to-text viewing and save-back encoding, and reports malformed binary XML with a structured load error instead of falling through to raw binary bytes or a blank document.
+- Opening a binary XML file from inside an APK in Code Editor now resolves the APK's manifest compile SDK from its mounted virtual filesystem and passes it to the binary XML decoder so private framework references resolve consistently with the manifest (while standalone XML files keep no-metadata decoding rules).
 
 ### Security
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.

@@ -702,13 +702,6 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
 
 ### P2
 
-- [ ] P2: Decode an APK's other XML files with that APK's compile SDK
-  Why: only a manifest records the SDK its app was built against, so a layout or other XML opened from inside an APK decodes under the no-metadata rules and shows private framework references as raw IDs even when the APK's own manifest pins the table.
-  Evidence: `editor/CodeEditorViewModel.java` calls `AndroidBinXmlDecoder.decode(bytes)` with no SDK; `AndroidBinXmlDecoder.decode(ByteBuffer, int)` already takes one.
-  Touches: `CodeEditorViewModel.java`, the file manager's path into an APK, tests.
-  Acceptance: WHEN a binary XML file opened from inside an APK is decoded, the system SHALL pass that APK's manifest compile SDK to the decoder, so its private framework references get names exactly when its manifest's would; a standalone file keeps the no-metadata rules; a test decodes a layout from a fixture APK built against API 35 and sees `@*android:dimen/status_bar_height` or `@android:dimen/status_bar_height`.
-  Complexity: S
-
 - [ ] P2: Print enum and flag values as numbers when the SDKs disagree on their names
   Why: a file with no compile metadata decodes with the newest table, which names an attribute's enum and flag values from that table's definition of the attribute. Some definitions changed between SDKs (in `android:permissionFlags`, 0x20 is `installerExemptIgnored` in one SDK and `allowedInPrivateComputeCore` in another), so a value can get a name it never had.
   Evidence: `AndroidBinXmlDecoder.attributeValue` falls back to the plain value only when `canNameAttribute(nameId)` is false; `disputed-ids.txt` lists IDs, not the values defined under an attribute ID.

@@ -15,6 +15,7 @@ import static org.xmlpull.v1.XmlPullParser.START_TAG;
 import static org.xmlpull.v1.XmlPullParser.TEXT;
 
 import android.app.Application;
+import android.content.ContentResolver;
 import android.net.Uri;
 import android.os.Build;
 
@@ -54,6 +55,7 @@ import java.util.concurrent.Future;
 import io.github.muntashirakon.AppManager.apk.parser.AndroidBinXmlDecoder;
 import io.github.muntashirakon.AppManager.apk.parser.AndroidBinXmlEncoder;
 import io.github.muntashirakon.AppManager.dex.DexUtils;
+import io.github.muntashirakon.AppManager.fm.FmProvider;
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.self.filecache.FileCache;
 import io.github.muntashirakon.AppManager.utils.ExUtils;
@@ -64,6 +66,7 @@ import io.github.muntashirakon.compat.xml.Xml;
 import io.github.muntashirakon.io.IoUtils;
 import io.github.muntashirakon.io.Path;
 import io.github.muntashirakon.io.Paths;
+import io.github.muntashirakon.io.fs.VirtualFileSystem;
 import io.github.muntashirakon.lifecycle.SingleLiveEvent;
 import io.github.rosemoe.sora.text.Content;
 import io.github.rosemoe.sora.text.ContentIO;
@@ -270,7 +273,8 @@ public class CodeEditorViewModel extends AndroidViewModel {
                 try {
                     if (AndroidBinXmlDecoder.isBinaryXml(buffer)) {
                         binaryXmlDetected = true;
-                        content = new Content(AndroidBinXmlDecoder.decode(bytes));
+                        int compileSdk = resolveApkCompileSdk(mSourceFile);
+                        content = new Content(AndroidBinXmlDecoder.decode(ByteBuffer.wrap(bytes), compileSdk));
                         mXmlType = XML_TYPE_AXML;
                     } else if (Xml.isBinaryXml(buffer)) {
                         binaryXmlDetected = true;
@@ -529,6 +533,66 @@ public class CodeEditorViewModel extends AndroidViewModel {
         String lang = EXT_TO_LANGUAGE_MAP.get(ext);
         if (lang != null) return lang;
         return ext;
+    }
+
+    /**
+     * When {@code sourceFile} sits inside a mounted APK/ZIP virtual file system (either directly
+     * via {@code vfs://} or wrapped in {@link FmProvider}), reads the archive's root
+     * {@code AndroidManifest.xml} and returns its compile SDK so non-manifest binary XML files in
+     * the same APK decode with the matching framework table. Standalone files return
+     * {@link FrameworkTables#UNKNOWN_API}.
+     */
+    @VisibleForTesting
+    static int resolveApkCompileSdk(@Nullable Path sourceFile) {
+        if (sourceFile == null) {
+            return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
+        }
+        int vfsId = extractVfsId(sourceFile.getUri());
+        if (vfsId == 0) {
+            return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
+        }
+        VirtualFileSystem fs = VirtualFileSystem.getFileSystem(vfsId);
+        if (fs == null) {
+            return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
+        }
+        Path root = fs.getRootPath();
+        if (root == null) {
+            return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
+        }
+        Path manifest = root.findFileOrNull("AndroidManifest.xml");
+        if (manifest == null || !manifest.isFile()) {
+            return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
+        }
+        byte[] manifestBytes = readFileBytes(manifest, MAX_FILE_BYTES);
+        if (manifestBytes == null) {
+            return AndroidBinXmlDecoder.UNKNOWN_COMPILE_SDK;
+        }
+        return AndroidBinXmlDecoder.compileSdkOf(manifestBytes);
+    }
+
+    private static int extractVfsId(@Nullable Uri uri) {
+        if (uri == null) {
+            return 0;
+        }
+        String scheme = uri.getScheme();
+        String authority = uri.getAuthority();
+        String rawId = null;
+        if (VirtualFileSystem.SCHEME.equals(scheme)) {
+            rawId = authority;
+        } else if (ContentResolver.SCHEME_CONTENT.equals(scheme) && FmProvider.AUTHORITY.equals(authority)) {
+            List<String> segments = uri.getPathSegments();
+            if (!segments.isEmpty() && segments.get(0).startsWith("!!")) {
+                rawId = segments.get(0).substring(2);
+            }
+        }
+        if (rawId == null || rawId.isEmpty()) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(rawId);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     @VisibleForTesting

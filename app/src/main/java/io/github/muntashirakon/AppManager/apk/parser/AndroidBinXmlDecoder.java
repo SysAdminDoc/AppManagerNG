@@ -268,6 +268,25 @@ public class AndroidBinXmlDecoder {
         return parser.getAttributeValue(index);
     }
 
+    /** Sentinel for {@link #decode(ByteBuffer, int)} when the APK's compile SDK is unknown. */
+    public static final int UNKNOWN_COMPILE_SDK = FrameworkTables.UNKNOWN_API;
+
+    /**
+     * Extracts the compile SDK recorded in a binary AndroidManifest.xml, or
+     * {@link #UNKNOWN_COMPILE_SDK} if {@code data} is not a binary manifest with compile
+     * metadata.
+     */
+    public static int compileSdkOf(@NonNull byte[] data) {
+        if (data.length < 4 || !isBinaryXml(ByteBuffer.wrap(data))) {
+            return FrameworkTables.UNKNOWN_API;
+        }
+        try {
+            return compileSdkOf(readDocument(data));
+        } catch (IOException | RuntimeException e) {
+            return FrameworkTables.UNKNOWN_API;
+        }
+    }
+
     /**
      * The API level a manifest says it was compiled against: {@code android:compileSdkVersion}, else
      * {@code platformBuildVersionCode}, both written by aapt2 for API 28 and later. 0 for anything
