@@ -301,13 +301,6 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Acceptance: a disabled app's row says Disabled and a hidden one's says Hidden, read from the cache with no package manager call at bind time; suspended still wins; existing caches migrate without a full rescan losing the state.
   Complexity: S
 
-- [ ] P2: Support complete regex replacement semantics in Code Editor
-  Why: upstream #2022 maps to a local guard that prevents deletion by replacement and leaves other regex behavior without a stable app-owned contract.
-  Evidence: `https://github.com/MuntashirAkon/AppManager/issues/2022`; `editor/CodeEditorFragment.java:429-447`; pinned Sora editor 0.24.6 in `versions.gradle`.
-  Touches: a small replacement-policy helper, `editor/CodeEditorFragment.java`, editor tests and fixtures.
-  Acceptance: replace-current and replace-all accept an empty replacement; numbered capture groups, multiline `^`, zero-width matches, escaped replacement text, and invalid regex errors behave deterministically; invalid patterns do not alter the document; tests pin behavior to the API 21-compatible Sora version.
-  Complexity: M
-
 - [ ] P2: Add a backup-destination conformance probe
   Why: network-backed SAF providers can accept selection yet corrupt parallel writes or fail close, reopen, rename, retention, and restore semantics.
   Evidence: Neo Backup #1029 and #1022; Neo Backup FAQ; Android DataBackup 2.0.12 release notes and #485; current capacity, publish, rollback, and pruning paths under `backup/`.

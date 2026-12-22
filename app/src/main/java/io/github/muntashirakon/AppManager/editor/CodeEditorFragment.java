@@ -220,6 +220,7 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
     private MaterialButton mLockButton;
     private LinearLayoutCompat mSearchWidget;
     private TextInputEditText mSearchView;
+    private TextInputLayout mSearchViewContainer;
     private TextInputEditText mReplaceView;
     private TextInputLayout mReplaceViewContainer;
     private MaterialButton mReplaceButton;
@@ -427,18 +428,11 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
 
             @Override
             public void afterTextChanged(Editable s) {
-                if (TextUtils.isEmpty(s)) {
-                    mEditor.getSearcher().stopSearch();
-                } else {
-                    try {
-                        mEditor.getSearcher().search(s.toString(), mSearchOptions);
-                    } catch (PatternSyntaxException ignore) {
-                    }
-                }
+                search(s);
             }
         });
-        TextInputLayout searchViewContainer = view.findViewById(R.id.search_bar_container);
-        searchViewContainer.setEndIconOnClickListener(v -> {
+        mSearchViewContainer = view.findViewById(R.id.search_bar_container);
+        mSearchViewContainer.setEndIconOnClickListener(v -> {
             PopupMenu popupMenu = new PopupMenu(v.getContext(), v);
             Menu menu = popupMenu.getMenu();
             menu.add(R.string.search_option_match_case)
@@ -493,24 +487,8 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
         mReplaceViewContainer = view.findViewById(R.id.replace_bar_container);
         mReplaceButton = view.findViewById(R.id.replace_button);
         mReplaceAllButton = view.findViewById(R.id.replace_all_button);
-        mReplaceButton.setOnClickListener(v -> {
-            if (!mEditor.getSearcher().hasQuery()) {
-                return;
-            }
-            CharSequence query = mReplaceView.getText();
-            if (!TextUtils.isEmpty(query)) {
-                mEditor.getSearcher().replaceCurrentMatch(query.toString());
-            }
-        });
-        mReplaceAllButton.setOnClickListener(v -> {
-            if (!mEditor.getSearcher().hasQuery()) {
-                return;
-            }
-            CharSequence query = mReplaceView.getText();
-            if (!TextUtils.isEmpty(query)) {
-                mEditor.getSearcher().replaceAll(query.toString());
-            }
-        });
+        mReplaceButton.setOnClickListener(v -> replaceCurrentMatch());
+        mReplaceAllButton.setOnClickListener(v -> replaceAllMatches());
         // Setup status bar
         mLockButton = view.findViewById(R.id.lock);
         mLockButton.setOnClickListener(v -> {
@@ -1235,13 +1213,111 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
         }
     }
 
+    private void replaceCurrentMatch() {
+        CharSequence searchText = mSearchView != null ? mSearchView.getText() : null;
+        if (TextUtils.isEmpty(searchText) || !mEditor.isEditable()) {
+            return;
+        }
+        String query = searchText.toString();
+        CharSequence replaceText = mReplaceView != null ? mReplaceView.getText() : null;
+        String replacement = replaceText != null ? replaceText.toString() : "";
+        Content content = mEditor.getText();
+        Cursor cursor = mEditor.getCursor();
+        CodeEditorReplacementPolicy.Result result = CodeEditorReplacementPolicy.replaceCurrent(
+                content.toString(), cursor.getLeft(), cursor.getRight(), query, replacement, mSearchOptions);
+        if (!result.valid) {
+            showSearchOrReplaceError(query, result.errorMessage);
+            return;
+        }
+        clearSearchAndReplaceErrors();
+        if (result.replacedCount == 0 || result.singleReplacement == null) {
+            return;
+        }
+        io.github.rosemoe.sora.text.CharPosition startPos = content.getIndexer().getCharPosition(result.matchStart);
+        io.github.rosemoe.sora.text.CharPosition endPos = content.getIndexer().getCharPosition(result.matchEnd);
+        content.replace(startPos.line, startPos.column, endPos.line, endPos.column, result.singleReplacement);
+        io.github.rosemoe.sora.text.CharPosition newPos = content.getIndexer().getCharPosition(result.newCursorOffset);
+        mEditor.setSelection(newPos.line, newPos.column);
+        markTextModified();
+        search(searchText);
+    }
+
+    private void replaceAllMatches() {
+        CharSequence searchText = mSearchView != null ? mSearchView.getText() : null;
+        if (TextUtils.isEmpty(searchText) || !mEditor.isEditable()) {
+            return;
+        }
+        String query = searchText.toString();
+        CharSequence replaceText = mReplaceView != null ? mReplaceView.getText() : null;
+        String replacement = replaceText != null ? replaceText.toString() : "";
+        Content content = mEditor.getText();
+        CodeEditorReplacementPolicy.Result result = CodeEditorReplacementPolicy.replaceAll(
+                content.toString(), query, replacement, mSearchOptions);
+        if (!result.valid) {
+            showSearchOrReplaceError(query, result.errorMessage);
+            return;
+        }
+        clearSearchAndReplaceErrors();
+        if (result.replacedCount == 0) {
+            return;
+        }
+        int lastLine = content.getLineCount() - 1;
+        int lastColumn = content.getColumnCount(lastLine);
+        content.replace(0, 0, lastLine, lastColumn, result.text);
+        markTextModified();
+        search(searchText);
+    }
+
+    private void showSearchOrReplaceError(@NonNull String query, @Nullable String errorMessage) {
+        String patternError = CodeEditorReplacementPolicy.validatePattern(query, mSearchOptions);
+        if (patternError != null) {
+            if (mSearchViewContainer != null) {
+                mSearchViewContainer.setError(patternError);
+            }
+            if (mReplaceViewContainer != null) {
+                mReplaceViewContainer.setError(null);
+            }
+        } else {
+            if (mSearchViewContainer != null) {
+                mSearchViewContainer.setError(null);
+            }
+            if (mReplaceViewContainer != null) {
+                mReplaceViewContainer.setError(errorMessage);
+            }
+        }
+    }
+
+    private void clearSearchAndReplaceErrors() {
+        if (mSearchViewContainer != null) {
+            mSearchViewContainer.setError(null);
+        }
+        if (mReplaceViewContainer != null) {
+            mReplaceViewContainer.setError(null);
+        }
+    }
+
     private void search(@Nullable CharSequence s) {
         if (TextUtils.isEmpty(s)) {
+            clearSearchAndReplaceErrors();
             mEditor.getSearcher().stopSearch();
-        } else {
-            try {
-                mEditor.getSearcher().search(s.toString(), mSearchOptions);
-            } catch (PatternSyntaxException ignore) {
+            return;
+        }
+        String query = s.toString();
+        String error = CodeEditorReplacementPolicy.validatePattern(query, mSearchOptions);
+        if (error != null) {
+            mEditor.getSearcher().stopSearch();
+            if (mSearchViewContainer != null) {
+                mSearchViewContainer.setError(error);
+            }
+            return;
+        }
+        clearSearchAndReplaceErrors();
+        try {
+            mEditor.getSearcher().search(query, mSearchOptions);
+        } catch (PatternSyntaxException e) {
+            mEditor.getSearcher().stopSearch();
+            if (mSearchViewContainer != null) {
+                mSearchViewContainer.setError(e.getDescription() != null ? e.getDescription() : e.getMessage());
             }
         }
     }
