@@ -5,7 +5,9 @@ package io.github.muntashirakon.AppManager.rules.internet;
 import android.annotation.UserIdInt;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.RemoteException;
+import android.provider.Settings;
 
 import androidx.annotation.AnyThread;
 import androidx.annotation.NonNull;
@@ -94,12 +96,32 @@ public final class InternetAccess {
         }
     };
 
+    /** Reads the device's boot count, or {@link InternetRule#NO_BOOT} when unavailable. */
+    @VisibleForTesting
+    interface BootCountProvider {
+        int getBootCount(@NonNull Context context);
+    }
+
+    private static final BootCountProvider SYSTEM_BOOT_COUNT = context -> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return InternetRule.NO_BOOT;
+        }
+        try {
+            return Settings.Global.getInt(context.getContentResolver(), Settings.Global.BOOT_COUNT,
+                    InternetRule.NO_BOOT);
+        } catch (RuntimeException e) {
+            return InternetRule.NO_BOOT;
+        }
+    };
+
     @NonNull
     private static volatile InternetFirewall sFirewall = new PlatformInternetFirewall();
     @NonNull
     private static volatile UidResolver sUidResolver = PACKAGE_MANAGER_UIDS;
     @NonNull
     private static volatile WorkSink sWorkSink = WORK_MANAGER_SINK;
+    @NonNull
+    private static volatile BootCountProvider sBootCountProvider = SYSTEM_BOOT_COUNT;
 
     private InternetAccess() {
     }
@@ -117,6 +139,35 @@ public final class InternetAccess {
     @VisibleForTesting
     static void setWorkSinkForTesting(@Nullable WorkSink sink) {
         sWorkSink = sink != null ? sink : WORK_MANAGER_SINK;
+    }
+
+    @VisibleForTesting
+    static void setBootCountProviderForTesting(@Nullable BootCountProvider provider) {
+        sBootCountProvider = provider != null ? provider : SYSTEM_BOOT_COUNT;
+    }
+
+    private static int currentBootCount() {
+        return sBootCountProvider.getBootCount(ContextUtils.getContext());
+    }
+
+    /**
+     * Whether {@code rule} may still hold a deny in the current boot's kernel firewall.
+     * Rules whose UID was denied in an earlier boot hold no deny after restart; rules saved before
+     * boot-count tracking ({@link InternetRule#NO_BOOT}) keep the conservative behavior.
+     */
+    private static boolean holdsUidInCurrentBoot(@NonNull InternetRule rule) {
+        if (rule.getUid() == InternetRule.NO_UID) {
+            return false;
+        }
+        int ruleBoot = rule.getBootCount();
+        if (ruleBoot == InternetRule.NO_BOOT) {
+            return true;
+        }
+        int currentBoot = currentBootCount();
+        if (currentBoot == InternetRule.NO_BOOT) {
+            return true;
+        }
+        return ruleBoot >= currentBoot;
     }
 
     /**
@@ -217,13 +268,15 @@ public final class InternetAccess {
                 if (!blocked && old == null) {
                     // Nothing to save
                     file.setReadOnly();
-                } else if (!blocked && old.getUid() == InternetRule.NO_UID) {
-                    // Nothing was ever put on a UID, so there's nothing to undo
+                } else if (!blocked && !holdsUidInCurrentBoot(old)) {
+                    // Nothing was put on a UID in this boot, so there's nothing to undo
                     file.deleteInternetRule(userId);
                 } else {
-                    // The old UID stays on the rule until the firewall lets it go
-                    int uid = old != null ? old.getUid() : InternetRule.NO_UID;
-                    file.setInternetRule(new InternetRule(packageName, userId, blocked, uid));
+                    // The old UID stays on the rule until the firewall lets it go (drop stale UID from earlier boot)
+                    boolean holdsOld = old != null && holdsUidInCurrentBoot(old);
+                    int uid = holdsOld ? old.getUid() : InternetRule.NO_UID;
+                    int bootCount = holdsOld ? old.getBootCount() : InternetRule.NO_BOOT;
+                    file.setInternetRule(new InternetRule(packageName, userId, blocked, uid, bootCount));
                 }
             }
             Status status = apply(packageName, userId);
@@ -248,10 +301,10 @@ public final class InternetAccess {
                 return applyPendingLiftIfAny(packageName, userId, firewall, unavailable);
             }
             boolean blocked = rule.isBlocked();
-            boolean holdsUid = rule.getUid() != InternetRule.NO_UID;
+            boolean holdsUid = holdsUidInCurrentBoot(rule);
             if (!blocked && !holdsUid) {
-                // Nothing was put on a UID for this rule, as with an import that only says allowed. There's nothing
-                // to lift, and a deny that something else put on the app's UID is left alone.
+                // Nothing was put on a UID in this boot, as with an import that only says allowed or an allow
+                // rule kept from before a restart. There's nothing to lift, and other blocks stay alone.
                 replaceIfUnchanged(rule, null);
                 return new Status(false, false, true, false, unavailable);
             }
@@ -266,7 +319,8 @@ public final class InternetAccess {
             int mayBeDeniedUid = InternetRule.NO_UID;
             try {
                 int uid = sUidResolver.getUid(packageName, userId);
-                int oldUid = rule.getUid();
+                int oldUid = holdsUid ? rule.getUid() : InternetRule.NO_UID;
+                int oldBoot = holdsUid ? rule.getBootCount() : InternetRule.NO_BOOT;
                 if (oldUid != InternetRule.NO_UID && oldUid != uid
                         && findOtherBlockedRule(oldUid, packageName, userId) == null) {
                     // A reinstall moved the app to a new UID, which may now belong to some other app
@@ -278,7 +332,7 @@ public final class InternetAccess {
                 if (uid == InternetRule.NO_UID) {
                     if (blocked) {
                         // Kept for when the app comes back
-                        replaceIfUnchanged(rule, rule.withUid(InternetRule.NO_UID));
+                        replaceIfUnchanged(rule, rule.withUid(InternetRule.NO_UID, InternetRule.NO_BOOT));
                         return new Status(true, true, false, false, null);
                     }
                     replaceIfUnchanged(rule, null);
@@ -286,7 +340,8 @@ public final class InternetAccess {
                 }
                 if (blocked) {
                     // Saved first, so a crash between the two still leaves a record of the UID to let go
-                    InternetRule held = rule.withUid(uid);
+                    int bootCount = currentBootCount();
+                    InternetRule held = rule.withUid(uid, bootCount);
                     if (!replaceIfUnchanged(rule, held)) {
                         // A new wish was saved meanwhile, as by an import, and that one goes into force instead
                         return apply(packageName, userId);
@@ -300,14 +355,15 @@ public final class InternetAccess {
                         // blocked rule, so this rule drops it too, and allowing the app again just drops the rule.
                         // A dead privileged mode (RemoteException) leaves the UID on, as the deny may have gone in.
                         mayBeDeniedUid = oldUid == uid ? uid : InternetRule.NO_UID;
-                        replaceIfUnchanged(held, rule.withUid(oldUid == uid ? uid : InternetRule.NO_UID));
+                        replaceIfUnchanged(held, rule.withUid(oldUid == uid ? uid : InternetRule.NO_UID,
+                                oldUid == uid ? oldBoot : InternetRule.NO_BOOT));
                         throw e;
                     }
                 } else {
                     String sharer = findOtherBlockedRule(uid, packageName, userId);
                     if (sharer != null) {
                         // The firewall works on UIDs, so allowing this app would also allow the other one
-                        replaceIfUnchanged(rule, rule.withUid(uid));
+                        replaceIfUnchanged(rule, rule.withUid(uid, currentBootCount()));
                         return new Status(true, false, false, true, new Unavailable(Unavailable.SHARED_UID, sharer));
                     }
                     mayBeDeniedUid = uid;
@@ -597,15 +653,19 @@ public final class InternetAccess {
         if (!file.exists()) {
             return uids;
         }
+        int currentBoot = currentBootCount();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                 new FileInputStream(file), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 String trimmed = line.trim();
                 if (trimmed.isEmpty()) continue;
+                String[] parts = trimmed.split("\t", 2);
                 try {
-                    int uid = Integer.parseInt(trimmed);
-                    if (uid >= 0) {
+                    int uid = Integer.parseInt(parts[0].trim());
+                    int boot = parts.length > 1 ? Integer.parseInt(parts[1].trim()) : InternetRule.NO_BOOT;
+                    if (uid >= 0 && (boot == InternetRule.NO_BOOT || currentBoot == InternetRule.NO_BOOT
+                            || boot >= currentBoot)) {
                         uids.add(uid);
                     }
                 } catch (NumberFormatException ignore) {
@@ -625,9 +685,14 @@ public final class InternetAccess {
             }
             return;
         }
+        int boot = currentBootCount();
         StringBuilder sb = new StringBuilder();
         for (int uid : uids) {
-            sb.append(uid).append('\n');
+            sb.append(uid);
+            if (boot != InternetRule.NO_BOOT) {
+                sb.append('\t').append(boot);
+            }
+            sb.append('\n');
         }
         try (FileOutputStream out = new FileOutputStream(file)) {
             out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
@@ -653,7 +718,7 @@ public final class InternetAccess {
             }
             return new Status(false, false, false, false, unavailable);
         }
-        return new Status(true, rule.isBlocked(), false, rule.getUid() != InternetRule.NO_UID, unavailable);
+        return new Status(true, rule.isBlocked(), false, holdsUidInCurrentBoot(rule), unavailable);
     }
 
     @Nullable
@@ -677,7 +742,7 @@ public final class InternetAccess {
     private static String findOtherBlockedRule(int uid, @NonNull String packageName, @UserIdInt int userId) {
         for (String otherPackage : ComponentUtils.getAllPackagesWithRules(ContextUtils.getContext())) {
             for (InternetRule rule : readRules(otherPackage)) {
-                if (rule.isBlocked() && rule.getUid() == uid
+                if (rule.isBlocked() && rule.getUid() == uid && holdsUidInCurrentBoot(rule)
                         && !(otherPackage.equals(packageName) && rule.getUserId() == userId)) {
                     return otherPackage;
                 }

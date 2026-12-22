@@ -83,6 +83,7 @@ public class InternetAccessTest {
         InternetAccess.setFirewallForTesting(null);
         InternetAccess.setUidResolverForTesting(null);
         InternetAccess.setWorkSinkForTesting(null);
+        InternetAccess.setBootCountProviderForTesting(null);
         deleteRulesFiles();
     }
 
@@ -802,6 +803,91 @@ public class InternetAccessTest {
         assertFalse(cleared.holdsUid);
         assertTrue(mFirewall.denied.isEmpty());
         assertTrue(InternetAccess.readPendingLiftUids().isEmpty());
+    }
+
+    @Test
+    public void aRuleWithBootCountSurvivesItsTextForm() {
+        InternetRule withBoot = new InternetRule(APP, 0, true, APP_UID, 7);
+        InternetRule legacy = new InternetRule(APP, 0, true, APP_UID);
+
+        assertEquals(withBoot, RuleEntry.unflattenFromString(null, withBoot.flattenToString(true), true));
+        assertEquals(7, withBoot.getBootCount());
+        assertEquals(legacy, RuleEntry.unflattenFromString(null, legacy.flattenToString(true), true));
+        assertEquals(InternetRule.NO_BOOT, legacy.getBootCount());
+    }
+
+    @Test
+    public void sameBootRuleStaysLockedWhileEarlierBootRuleCanBeChangedAndDropped() {
+        Context context = ContextUtils.getContext();
+        int[] boot = {5};
+        InternetAccess.setBootCountProviderForTesting(ctx -> boot[0]);
+
+        InternetAccess.setBlocked(APP, 0, true);
+        assertEquals(5, savedRule(APP, 0).getBootCount());
+
+        Unavailable noPriv = new Unavailable(Unavailable.NO_PRIVILEGED_MODE, null);
+        mFirewall.unavailable = noPriv;
+
+        // Same boot: deny may still be in force, so switch stays locked and copy says unknown
+        InternetAccess.Status sameBoot = InternetAccess.apply(APP, 0);
+        assertTrue(sameBoot.holdsUid);
+        assertFalse(sameBoot.canChange());
+        assertEquals(context.getString(R.string.internet_access_unknown, noPriv.describe(context)),
+                sameBoot.describe(context));
+
+        // After restart (boot 6): kernel cleared the firewall, so holdsUid is false and switch is usable
+        boot[0] = 6;
+        mFirewall.denied.clear();
+        InternetAccess.Status earlierBoot = InternetAccess.apply(APP, 0);
+        assertTrue(earlierBoot.saved);
+        assertTrue(earlierBoot.blocked);
+        assertFalse(earlierBoot.inForce);
+        assertFalse(earlierBoot.holdsUid);
+        assertTrue(earlierBoot.canChange());
+        assertEquals(context.getString(R.string.internet_access_not_in_force, noPriv.describe(context)),
+                earlierBoot.describe(context));
+
+        // Allowing the app without a privileged mode drops the rule cleanly
+        int changesBefore = mFirewall.changes;
+        InternetAccess.Status allowed = InternetAccess.setBlocked(APP, 0, false);
+        assertFalse(allowed.saved);
+        assertTrue(allowed.inForce);
+        assertNull(savedRule(APP, 0));
+        assertEquals(changesBefore, mFirewall.changes);
+    }
+
+    @Test
+    public void allowedRuleFromEarlierBootIsDroppedWithoutPrivilegedMode() {
+        int[] boot = {5};
+        InternetAccess.setBootCountProviderForTesting(ctx -> boot[0]);
+
+        InternetAccess.setBlocked(APP, 0, true);
+        mFirewall.unavailable = new Unavailable(Unavailable.NO_PRIVILEGED_MODE, null);
+        InternetAccess.setBlocked(APP, 0, false);
+        assertNotNull("Same-boot allow waits while UID may still be denied", savedRule(APP, 0));
+
+        // After restart, nothing is left to lift so apply() drops the allow rule
+        boot[0] = 6;
+        mFirewall.denied.clear();
+        InternetAccess.Status afterRestart = InternetAccess.apply(APP, 0);
+        assertFalse(afterRestart.saved);
+        assertTrue(afterRestart.inForce);
+        assertNull(savedRule(APP, 0));
+    }
+
+    @Test
+    public void legacyRuleSavedWithoutBootCountKeepsConservativeBehaviorAcrossBoots() {
+        int[] boot = {6};
+        InternetAccess.setBootCountProviderForTesting(ctx -> boot[0]);
+        try (ComponentsBlocker cb = ComponentsBlocker.getMutableInstance(APP, 0)) {
+            cb.setInternetRule(new InternetRule(APP, 0, true, APP_UID));
+        }
+        mFirewall.unavailable = new Unavailable(Unavailable.NO_PRIVILEGED_MODE, null);
+
+        InternetAccess.Status status = InternetAccess.apply(APP, 0);
+
+        assertTrue(status.holdsUid);
+        assertFalse("Pre-boot-tracking rule must keep conservative lock", status.canChange());
     }
 
     @Test

@@ -18,14 +18,23 @@ import io.github.muntashirakon.AppManager.rules.RuleType;
 public class InternetRule extends RuleEntry {
     /** The rule isn't on any UID. */
     public static final int NO_UID = -1;
+    /** The boot in which the UID was denied wasn't recorded (pre-boot-tracking rule or API 23). */
+    public static final int NO_BOOT = -1;
 
     private final boolean mBlocked;
     private final int mUid;
+    private final int mBootCount;
 
     public InternetRule(@NonNull String packageName, int userId, boolean blocked, int uid) {
+        this(packageName, userId, blocked, uid, NO_BOOT);
+    }
+
+    public InternetRule(@NonNull String packageName, int userId, boolean blocked, int uid, int bootCount) {
         super(packageName, String.valueOf(requireNonNegativeInt(userId, "userId")), RuleType.INTERNET);
         mBlocked = blocked;
         mUid = uid == NO_UID ? NO_UID : requireNonNegativeInt(uid, "uid");
+        mBootCount = (mUid == NO_UID || bootCount == NO_BOOT)
+                ? NO_BOOT : requireNonNegativeInt(bootCount, "bootCount");
     }
 
     public InternetRule(@NonNull String packageName, @NonNull String name, @NonNull RuleValueReader tokenizer) {
@@ -39,6 +48,13 @@ public class InternetRule extends RuleEntry {
         }
         String uid = tokenizer.next().trim();
         mUid = String.valueOf(NO_UID).equals(uid) ? NO_UID : parseNonNegativeInt(uid, "uid");
+        if (tokenizer.hasNext()) {
+            String boot = tokenizer.next().trim();
+            mBootCount = (mUid == NO_UID || String.valueOf(NO_BOOT).equals(boot))
+                    ? NO_BOOT : parseNonNegativeInt(boot, "bootCount");
+        } else {
+            mBootCount = NO_BOOT;
+        }
     }
 
     /**
@@ -68,15 +84,24 @@ public class InternetRule extends RuleEntry {
         return mUid;
     }
 
+    public int getBootCount() {
+        return mBootCount;
+    }
+
     @NonNull
     public InternetRule withUid(int uid) {
-        return new InternetRule(packageName, getUserId(), mBlocked, uid);
+        return withUid(uid, NO_BOOT);
+    }
+
+    @NonNull
+    public InternetRule withUid(int uid, int bootCount) {
+        return new InternetRule(packageName, getUserId(), mBlocked, uid, bootCount);
     }
 
     /** The same wish for another user. The UID belongs to the old user, so it's dropped. */
     @NonNull
     public InternetRule forUser(int userId) {
-        return new InternetRule(packageName, userId, mBlocked, NO_UID);
+        return new InternetRule(packageName, userId, mBlocked, NO_UID, NO_BOOT);
     }
 
     @NonNull
@@ -87,13 +112,15 @@ public class InternetRule extends RuleEntry {
                 ", userId=" + name +
                 ", blocked=" + mBlocked +
                 ", uid=" + mUid +
+                ", bootCount=" + mBootCount +
                 '}';
     }
 
     @NonNull
     @Override
     public String flattenToString(boolean isExternal) {
-        return addPackageWithTab(isExternal) + name + "\t" + type.name() + "\t" + mBlocked + "\t" + mUid;
+        String base = addPackageWithTab(isExternal) + name + "\t" + type.name() + "\t" + mBlocked + "\t" + mUid;
+        return mBootCount == NO_BOOT ? base : base + "\t" + mBootCount;
     }
 
     @Override
@@ -102,11 +129,11 @@ public class InternetRule extends RuleEntry {
         if (!(o instanceof InternetRule)) return false;
         if (!super.equals(o)) return false;
         InternetRule that = (InternetRule) o;
-        return mBlocked == that.mBlocked && mUid == that.mUid;
+        return mBlocked == that.mBlocked && mUid == that.mUid && mBootCount == that.mBootCount;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(super.hashCode(), mBlocked, mUid);
+        return Objects.hash(super.hashCode(), mBlocked, mUid, mBootCount);
     }
 }

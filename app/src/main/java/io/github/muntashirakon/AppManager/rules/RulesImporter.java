@@ -149,7 +149,8 @@ public class RulesImporter implements Closeable {
                             // The UID a saved rule was put on still has to be let go, whatever the import says
                             InternetRule saved = cb.getInternetRule(userId);
                             rule = new InternetRule(packageName, userId, ((InternetRule) rule).isBlocked(),
-                                    saved != null ? saved.getUid() : InternetRule.NO_UID);
+                                    saved != null ? saved.getUid() : InternetRule.NO_UID,
+                                    saved != null ? saved.getBootCount() : InternetRule.NO_BOOT);
                             hasInternetRule = true;
                         }
                         cb.addEntry(rule);
