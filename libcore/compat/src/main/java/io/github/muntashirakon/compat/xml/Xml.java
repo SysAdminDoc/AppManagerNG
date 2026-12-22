@@ -61,6 +61,9 @@ public class Xml {
     }
 
     public static boolean isBinaryXml(@NonNull ByteBuffer buffer) {
+        if (buffer.remaining() < 4) {
+            return false;
+        }
         final byte[] magic = new byte[4];
         buffer.mark();
         buffer.get(magic);

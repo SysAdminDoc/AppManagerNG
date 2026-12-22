@@ -2,9 +2,15 @@
 
 package io.github.muntashirakon.AppManager.editor;
 
+import static org.xmlpull.v1.XmlPullParser.CDSECT;
+import static org.xmlpull.v1.XmlPullParser.COMMENT;
+import static org.xmlpull.v1.XmlPullParser.DOCDECL;
 import static org.xmlpull.v1.XmlPullParser.END_DOCUMENT;
 import static org.xmlpull.v1.XmlPullParser.END_TAG;
+import static org.xmlpull.v1.XmlPullParser.ENTITY_REF;
 import static org.xmlpull.v1.XmlPullParser.IGNORABLE_WHITESPACE;
+import static org.xmlpull.v1.XmlPullParser.PROCESSING_INSTRUCTION;
+import static org.xmlpull.v1.XmlPullParser.START_DOCUMENT;
 import static org.xmlpull.v1.XmlPullParser.START_TAG;
 import static org.xmlpull.v1.XmlPullParser.TEXT;
 
@@ -175,6 +181,14 @@ public class CodeEditorViewModel extends AndroidViewModel {
         super.onCleared();
     }
 
+    @Nullable
+    private volatile String mLastLoadError;
+
+    @Nullable
+    public String getLastLoadError() {
+        return mLastLoadError;
+    }
+
     public LiveData<Content> getContentLiveData() {
         return mContentLiveData;
     }
@@ -241,36 +255,45 @@ public class CodeEditorViewModel extends AndroidViewModel {
             mContentLoaderResult.cancel(true);
         }
         mContentLoaderResult = ThreadUtils.postOnBackgroundThread(() -> {
+            mLastLoadError = null;
             Content content = null;
             byte[] bytes = readFileBytes(mSourceFile, MAX_FILE_BYTES);
             if (bytes == null) {
                 // Too large or unreadable: fail rather than read it again without a limit.
+                mLastLoadError = "File could not be read or exceeds size limit.";
                 mContentLiveData.postValue(null);
                 return;
             }
-            if ("xml".equals(mLanguage)) {
+            boolean binaryXmlDetected = false;
+            if ("xml".equals(mLanguage) && bytes.length >= 4) {
                 ByteBuffer buffer = ByteBuffer.wrap(bytes);
                 try {
                     if (AndroidBinXmlDecoder.isBinaryXml(buffer)) {
+                        binaryXmlDetected = true;
                         content = new Content(AndroidBinXmlDecoder.decode(bytes));
                         mXmlType = XML_TYPE_AXML;
                     } else if (Xml.isBinaryXml(buffer)) {
+                        binaryXmlDetected = true;
                         // ABX (Android Binary XML) decoding is enabled for viewing.
                         // Write-back is blocked in canWrite() because the text→ABX path is lossy
                         // (typed attributes like int/boolean become strings). See copyXml().
                         content = new Content(getXmlFromAbx(bytes));
                         mXmlType = XML_TYPE_ABX;
                     }
-                } catch (IOException e) {
+                } catch (IOException | RuntimeException e) {
                     Log.e(TAG, "Unable to convert XML bytes to plain text.", e);
+                    mLastLoadError = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                    mXmlType = XML_TYPE_NONE;
+                    content = null;
                 }
             }
-            if (content == null) {
+            if (content == null && !binaryXmlDetected) {
                 try (InputStream is = new ByteArrayInputStream(bytes)) {
                     content = ContentIO.createFrom(is);
                     mXmlType = XML_TYPE_NONE;
                 } catch (IOException e) {
                     Log.e(TAG, "Could not read file %s", e, mSourceFile);
+                    mLastLoadError = e.getMessage();
                 }
             }
             if (content != null) {
@@ -508,7 +531,9 @@ public class CodeEditorViewModel extends AndroidViewModel {
         return ext;
     }
 
-    private static String getXmlFromAbx(@NonNull byte[] data) throws IOException {
+    @VisibleForTesting
+    @NonNull
+    static String getXmlFromAbx(@NonNull byte[] data) throws IOException {
         try (InputStream is = new BufferedInputStream(new ByteArrayInputStream(data));
              ByteArrayOutputStream os = new ByteArrayOutputStream()) {
             TypedXmlPullParser parser = Xml.newBinaryPullParser();
@@ -516,14 +541,14 @@ public class CodeEditorViewModel extends AndroidViewModel {
             TypedXmlSerializer serializer = Xml.newFastSerializer();
             serializer.setOutput(os, StandardCharsets.UTF_8.name());
             copyXml(parser, serializer);
-            return os.toString();
+            return os.toString(StandardCharsets.UTF_8.name());
         } catch (XmlPullParserException e) {
             return ExUtils.rethrowAsIOException(e);
         }
     }
 
     private static void copyAbxFromXml(@NonNull InputStream in, @NonNull OutputStream out) throws IOException {
-        try (Reader is = new InputStreamReader(in)) {
+        try (Reader is = new InputStreamReader(in, StandardCharsets.UTF_8)) {
             TypedXmlPullParser parser = Xml.newFastPullParser();
             parser.setInput(is);
             TypedXmlSerializer serializer = Xml.newBinarySerializer();
@@ -541,6 +566,8 @@ public class CodeEditorViewModel extends AndroidViewModel {
         do {
             event = parser.nextToken();
             switch (event) {
+                case START_DOCUMENT:
+                    break;
                 case START_TAG:
                     serializer.startTag(null, parser.getName());
                     for (int i = 0; i < parser.getAttributeCount(); i++) {
@@ -554,14 +581,35 @@ public class CodeEditorViewModel extends AndroidViewModel {
                 case TEXT:
                     serializer.text(parser.getText());
                     break;
+                case CDSECT:
+                    serializer.cdsect(parser.getText());
+                    break;
+                case ENTITY_REF: {
+                    String entityName = parser.getName();
+                    if (entityName != null) {
+                        serializer.entityRef(entityName);
+                    } else if (parser.getText() != null) {
+                        serializer.text(parser.getText());
+                    }
+                    break;
+                }
                 case IGNORABLE_WHITESPACE:
                     serializer.ignorableWhitespace(parser.getText());
+                    break;
+                case PROCESSING_INSTRUCTION:
+                    serializer.processingInstruction(parser.getText());
+                    break;
+                case COMMENT:
+                    serializer.comment(parser.getText());
+                    break;
+                case DOCDECL:
+                    serializer.docdecl(parser.getText());
                     break;
                 case END_DOCUMENT:
                     serializer.endDocument();
                     break;
                 default:
-                    throw new UnsupportedOperationException();
+                    throw new XmlPullParserException("Unsupported XML token: " + event);
             }
         } while (event != END_DOCUMENT);
     }

@@ -183,19 +183,47 @@ public class FastXmlSerializer implements XmlSerializer {
         return this;
     }
 
+    private void closeOpenTagIfNeeded() throws IOException {
+        if (mInTag) {
+            append(">");
+            mInTag = false;
+        }
+    }
+
     public void cdsect(String text) throws IOException, IllegalArgumentException,
             IllegalStateException {
-        throw new UnsupportedOperationException();
+        closeOpenTagIfNeeded();
+        append("<![CDATA[");
+        if (text != null) {
+            append(text);
+        }
+        append("]]>");
+        mLineStart = false;
     }
 
     public void comment(String text) throws IOException, IllegalArgumentException,
             IllegalStateException {
-        throw new UnsupportedOperationException();
+        closeOpenTagIfNeeded();
+        append("<!--");
+        if (text != null) {
+            append(text);
+        }
+        append("-->");
+        mLineStart = false;
     }
 
     public void docdecl(String text) throws IOException, IllegalArgumentException,
             IllegalStateException {
-        throw new UnsupportedOperationException();
+        closeOpenTagIfNeeded();
+        append("<!DOCTYPE");
+        if (text != null && !text.isEmpty()) {
+            if (!Character.isWhitespace(text.charAt(0))) {
+                append(' ');
+            }
+            append(text);
+        }
+        append(">");
+        mLineStart = false;
     }
 
     public void endDocument() throws IOException, IllegalArgumentException, IllegalStateException {
@@ -226,7 +254,13 @@ public class FastXmlSerializer implements XmlSerializer {
 
     public void entityRef(String text) throws IOException, IllegalArgumentException,
             IllegalStateException {
-        throw new UnsupportedOperationException();
+        closeOpenTagIfNeeded();
+        append('&');
+        if (text != null) {
+            append(text);
+        }
+        append(';');
+        mLineStart = false;
     }
 
     private void flushBytes() throws IOException {
@@ -291,12 +325,24 @@ public class FastXmlSerializer implements XmlSerializer {
 
     public void ignorableWhitespace(String text) throws IOException, IllegalArgumentException,
             IllegalStateException {
-        throw new UnsupportedOperationException();
+        closeOpenTagIfNeeded();
+        if (text != null) {
+            append(text);
+            if (mIndent) {
+                mLineStart = text.length() > 0 && text.charAt(text.length() - 1) == '\n';
+            }
+        }
     }
 
     public void processingInstruction(String text) throws IOException, IllegalArgumentException,
             IllegalStateException {
-        throw new UnsupportedOperationException();
+        closeOpenTagIfNeeded();
+        append("<?");
+        if (text != null) {
+            append(text);
+        }
+        append("?>");
+        mLineStart = false;
     }
 
     public void setFeature(String name, boolean state) throws IllegalArgumentException,
