@@ -28,6 +28,7 @@ import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.PackageInfoCompat;
 
@@ -258,6 +259,12 @@ public class AppDetailsOtherFragment extends AppDetailsFragment {
         return mNeededProperty;
     }
 
+    @VisibleForTesting
+    @NonNull
+    List<AppDetailsItem<?>> getDisplayedItemsForTesting() {
+        return mAdapter != null ? mAdapter.getSnapshot() : java.util.Collections.emptyList();
+    }
+
     private void refreshDetails() {
         if (viewModel == null || mIsExternalApk) return;
         showProgress(true);
@@ -314,16 +321,21 @@ public class AppDetailsOtherFragment extends AppDetailsFragment {
 
         @UiThread
         void setDefaultList(@NonNull List<AppDetailsItem<?>> list) {
-            ThreadUtils.postOnBackgroundThread(() -> {
-                mRequestedProperty = mNeededProperty;
-                ThreadUtils.postOnMainThread(() -> {
-                    if (!isAdded()) return;
-                    showProgress(false);
-                    synchronized (mAdapterList) {
-                        AdapterUtils.notifyDataSetChanged(this, mAdapterList, list);
-                    }
-                });
-            });
+            // Applied right here, in the order LiveData delivers lists. Going through a
+            // background thread could put an older list on screen after a newer one.
+            if (!isAdded()) return;
+            mRequestedProperty = mNeededProperty;
+            showProgress(false);
+            synchronized (mAdapterList) {
+                AdapterUtils.notifyDataSetChanged(this, mAdapterList, list);
+            }
+        }
+
+        @NonNull
+        List<AppDetailsItem<?>> getSnapshot() {
+            synchronized (mAdapterList) {
+                return new ArrayList<>(mAdapterList);
+            }
         }
 
         /**

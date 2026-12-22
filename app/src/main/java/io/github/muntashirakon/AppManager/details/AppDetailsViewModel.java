@@ -382,6 +382,12 @@ public class AppDetailsViewModel extends AndroidViewModel {
     private final Map<Integer, Boolean> mComponentsPrivileged = new ConcurrentHashMap<>();
     /** The component tabs whose rows the run filter hid, every one of them, when they were last filtered. */
     private final Set<Integer> mRunFilterHidAll = ConcurrentHashMap.newKeySet();
+    /** Capabilities computed on worker threads so tab adapters never make permission/binder calls on the main thread. */
+    private volatile boolean mCanStartAnyActivity;
+    private volatile boolean mCanModifyComponentStates;
+    private volatile boolean mCanGetAppOpsStats;
+    private volatile boolean mCanModifyAppOpMode;
+    private volatile boolean mCanModifyPermissions;
 
     public AppDetailsViewModel(@NonNull Application application) {
         super(application);
@@ -767,6 +773,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
         }
         boolean privileged = ComponentRunFilter.privilegedNow();
         mComponentsPrivileged.put(property, privileged);
+        refreshComponentCapabilities();
         int effectiveMode = property == AppDetailsFragment.PROVIDERS
                 && mComponentRunFilter == ComponentRunFilter.NEEDS_PRIVILEGE
                 ? ComponentRunFilter.ALL
@@ -797,6 +804,45 @@ public class AppDetailsViewModel extends AndroidViewModel {
     public boolean isComponentsPrivileged(@AppDetailsFragment.Property int property) {
         Boolean privileged = mComponentsPrivileged.get(property);
         return privileged != null && privileged;
+    }
+
+    @WorkerThread
+    private void refreshComponentCapabilities() {
+        mCanStartAnyActivity = SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.START_ANY_ACTIVITY);
+        mCanModifyComponentStates = !mExternalApk && SelfPermissions.canModifyAppComponentStates(
+                mUserId, mPackageName, isTestOnlyApp());
+    }
+
+    @WorkerThread
+    private void refreshPermissionCapabilities() {
+        mCanGetAppOpsStats = SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.GET_APP_OPS_STATS);
+        mCanModifyAppOpMode = SelfPermissions.canModifyAppOpMode();
+        mCanModifyPermissions = SelfPermissions.canModifyPermissions();
+    }
+
+    @AnyThread
+    public boolean canStartAnyActivity() {
+        return mCanStartAnyActivity;
+    }
+
+    @AnyThread
+    public boolean canModifyComponentStates() {
+        return !mExternalApk && mCanModifyComponentStates;
+    }
+
+    @AnyThread
+    public boolean canGetAppOpsStats() {
+        return mCanGetAppOpsStats;
+    }
+
+    @AnyThread
+    public boolean canModifyAppOpMode() {
+        return mCanModifyAppOpMode;
+    }
+
+    @AnyThread
+    public boolean canModifyPermissions() {
+        return mCanModifyPermissions;
     }
 
     @SuppressLint("WrongThreadInterprocedural") // AdvancedSearchView's matcher is pure and does not touch the widget.
@@ -1252,6 +1298,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
     @VisibleForTesting
     void setPackageInfoForTesting(@Nullable PackageInfo packageInfo) {
         mPackageInfo = packageInfo;
+        mIsPackageExist = packageInfo != null;
         mPackageInfoWatcher.countDown();
     }
 
@@ -2110,6 +2157,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
     @WorkerThread
     @GuardedBy("blockerLocker")
     private void loadActivities() {
+        refreshComponentCapabilities();
         synchronized (mActivityItems) {
             mActivityItems.clear();
             PackageInfo packageInfo = getPackageInfoInternal();
@@ -2159,6 +2207,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
     @WorkerThread
     @GuardedBy("blockerLocker")
     private void loadServices() {
+        refreshComponentCapabilities();
         synchronized (mServiceItems) {
             mServiceItems.clear();
             PackageInfo packageInfo = getPackageInfoInternal();
@@ -2214,6 +2263,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
     @WorkerThread
     @GuardedBy("blockerLocker")
     private void loadReceivers() {
+        refreshComponentCapabilities();
         synchronized (mReceiverItems) {
             mReceiverItems.clear();
             PackageInfo packageInfo = getPackageInfoInternal();
@@ -2306,6 +2356,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
     @WorkerThread
     @GuardedBy("blockerLocker")
     private void loadProviders() {
+        refreshComponentCapabilities();
         synchronized (mProviderItems) {
             mProviderItems.clear();
             PackageInfo packageInfo = getPackageInfoInternal();
@@ -2481,8 +2532,9 @@ public class AppDetailsViewModel extends AndroidViewModel {
 
     @WorkerThread
     private void loadAppOps() {
+        refreshPermissionCapabilities();
         PackageInfo packageInfo = getPackageInfoInternal();
-        if (packageInfo == null || mExternalApk || !SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.GET_APP_OPS_STATS)) {
+        if (packageInfo == null || mExternalApk || !mCanGetAppOpsStats) {
             mAppOps.postValue(Collections.emptyList());
             return;
         }
@@ -2599,6 +2651,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
     @SuppressLint("SwitchIntDef")
     @WorkerThread
     private void loadUsesPermissions() {
+        refreshPermissionCapabilities();
         synchronized (mUsesPermissionItems) {
             mUsesPermissionItems.clear();
             PackageInfo packageInfo = getPackageInfoInternal();
@@ -2719,6 +2772,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
 
     @WorkerThread
     private void loadPermissions() {
+        refreshPermissionCapabilities();
         synchronized (mPermissionItems) {
             mPermissionItems.clear();
             PackageInfo packageInfo = getPackageInfoInternal();

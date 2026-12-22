@@ -294,13 +294,6 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Acceptance: a source whose open or read never returns gives the generic icon within the deadline, the thumbnail threads go on to the next row, at most a fixed number of reader threads can be stuck at once (past that, rows get the generic icon right away), and a reader that does return late closes what it opened. Unit tests use a stream that blocks forever and an open that blocks forever.
   Complexity: M
 
-- [ ] P2: Apply App Details tab lists in arrival order
-  Why: the Components, Other and Permissions tabs hand each list from the view model to a background thread before it reaches the adapter, so two lists posted close together (a reload right after a change, or a search while a reload runs) can land in the wrong order and leave the older one on screen. The Overlays tab now applies its list on the main thread as it arrives.
-  Evidence: `details/AppDetailsComponentsFragment.java:554,1025`; `details/AppDetailsOtherFragment.java:199`; `details/AppDetailsPermissionsFragment.java:494,938,960` (`ThreadUtils.postOnBackgroundThread` inside `setDefaultList`); `details/AppDetailsOverlaysFragment.java` for the fixed shape.
-  Touches: those three fragments' adapters, the permission checks they run before showing a list (move them to the view model or compute them once per load), tests.
-  Acceptance: each tab applies lists in the order LiveData delivers them; no permission or binder call runs on the main thread; a test posts two lists back to back and sees the second on screen.
-  Complexity: M
-
 - [ ] P3: Tell a disabled app from a hidden one in app rows
   Why: app rows now name a suspended app "Suspended" and any other frozen app "Frozen", because the list cache keeps one `is_enabled` bit for disabled and hidden apps alike.
   Evidence: `db/entity/App.java` (`isEnabled = !FreezeUtils.isFrozen(...)`); `main/MainListStateFormatter.java`; `utils/FreezeUtils.java:78`.

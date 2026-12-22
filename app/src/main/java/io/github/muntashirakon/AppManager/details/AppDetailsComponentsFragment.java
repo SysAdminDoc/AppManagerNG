@@ -58,7 +58,6 @@ import java.util.concurrent.TimeUnit;
 
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.compat.ActivityManagerCompat;
-import io.github.muntashirakon.AppManager.compat.ManifestCompat;
 import io.github.muntashirakon.AppManager.details.components.BroadcastSendDialogFragment;
 import io.github.muntashirakon.AppManager.details.components.ProviderQueryDialogFragment;
 import io.github.muntashirakon.AppManager.details.components.ServiceActionUtils;
@@ -248,8 +247,7 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
 
     @Override
     public void onCreateMenu(@NonNull Menu menu, @NonNull MenuInflater menuInflater) {
-        if (viewModel != null && !viewModel.isExternalApk() && SelfPermissions.canModifyAppComponentStates(
-                viewModel.getUserId(), viewModel.getPackageName(), viewModel.isTestOnlyApp())) {
+        if (viewModel != null && viewModel.canModifyComponentStates()) {
             menuInflater.inflate(R.menu.fragment_app_details_components_actions, menu);
             mBlockingToggler = menu.findItem(R.id.action_toggle_blocking);
         } else menuInflater.inflate(R.menu.fragment_app_details_refresh_actions, menu);
@@ -466,8 +464,7 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
     }
 
     private void showComponentGuideDialog() {
-        boolean canModify = viewModel != null && !mIsExternalApk && SelfPermissions.canModifyAppComponentStates(
-                viewModel.getUserId(), viewModel.getPackageName(), viewModel.isTestOnlyApp());
+        boolean canModify = viewModel != null && !mIsExternalApk && viewModel.canModifyComponentStates();
         new MaterialAlertDialogBuilder(activity)
                 .setIcon(R.drawable.ic_information_circle)
                 .setTitle(R.string.app_details_component_guide_title)
@@ -622,8 +619,7 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
     @MainThread
     private void refreshTabTrackerBlockButton(@NonNull List<AppDetailsItem<?>> appDetailsItems) {
         if (mTrackerBlockInTabButton == null || viewModel == null) return;
-        if (mIsExternalApk || !SelfPermissions.canModifyAppComponentStates(
-                viewModel.getUserId(), viewModel.getPackageName(), viewModel.isTestOnlyApp())) {
+        if (mIsExternalApk || !viewModel.canModifyComponentStates()) {
             mTrackerBlockInTabButton.setVisibility(View.GONE);
             mTrackerBlockInTabButton.setOnClickListener(null);
             return;
@@ -729,6 +725,12 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
         chip.setVisibility(View.VISIBLE);
     }
 
+    @VisibleForTesting
+    @NonNull
+    List<AppDetailsItem<?>> getDisplayedItemsForTesting() {
+        return mAdapter != null ? mAdapter.getSnapshot() : java.util.Collections.emptyList();
+    }
+
     @UiThread
     private class AppDetailsRecyclerAdapter extends RecyclerView.Adapter<AppDetailsRecyclerAdapter.ViewHolder> {
         @NonNull
@@ -762,33 +764,29 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
 
         @UiThread
         void setDefaultList(@NonNull List<AppDetailsItem<?>> list) {
-            ThreadUtils.postOnBackgroundThread(() -> {
-                mRequestedProperty = mNeededProperty;
-                mCanStartAnyActivity = SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.START_ANY_ACTIVITY);
-                boolean privileged = viewModel != null ? viewModel.isComponentsPrivileged(mNeededProperty)
-                        : ComponentRunFilter.privilegedNow();
-                if (viewModel != null) {
-                    // The user first: the first list was checked against user 0, whoever's app it was
-                    mUserId = viewModel.getUserId();
-                    mCanModifyComponentStates = !mIsExternalApk && SelfPermissions.canModifyAppComponentStates(mUserId, viewModel.getPackageName(), viewModel.isTestOnlyApp());
-                    mConstraint = viewModel.getSearchQuery();
-                } else {
-                    mCanModifyComponentStates = false;
-                    mConstraint = null;
-                    mUserId = UserHandleHidden.myUserId();
-                }
-                ThreadUtils.postOnMainThread(() -> {
-                    if (!isAdded()) return;
-                    showProgress(false);
-                    // Set with the rows it was filtered with, so a second list still on its way can't lend its own
-                    mPrivileged = privileged;
-                    synchronized (mAdapterList) {
-                        AdapterUtils.notifyDataSetChanged(this, mAdapterList, list);
-                    }
-                    // Expand all or Collapse all follows the rows now shown
-                    requireActivity().invalidateMenu();
-                });
-            });
+            // Applied right here, in the order LiveData delivers lists, using capabilities
+            // precomputed off the main thread in AppDetailsViewModel.
+            if (!isAdded()) return;
+            mRequestedProperty = mNeededProperty;
+            if (viewModel != null) {
+                mUserId = viewModel.getUserId();
+                mCanStartAnyActivity = viewModel.canStartAnyActivity();
+                mCanModifyComponentStates = !mIsExternalApk && viewModel.canModifyComponentStates();
+                mPrivileged = viewModel.isComponentsPrivileged(mNeededProperty);
+                mConstraint = viewModel.getSearchQuery();
+            } else {
+                mCanStartAnyActivity = false;
+                mCanModifyComponentStates = false;
+                mPrivileged = false;
+                mConstraint = null;
+                mUserId = UserHandleHidden.myUserId();
+            }
+            showProgress(false);
+            synchronized (mAdapterList) {
+                AdapterUtils.notifyDataSetChanged(this, mAdapterList, list);
+            }
+            // Expand all or Collapse all follows the rows now shown
+            requireActivity().invalidateMenu();
         }
 
         /**

@@ -47,7 +47,6 @@ import java.util.Objects;
 
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.compat.AppOpsManagerCompat;
-import io.github.muntashirakon.AppManager.compat.ManifestCompat;
 import io.github.muntashirakon.AppManager.compat.PermissionCompat;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsAppOpItem;
 import io.github.muntashirakon.AppManager.details.struct.AppDetailsDefinedPermissionItem;
@@ -62,7 +61,6 @@ import io.github.muntashirakon.AppManager.permissions.PermissionSettingsLauncher
 import io.github.muntashirakon.AppManager.permissions.ReferenceAction;
 import io.github.muntashirakon.AppManager.rules.internet.InternetAccess;
 import io.github.muntashirakon.AppManager.safety.AppOpsUidGuard;
-import io.github.muntashirakon.AppManager.self.SelfPermissions;
 import io.github.muntashirakon.AppManager.self.imagecache.ImageLoader;
 import io.github.muntashirakon.AppManager.self.pref.TipsPrefs;
 import io.github.muntashirakon.AppManager.settings.Prefs;
@@ -96,6 +94,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
     private AppDetailsRecyclerAdapter mAdapter;
     private boolean mIsExternalApk;
     private boolean mRefreshOnResume;
+    private boolean mHelpAlertShown;
     @PermissionProperty
     private int mNeededProperty;
     private int mSortOrder;
@@ -126,13 +125,8 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                 TipsPrefs.getInstance().setDisplayInPermissionsTab(false);
             }
         });
-        int helpStringRes = getHelpString(mNeededProperty);
-        if (helpStringRes != 0) alertView.setText(helpStringRes);
-        if (helpStringRes == 0) {
-            alertView.setVisibility(View.GONE);
-        } else {
-            alertView.postDelayed(() -> alertView.hide(), 15_000);
-        }
+        mHelpAlertShown = false;
+        updateHelpAlert();
         if (viewModel == null) return;
         mSortOrder = viewModel.getSortOrder(mNeededProperty);
         mSearchQuery = viewModel.getSearchQuery();
@@ -142,6 +136,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                 mPackageName = viewModel.getPackageName();
                 mIsExternalApk = viewModel.isExternalApk();
                 configureEmptyState();
+                updateHelpAlert();
                 mAdapter.setDefaultList(appDetailsItems);
             } else showProgress(false);
         });
@@ -370,12 +365,33 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
         return mNeededProperty;
     }
 
+    @VisibleForTesting
+    @NonNull
+    List<AppDetailsItem<?>> getDisplayedItemsForTesting() {
+        return mAdapter != null ? mAdapter.getSnapshot() : Collections.emptyList();
+    }
+
+    private void updateHelpAlert() {
+        if (mHelpAlertShown) {
+            return;
+        }
+        int helpStringRes = getHelpString(mNeededProperty);
+        if (helpStringRes != 0) {
+            mHelpAlertShown = true;
+            alertView.setText(helpStringRes);
+            alertView.setVisibility(View.VISIBLE);
+            alertView.postDelayed(() -> alertView.hide(), 15_000);
+        } else {
+            alertView.setVisibility(View.GONE);
+        }
+    }
+
     private int getNotFoundString(@PermissionProperty int index) {
         switch (index) {
             case APP_OPS:
                 if (mIsExternalApk) {
                     return R.string.external_apk_no_app_op;
-                } else if (SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.GET_APP_OPS_STATS)) {
+                } else if (viewModel != null && viewModel.canGetAppOpsStats()) {
                     return R.string.no_app_ops;
                 } else return R.string.no_app_ops_permission;
             case USES_PERMISSIONS:
@@ -389,8 +405,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
     private void configureEmptyState() {
         boolean refreshEnabled = !mIsExternalApk;
         if (mNeededProperty == APP_OPS) {
-            refreshEnabled = !mIsExternalApk
-                    && SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.GET_APP_OPS_STATS);
+            refreshEnabled = !mIsExternalApk && viewModel != null && viewModel.canGetAppOpsStats();
         }
         setEmptyState(getNotFoundString(mNeededProperty), getEmptySummaryString(mNeededProperty), refreshEnabled);
     }
@@ -400,7 +415,7 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
             case APP_OPS:
                 if (mIsExternalApk) {
                     return R.string.app_details_empty_message_external_apk_app_ops;
-                } else if (!SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.GET_APP_OPS_STATS)) {
+                } else if (viewModel == null || !viewModel.canGetAppOpsStats()) {
                     return R.string.app_details_empty_message_app_ops_permission;
                 }
                 return R.string.app_details_empty_message_no_app_ops;
@@ -420,14 +435,14 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
                 if (!TipsPrefs.getInstance().displayInAppOpsTab()) {
                     return 0;
                 }
-                if (SelfPermissions.canModifyAppOpMode()) {
+                if (viewModel != null && viewModel.canModifyAppOpMode()) {
                     return R.string.help_app_ops_tab;
                 } else return 0;
             case USES_PERMISSIONS:
                 if (!TipsPrefs.getInstance().displayInUsesPermissionsTab()) {
                     return 0;
                 }
-                if (SelfPermissions.canModifyPermissions()) {
+                if (viewModel != null && viewModel.canModifyPermissions()) {
                     return R.string.help_uses_permissions_tab;
                 } else return 0;
             case PERMISSIONS:
@@ -579,18 +594,23 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
 
         @UiThread
         void setDefaultList(@NonNull List<AppDetailsItem<?>> list) {
-            ThreadUtils.postOnBackgroundThread(() -> {
-                mRequestedProperty = mNeededProperty;
-                mConstraint = viewModel == null ? null : viewModel.getSearchQuery();
-                mCanModifyAppOpMode = SelfPermissions.canModifyAppOpMode();
-                ThreadUtils.postOnMainThread(() -> {
-                    if (!isAdded()) return;
-                    showProgress(false);
-                    synchronized (mAdapterList) {
-                        AdapterUtils.notifyDataSetChanged(this, mAdapterList, list);
-                    }
-                });
-            });
+            // Applied right here, in the order LiveData delivers lists, using capabilities
+            // precomputed off the main thread in AppDetailsViewModel.
+            if (!isAdded()) return;
+            mRequestedProperty = mNeededProperty;
+            mConstraint = viewModel == null ? null : viewModel.getSearchQuery();
+            mCanModifyAppOpMode = viewModel != null && viewModel.canModifyAppOpMode();
+            showProgress(false);
+            synchronized (mAdapterList) {
+                AdapterUtils.notifyDataSetChanged(this, mAdapterList, list);
+            }
+        }
+
+        @NonNull
+        List<AppDetailsItem<?>> getSnapshot() {
+            synchronized (mAdapterList) {
+                return new ArrayList<>(mAdapterList);
+            }
         }
 
         /**

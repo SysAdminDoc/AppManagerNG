@@ -61,6 +61,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Code Editor now supports every ABX binary XML token (CDATA, entity references, processing instructions, comments, document declarations, and ignorable whitespace) across binary-to-text viewing and save-back encoding, and reports malformed binary XML with a structured load error instead of falling through to raw binary bytes or a blank document.
 - Opening a binary XML file from inside an APK in Code Editor now resolves the APK's manifest compile SDK from its mounted virtual filesystem and passes it to the binary XML decoder so private framework references resolve consistently with the manifest (while standalone XML files keep no-metadata decoding rules).
 - Rotating or recreating `PackageInstallerActivity` after unlocking now preserves the active item, remaining install queue, per-item batch flags (within the same process), cached APK files, and active confirmation state without re-enqueueing the launch intent or re-launching already-handled system confirmations.
+- App Details Components, Other, and Permissions tabs now apply LiveData lists synchronously on the main thread in arrival order using capabilities precomputed off-main in `AppDetailsViewModel`, preventing out-of-order list races and main-thread permission checks.
 
 ### Security
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.
