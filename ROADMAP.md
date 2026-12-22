@@ -502,13 +502,6 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
   Acceptance: the hash from the pre-uninstall check travels with the reinstall, and the session is refused unless its bytes match it. A LAN Replace installs with the signing choice its check used. A test swaps the file between the check and the install and sees the refusal name the change.
   Complexity: S
 
-- [ ] P3: Stop a reinstall's uninstall result from replaying after rotation
-  Why: `mPackageUninstalledLiveData` is a plain `MutableLiveData`, so turning the phone after a reinstall's uninstall hands the new activity `true` again and `install()` runs a second time.
-  Evidence: `PackageInstallerViewModel` `mPackageUninstalledLiveData`; `PackageInstallerActivity` `packageUninstalledLiveData().observe`.
-  Touches: `PackageInstallerViewModel`, `PackageInstallerActivity`, a Robolectric recreate test.
-  Acceptance: after an uninstall result is handled, recreating the activity doesn't start another install or show the failure dialog again.
-  Complexity: S
-
 - [ ] P3: Add cooldown and batch delivery to notification filter rules
   Why: BuzzKill builds its rules around a cooldown (let one through, then mute repeats from that app for a while) and batch delivery (hold matches and deliver them together). NG's filter has Allow, Silent, Vibrate and Block, and fork #32 asked for taming noisy apps.
   Evidence: `notificationfilter/NotificationFilterRule.java:30-38`, buzzkillapp.com, fork issue #32.

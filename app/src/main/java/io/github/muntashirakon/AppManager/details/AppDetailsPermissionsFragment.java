@@ -381,8 +381,6 @@ public class AppDetailsPermissionsFragment extends AppDetailsFragment {
             alertView.setText(helpStringRes);
             alertView.setVisibility(View.VISIBLE);
             alertView.postDelayed(() -> alertView.hide(), 15_000);
-        } else {
-            alertView.setVisibility(View.GONE);
         }
     }
 

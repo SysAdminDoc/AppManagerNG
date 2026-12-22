@@ -90,6 +90,10 @@ class PackageInstallerBroadcastReceiver extends BroadcastReceiver {
         return true;
     }
 
+    boolean isAppInForeground() {
+        return Utils.isAppInForeground();
+    }
+
     @Override
     public void onReceive(Context nullableContext, @NonNull Intent intent) {
         Context context = nullableContext != null ? nullableContext : ContextUtils.getContext();
@@ -133,7 +137,7 @@ class PackageInstallerBroadcastReceiver extends BroadcastReceiver {
                 intent2.putExtra(EXTRA_SESSION_SHA256, mSessionSha256);
                 intent2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 boolean launchedDirectly = false;
-                if (Utils.isAppInForeground()) {
+                if (isAppInForeground()) {
                     // Open activity directly and issue a silent notification; fall back to a
                     // non-silent notification if the platform blocks or rejects direct launch.
                     try {

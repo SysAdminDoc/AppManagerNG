@@ -182,7 +182,21 @@ public abstract class PreferenceFragment extends PreferenceFragmentCompat {
             RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(position);
             if (holder != null) {
                 holder.itemView.requestFocus();
+                return;
             }
+            // scrollToPreference() posts scrollToPosition(), which lays out asynchronously;
+            // wait one layout pass for off-screen rows to bind their ViewHolder.
+            listView.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                           int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    listView.removeOnLayoutChangeListener(this);
+                    RecyclerView.ViewHolder bound = listView.findViewHolderForAdapterPosition(position);
+                    if (bound != null) {
+                        bound.itemView.requestFocus();
+                    }
+                }
+            });
         });
     }
 }

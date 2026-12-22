@@ -626,6 +626,80 @@ public class PackageInstallerActivityTest {
         }
     }
 
+    @Test
+    public void postAuthStateSurvivesRotationBehindLockScreenAfterProcessDeath() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        Uri first = Uri.parse("content://example/first-lock-rot.apk");
+        Uri second = Uri.parse("content://example/second-lock-rot.apk");
+        ActivityController<PackageInstallerActivity> controller = null;
+        ActivityController<PackageInstallerActivity> locked = null;
+        ActivityController<PackageInstallerActivity> unlocked = null;
+        try {
+            Ops.setAuthenticated(context, true);
+            controller = Robolectric.buildActivity(PackageInstallerActivity.class,
+                    PackageInstallerActivity.getLaunchableInstance(context, first));
+            controller.create().start().resume();
+            deliverFrom(controller.get(), PackageInstallerActivity.getLaunchableInstance(context, second),
+                    "com.example.sender");
+            Bundle saved = new Bundle();
+            controller.pause().saveInstanceState(saved).stop();
+            saved = parceled(saved);
+
+            // Simulate process death + returning while locked, then rotating before unlock
+            Ops.setAuthenticated(context, false);
+            locked = Robolectric.buildActivity(PackageInstallerActivity.class,
+                    PackageInstallerActivity.getLaunchableInstance(context, first));
+            locked.create(saved).start().restoreInstanceState(saved);
+            Bundle savedWhileLocked = new Bundle();
+            locked.saveInstanceState(savedWhileLocked).stop();
+            savedWhileLocked = parceled(savedWhileLocked);
+
+            Ops.setAuthenticated(context, true);
+            unlocked = Robolectric.buildActivity(PackageInstallerActivity.class,
+                    PackageInstallerActivity.getLaunchableInstance(context, first));
+            unlocked.create(savedWhileLocked).start().restoreInstanceState(savedWhileLocked).resume();
+            org.robolectric.shadows.ShadowLooper.idleMainLooper();
+
+            PackageInstallerActivity next = unlocked.get();
+            assertNotNull(next.currentItem());
+            assertEquals(first, next.currentItem().getApkSource().getUri());
+            assertEquals(Collections.singletonList(second), queuedUris(next));
+        } finally {
+            if (controller != null) controller.destroy();
+            if (locked != null) locked.destroy();
+            if (unlocked != null) unlocked.destroy();
+            Ops.setAuthenticated(context, false);
+        }
+    }
+
+    @Test
+    public void packageUninstalledLiveDataIsOneShotAndDoesNotReplayAfterRecreate() {
+        PackageInstallerViewModel vm = new PackageInstallerViewModel(RuntimeEnvironment.getApplication());
+        List<Boolean> firstObserver = new ArrayList<>();
+        List<Boolean> secondObserver = new ArrayList<>();
+        androidx.lifecycle.LifecycleRegistry lifecycle1 = new androidx.lifecycle.LifecycleRegistry(
+                () -> null);
+        androidx.lifecycle.LifecycleOwner owner1 = () -> lifecycle1;
+        androidx.lifecycle.LifecycleRegistry owner1Registry = new androidx.lifecycle.LifecycleRegistry(owner1);
+        owner1Registry.setCurrentState(androidx.lifecycle.Lifecycle.State.RESUMED);
+        androidx.lifecycle.LifecycleOwner realOwner1 = () -> owner1Registry;
+
+        vm.packageUninstalledLiveData().observe(realOwner1, firstObserver::add);
+        ((androidx.lifecycle.MutableLiveData<Boolean>) vm.packageUninstalledLiveData()).setValue(Boolean.TRUE);
+        assertEquals(Collections.singletonList(Boolean.TRUE), firstObserver);
+
+        // Simulate activity recreation: a new observer attaches to the surviving ViewModel
+        androidx.lifecycle.LifecycleRegistry owner2Registry = new androidx.lifecycle.LifecycleRegistry(() -> null);
+        androidx.lifecycle.LifecycleOwner realOwner2 = () -> owner2Registry;
+        androidx.lifecycle.LifecycleRegistry realOwner2Reg = new androidx.lifecycle.LifecycleRegistry(realOwner2);
+        realOwner2Reg.setCurrentState(androidx.lifecycle.Lifecycle.State.RESUMED);
+        androidx.lifecycle.LifecycleOwner owner2 = () -> realOwner2Reg;
+
+        vm.packageUninstalledLiveData().observe(owner2, secondObserver::add);
+        assertTrue("Reinstall uninstall result must not replay to a recreated activity",
+                secondObserver.isEmpty());
+    }
+
     private static Intent registerFakeSystemConfirmActivity(Context context) {
         ComponentName component = new ComponentName("com.android.packageinstaller",
                 "com.android.packageinstaller.InstallStart");

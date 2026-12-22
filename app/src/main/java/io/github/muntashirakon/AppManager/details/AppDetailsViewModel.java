@@ -2158,10 +2158,10 @@ public class AppDetailsViewModel extends AndroidViewModel {
     @WorkerThread
     @GuardedBy("blockerLocker")
     private void loadActivities() {
-        refreshComponentCapabilities();
         synchronized (mActivityItems) {
             mActivityItems.clear();
             PackageInfo packageInfo = getPackageInfoInternal();
+            refreshComponentCapabilities();
             if (packageInfo == null || packageInfo.activities == null) {
                 mActivities.postValue(new ArrayList<>(mActivityItems));
                 return;
@@ -2208,10 +2208,10 @@ public class AppDetailsViewModel extends AndroidViewModel {
     @WorkerThread
     @GuardedBy("blockerLocker")
     private void loadServices() {
-        refreshComponentCapabilities();
         synchronized (mServiceItems) {
             mServiceItems.clear();
             PackageInfo packageInfo = getPackageInfoInternal();
+            refreshComponentCapabilities();
             if (packageInfo == null || packageInfo.services == null) {
                 // There are no services
                 mServices.postValue(Collections.emptyList());
@@ -2264,10 +2264,10 @@ public class AppDetailsViewModel extends AndroidViewModel {
     @WorkerThread
     @GuardedBy("blockerLocker")
     private void loadReceivers() {
-        refreshComponentCapabilities();
         synchronized (mReceiverItems) {
             mReceiverItems.clear();
             PackageInfo packageInfo = getPackageInfoInternal();
+            refreshComponentCapabilities();
             if (packageInfo == null || packageInfo.receivers == null) {
                 // There are no receivers
                 mReceivers.postValue(Collections.emptyList());
@@ -2357,10 +2357,10 @@ public class AppDetailsViewModel extends AndroidViewModel {
     @WorkerThread
     @GuardedBy("blockerLocker")
     private void loadProviders() {
-        refreshComponentCapabilities();
         synchronized (mProviderItems) {
             mProviderItems.clear();
             PackageInfo packageInfo = getPackageInfoInternal();
+            refreshComponentCapabilities();
             if (packageInfo == null || packageInfo.providers == null) {
                 // There are no providers
                 mProviders.postValue(Collections.emptyList());

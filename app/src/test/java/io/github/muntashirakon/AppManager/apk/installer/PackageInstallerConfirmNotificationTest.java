@@ -4,6 +4,7 @@ package io.github.muntashirakon.AppManager.apk.installer;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
@@ -119,19 +120,63 @@ public class PackageInstallerConfirmNotificationTest {
 
     @Test
     public void directStartActivityFailureFallsBackToNonSilentConfirmNotification() {
+        final boolean[] startActivityAttempted = {false};
         android.content.ContextWrapper throwingContext = new android.content.ContextWrapper(mContext) {
             @Override
             public void startActivity(Intent intent) {
+                startActivityAttempted[0] = true;
                 throw new SecurityException("BAL blocked");
             }
         };
-        PackageInstallerBroadcastReceiver receiver = new PackageInstallerBroadcastReceiver();
+        PackageInstallerBroadcastReceiver receiver = new PackageInstallerBroadcastReceiver() {
+            @Override
+            boolean isAppInForeground() {
+                return true;
+            }
+        };
         receiver.setPackageName("com.example.app");
         receiver.setAppLabel("Example");
         receiver.onReceive(throwingContext, pendingUserAction(installConfirmationResolvingToSystem(), 11));
 
+        assertTrue("Expected direct startActivity() to be attempted when app is in foreground",
+                startActivityAttempted[0]);
         assertEquals("Confirmation notification must still be posted when direct launch fails",
                 1, mNotifications.size());
+        Notification posted = mNotifications.getAllNotifications().get(0);
+        assertEquals("Fallback notification after failed direct launch must not be silent",
+                androidx.core.app.NotificationCompat.GROUP_ALERT_ALL,
+                androidx.core.app.NotificationCompat.getGroupAlertBehavior(posted));
+        assertNotEquals("Fallback notification after failed direct launch must not use silent group",
+                "silent", posted.getGroup());
+    }
+
+    @Test
+    public void directStartActivitySuccessPostsSilentConfirmNotification() {
+        final boolean[] startActivityCalled = {false};
+        android.content.ContextWrapper capturingContext = new android.content.ContextWrapper(mContext) {
+            @Override
+            public void startActivity(Intent intent) {
+                startActivityCalled[0] = true;
+            }
+        };
+        PackageInstallerBroadcastReceiver receiver = new PackageInstallerBroadcastReceiver() {
+            @Override
+            boolean isAppInForeground() {
+                return true;
+            }
+        };
+        receiver.setPackageName("com.example.app");
+        receiver.setAppLabel("Example");
+        receiver.onReceive(capturingContext, pendingUserAction(installConfirmationResolvingToSystem(), 12));
+
+        assertTrue("Expected direct startActivity() when app is in foreground", startActivityCalled[0]);
+        assertEquals(1, mNotifications.size());
+        Notification posted = mNotifications.getAllNotifications().get(0);
+        assertEquals("Notification after successful direct launch should be silent",
+                "silent", posted.getGroup());
+        assertEquals("Notification after successful direct launch should alert summary only",
+                androidx.core.app.NotificationCompat.GROUP_ALERT_SUMMARY,
+                androidx.core.app.NotificationCompat.getGroupAlertBehavior(posted));
     }
 
     @Test

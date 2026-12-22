@@ -81,7 +81,8 @@ public class PackageInstallerViewModel extends AndroidViewModel {
     @Nullable
     private Future<?> mPackageInfoResult;
     private final LoadLiveData mPackageInfoLiveData = new LoadLiveData();
-    private final MutableLiveData<Boolean> mPackageUninstalledLiveData = new MutableLiveData<>();
+    // One-shot event: recreating the activity after an uninstall must not replay install() or failure.
+    private final SingleLiveEvent<Boolean> mPackageUninstalledLiveData = new SingleLiveEvent<>();
     // An event: it must not show again when the screen is recreated
     private final SingleLiveEvent<String> mSignerPinRefusalLiveData = new SingleLiveEvent<>();
     private final Set<String> mSelectedSplits = new HashSet<>();

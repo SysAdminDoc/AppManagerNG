@@ -89,8 +89,28 @@ public class PackageInstallerService extends ForegroundService {
         super(TAG);
     }
 
+    public static final class FinishedResult {
+        public final String packageName;
+        public final int status;
+        @Nullable
+        public final String blockingPackage;
+        @Nullable
+        public final String statusMessage;
+
+        FinishedResult(String packageName, int status, @Nullable String blockingPackage,
+                       @Nullable String statusMessage) {
+            this.packageName = packageName;
+            this.status = status;
+            this.blockingPackage = blockingPackage;
+            this.statusMessage = statusMessage;
+        }
+    }
+
     @Nullable
     private OnInstallFinished mOnInstallFinished;
+    private volatile boolean mInstallActive;
+    @Nullable
+    private volatile FinishedResult mLastUnobservedResult;
     private NotificationProgressHandler mProgressHandler;
     private NotificationInfo mNotificationInfo;
     private PowerManager.WakeLock mWakeLock;
@@ -190,6 +210,16 @@ public class PackageInstallerService extends ForegroundService {
         if (apkQueueItem == null) {
             return;
         }
+        mInstallActive = true;
+        mLastUnobservedResult = null;
+        try {
+            handleInstallIntent(apkQueueItem);
+        } finally {
+            mInstallActive = false;
+        }
+    }
+
+    private void handleInstallIntent(@NonNull ApkQueueItem apkQueueItem) {
         InstallerOptions options = apkQueueItem.getInstallerOptions() != null
                 ? apkQueueItem.getInstallerOptions()
                 : InstallerOptions.getDefault();
@@ -388,6 +418,23 @@ public class PackageInstallerService extends ForegroundService {
         super.onDestroy();
     }
 
+    public boolean isInstallActive() {
+        return mInstallActive;
+    }
+
+    @Nullable
+    public FinishedResult consumeLastUnobservedResult(@Nullable String expectedPackageName) {
+        FinishedResult result = mLastUnobservedResult;
+        if (result == null) {
+            return null;
+        }
+        if (expectedPackageName == null || expectedPackageName.equals(result.packageName)) {
+            mLastUnobservedResult = null;
+            return result;
+        }
+        return null;
+    }
+
     public void setOnInstallFinished(@Nullable OnInstallFinished onInstallFinished) {
         this.mOnInstallFinished = onInstallFinished;
     }
@@ -430,9 +477,13 @@ public class PackageInstallerService extends ForegroundService {
             ThreadUtils.postOnMainThread(() -> {
                 if (mOnInstallFinished != null) {
                     mOnInstallFinished.onFinished(packageName, status, blockingPackage, statusMessage);
+                } else {
+                    mLastUnobservedResult = new FinishedResult(packageName, status, blockingPackage, statusMessage);
+                    sendNotification(packageName, status, appLabel, blockingPackage, statusMessage);
                 }
             });
         } else {
+            mLastUnobservedResult = new FinishedResult(packageName, status, blockingPackage, statusMessage);
             sendNotification(packageName, status, appLabel, blockingPackage, statusMessage);
         }
     }

@@ -254,6 +254,7 @@ public class SettingsActivity extends BaseActivity implements PreferenceFragment
         FragmentManager fragmentManager = getSupportFragmentManager();
         Bundle args = pref.getExtras();
         Fragment fragment = fragmentManager.getFragmentFactory().instantiate(getClassLoader(), pref.getFragment());
+        String unavailableChildKey = null;
         if (fragment instanceof PreferenceFragment) {
             // Inject dual pane mode
             args.putBoolean(PreferenceFragment.PREF_SECONDARY, mDualPaneMode);
@@ -262,6 +263,8 @@ public class SettingsActivity extends BaseActivity implements PreferenceFragment
             if (subKey != null && Objects.equals(pref.getKey(), getKey(mLevel))) {
                 args.putString(PreferenceFragment.PREF_KEY, subKey);
             }
+        } else if (followingPath && Objects.equals(pref.getKey(), getKey(mLevel))) {
+            unavailableChildKey = getKey(mLevel + 1);
         }
         // Every page saves its key, plain fragments too (Mode of operation, the language list),
         // or a recreate reopens the page before it
@@ -271,6 +274,9 @@ public class SettingsActivity extends BaseActivity implements PreferenceFragment
                 mSavedKeys.save(mLevel, pref.getKey());
             } else {
                 mSavedKeys.pick(mLevel, pref.getKey());
+            }
+            if (unavailableChildKey != null) {
+                mSavedKeys.truncateFrom(mLevel + 1);
             }
         }
         fragment.setArguments(args);
@@ -284,6 +290,9 @@ public class SettingsActivity extends BaseActivity implements PreferenceFragment
         transaction
                 .replace(mDualPaneMode ? R.id.secondary_layout : R.id.main_layout, fragment)
                 .commit();
+        if (unavailableChildKey != null) {
+            reportUnavailableSetting(unavailableChildKey);
+        }
         return true;
     }
 

@@ -367,6 +367,14 @@ public class SettingsActivityRecreateTest {
 
         assertShows(R.id.main_layout, MainPreferences.class);
         assertEquals("guided_mode", mController.get().getLastUnavailableKey());
+
+        // Non-PreferenceFragment screen followed by an extra child segment
+        mController.get().onNewIntent(
+                SettingsActivity.getSettingsIntent(context, "mode_of_operations", "nonexistent_child"));
+        idle();
+
+        assertShows(R.id.main_layout, ModeOfOpsPreference.class);
+        assertEquals("nonexistent_child", mController.get().getLastUnavailableKey());
     }
 
     /**
