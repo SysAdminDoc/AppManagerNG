@@ -71,6 +71,10 @@ public class ServerStatusChangeReceiver extends BroadcastReceiver {
 
         switch (action) {
             case ServerActions.ACTION_SERVER_STARTED:
+                if (!shouldAcceptServerBroadcast()) {
+                    Log.w(TAG, "Ignoring %s for uid %d in mode %s.", action, uid, Ops.getMode());
+                    return;
+                }
                 // Server was started for the first time
                 // setWorkingUid publishes to Ops.getWorkingUidLiveData(), which is what a status
                 // surface observes; no separate broadcast is needed for the UI to follow along.
@@ -85,6 +89,10 @@ public class ServerStatusChangeReceiver extends BroadcastReceiver {
                 ThreadUtils.postOnBackgroundThread(LocalServer::die);
                 break;
             case ServerActions.ACTION_SERVER_CONNECTED:
+                if (!shouldAcceptServerBroadcast()) {
+                    Log.w(TAG, "Ignoring %s for uid %d in mode %s.", action, uid, Ops.getMode());
+                    return;
+                }
                 // Server was connected with App Manager
                 Ops.setWorkingUid(uid);
                 break;
@@ -93,6 +101,30 @@ public class ServerStatusChangeReceiver extends BroadcastReceiver {
                 Ops.setWorkingUid(Process.myUid());
                 break;
         }
+    }
+
+    private static boolean shouldAcceptServerBroadcast() {
+        return shouldAcceptServerBroadcast(Ops.getMode(), Ops.isAdb(), Ops.isDirectRoot(), Ops.isShizuku());
+    }
+
+    /**
+     * Only Auto (before direct root or Shizuku is active) and ADB modes may bind on a LocalServer
+     * broadcast; No-root, Root, and Shizuku ignore stale broadcasts from an earlier ADB server.
+     */
+    @VisibleForTesting
+    public static boolean shouldAcceptServerBroadcast(@NonNull String configuredMode,
+                                                      boolean activeAdb,
+                                                      boolean activeDirectRoot,
+                                                      boolean activeShizuku) {
+        if (activeDirectRoot || activeShizuku) {
+            return false;
+        }
+        if (activeAdb) {
+            return true;
+        }
+        return Ops.MODE_AUTO.equals(configuredMode)
+                || Ops.MODE_ADB_WIFI.equals(configuredMode)
+                || Ops.MODE_ADB_OVER_TCP.equals(configuredMode);
     }
 
     @VisibleForTesting
@@ -145,7 +177,9 @@ public class ServerStatusChangeReceiver extends BroadcastReceiver {
     }
 
     private static boolean isStale(int generation) {
-        return generation != sServerStartGeneration.get() || Thread.currentThread().isInterrupted();
+        return generation != sServerStartGeneration.get()
+                || !shouldAcceptServerBroadcast()
+                || Thread.currentThread().isInterrupted();
     }
 
     @VisibleForTesting

@@ -96,6 +96,20 @@ public class LocalServices {
                 && sShizukuFileSystemServiceConnectionWrapper.isBinderActive());
     }
 
+    /**
+     * Returns the UID of the currently bound {@link IAMService}, or {@link Process#myUid()} when
+     * no service is bound. Used internally by {@link Ops} during mode transitions before privilege
+     * flags reflect the newly discovered server.
+     */
+    @AnyThread
+    public static int getBoundUid() {
+        try {
+            return getAmService().getUid();
+        } catch (RemoteException e) {
+            return Process.myUid();
+        }
+    }
+
     private static boolean activeServicesAlive() {
         if (Ops.isShizuku()) {
             return sShizukuAMServiceConnectionWrapper.isBinderActive()
@@ -198,7 +212,29 @@ public class LocalServices {
             sShizukuFileSystemServiceConnectionWrapper.stopDaemon();
         }
         Ops.setWorkingUid(Process.myUid());
+        dropRemoteProcessesSync();
+        io.github.muntashirakon.AppManager.users.Users.clearCache();
         sState.postValue(false);
+    }
+
+    private static void dropRemoteProcessesSync() {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            RootService.dropAllRemoteProcesses();
+            return;
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        ThreadUtils.postOnMainThread(() -> {
+            try {
+                RootService.dropAllRemoteProcesses();
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @MainThread
@@ -216,6 +252,8 @@ public class LocalServices {
             sShizukuFileSystemServiceConnectionWrapper.unbindService();
         }
         Ops.setWorkingUid(Process.myUid());
+        RootService.dropAllRemoteProcesses();
+        io.github.muntashirakon.AppManager.users.Users.clearCache();
         sState.postValue(false);
     }
 

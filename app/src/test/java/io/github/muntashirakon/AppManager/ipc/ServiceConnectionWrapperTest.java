@@ -110,6 +110,28 @@ public class ServiceConnectionWrapperTest {
         assertFalse(wrapper.isBinderActive());
     }
 
+    @Test
+    public void unbindServiceClearsBinderSetsStoppedAndDiscardsLateConnection() throws Exception {
+        ServiceConnectionWrapper wrapper = new ServiceConnectionWrapper(COMPONENT);
+        ServiceConnection connection = getServiceConnection(wrapper);
+        IBinder oldBinder = new Binder();
+        CountDownLatch watcher = new CountDownLatch(1);
+        setField(wrapper, "mIBinder", oldBinder);
+        setField(wrapper, "mServiceBoundWatcher", watcher);
+        assertTrue(wrapper.isBinderActive());
+
+        wrapper.unbindService();
+
+        assertNull("unbindService must clear cached binder", getField(wrapper, "mIBinder"));
+        assertFalse("unbindService must make isBinderActive() false", wrapper.isBinderActive());
+        assertEquals("unbindService must release any waiting bind latch", 0, watcher.getCount());
+
+        // A late onServiceConnected from the old remote must be discarded after unbindService
+        connection.onServiceConnected(COMPONENT, new Binder());
+        assertNull("Late binder after unbindService must not be kept", getField(wrapper, "mIBinder"));
+        assertFalse(wrapper.isBinderActive());
+    }
+
     private static ServiceConnection getServiceConnection(ServiceConnectionWrapper wrapper) throws Exception {
         return (ServiceConnection) getField(wrapper, "mServiceConnection");
     }

@@ -120,8 +120,16 @@ class ServiceConnectionWrapper {
 
     @MainThread
     public void unbindService() {
+        CountDownLatch watcher;
         synchronized (mServiceConnection) {
+            mStopped = true;
+            mIBinder = null;
+            watcher = mServiceBoundWatcher;
+            mServiceBoundWatcher = null;
             RootService.unbind(mServiceConnection);
+        }
+        if (watcher != null) {
+            watcher.countDown();
         }
     }
 

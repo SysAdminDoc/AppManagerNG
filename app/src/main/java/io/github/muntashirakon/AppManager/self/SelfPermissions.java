@@ -421,20 +421,23 @@ public class SelfPermissions {
     }
 
     public static boolean isShell() {
-        return Users.getSelfOrRemoteUid() == Ops.SHELL_UID;
+        return Ops.isPrivileged() && Users.getSelfOrRemoteUid() == Ops.SHELL_UID;
     }
 
     public static boolean isSystem() {
-        return Users.getSelfOrRemoteUid() == Ops.SYSTEM_UID;
+        return Ops.isPrivileged() && Users.getSelfOrRemoteUid() == Ops.SYSTEM_UID;
     }
 
     public static boolean isSystemOrRoot() {
+        if (!Ops.isPrivileged()) {
+            return false;
+        }
         int callingUid = Users.getSelfOrRemoteUid();
         return callingUid == Ops.ROOT_UID || callingUid == Ops.SYSTEM_UID;
     }
 
     public static boolean isSystemOrRootOrShell() {
-        return isSystemOrRootOrShell(Users.getSelfOrRemoteUid());
+        return Ops.isPrivileged() && isSystemOrRootOrShell(Users.getSelfOrRemoteUid());
     }
 
     private static boolean isSystemOrRootOrShell(int callingUid) {

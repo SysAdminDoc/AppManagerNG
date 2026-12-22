@@ -54,6 +54,7 @@ public class OpsNoRootInitTest {
     static final List<String> sCalls = new ArrayList<>();
     static boolean sServicesAlive;
     static boolean sServerHeld;
+    static int sBoundUid = Process.myUid();
 
     private final Context mContext = ApplicationProvider.getApplicationContext();
 
@@ -68,6 +69,7 @@ public class OpsNoRootInitTest {
         sCalls.clear();
         sServicesAlive = false;
         sServerHeld = false;
+        sBoundUid = Process.myUid();
     }
 
     @Test
@@ -104,6 +106,26 @@ public class OpsNoRootInitTest {
         assertEquals(Arrays.asList("LocalServices.stopServices", "LocalServer.closeIfConnected adb=true"), sCalls);
         assertFalse(LocalServices.alive());
         assertNoPrivilegedMode();
+    }
+
+    @Test
+    public void failedModeSwitchFallbackTearsDownHeldServicesAndServer() throws Exception {
+        // Simulates switching from ADB to Root when root is refused: catch-all fallback must
+        // stop held ADB services and close the held LocalServer instead of leaving them bound.
+        setOpsFlag("sIsAdb", true);
+        sServicesAlive = true;
+        sServerHeld = true;
+        sBoundUid = Ops.SHELL_UID;
+
+        int status = Ops.init(mContext, true, Ops.MODE_ROOT);
+
+        assertEquals(Ops.STATUS_FAILURE, status);
+        assertTrue("Fallback must stop held services: " + sCalls, sCalls.contains("LocalServices.stopServices"));
+        assertTrue("Fallback must close held LocalServer: " + sCalls,
+                sCalls.contains("LocalServer.closeIfConnected adb=true"));
+        assertFalse(LocalServices.alive());
+        assertNoPrivilegedMode();
+        assertEquals(Process.myUid(), Ops.getWorkingUid());
     }
 
     @Test
@@ -244,6 +266,11 @@ public class OpsNoRootInitTest {
         @Implementation
         protected static boolean alive() {
             return sServicesAlive;
+        }
+
+        @Implementation
+        protected static int getBoundUid() {
+            return sServicesAlive ? sBoundUid : Process.myUid();
         }
 
         @Implementation

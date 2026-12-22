@@ -279,6 +279,9 @@ public final class Users {
 
     @IntRange(from = 0)
     public static int getSelfOrRemoteUid() {
+        if (!Ops.isPrivileged()) {
+            return Process.myUid();
+        }
         try {
             return LocalServices.getAmService().getUid();
         } catch (RemoteException e) {

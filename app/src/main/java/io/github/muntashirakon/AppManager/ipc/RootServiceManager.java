@@ -400,6 +400,7 @@ public class RootServiceManager implements Handler.Callback {
 
     public void unbind(@NonNull ServiceConnection conn) {
         enforceMainThread();
+        mPendingTasks.remove(conn);
 
         ConnectionRecord r = mConnections.remove(conn);
         if (r != null) {
@@ -455,7 +456,47 @@ public class RootServiceManager implements Handler.Callback {
         }
 
         onServiceStopped(key);
+        if (!hasRemainingServicesForHost(p)) {
+            mFlags &= ~(key.isDaemon() ? DAEMON_EN_ROUTE : REMOTE_EN_ROUTE);
+            p.binderDied();
+        }
         return null;
+    }
+
+    /**
+     * Stops every hosted service and drops cached remote-process references so the next bind
+     * launches a fresh process under the newly active mode instead of reusing a lingering one.
+     */
+    public void dropAllRemoteProcesses() {
+        enforceMainThread();
+        mPendingTasks.clear();
+        mFlags &= ~(REMOTE_EN_ROUTE | DAEMON_EN_ROUTE);
+        RemoteProcess remote = mRemote;
+        RemoteProcess daemon = mDaemon;
+        for (RemoteServiceRecord record : new ArrayList<>(mServices.values())) {
+            try {
+                record.host.mgr.stop(record.key.getName(), -1);
+            } catch (RemoteException e) {
+                Log.e(TAG, e.getMessage(), e);
+            }
+        }
+        if (remote != null) {
+            remote.binderDied();
+        }
+        if (daemon != null) {
+            daemon.binderDied();
+        }
+        mServices.clear();
+        mConnections.clear();
+    }
+
+    private boolean hasRemainingServicesForHost(@NonNull RemoteProcess host) {
+        for (RemoteServiceRecord record : mServices.values()) {
+            if (record.host == host) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

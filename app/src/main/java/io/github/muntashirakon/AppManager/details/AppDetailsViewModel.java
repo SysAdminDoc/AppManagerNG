@@ -2472,8 +2472,9 @@ public class AppDetailsViewModel extends AndroidViewModel {
      * Whether starting the service takes root, Shizuku or ADB, whatever the current mode is. The other route is the
      * app's own startService, so only the app's own permissions count; a bound server would answer for itself.
      */
+    @VisibleForTesting
     @WorkerThread
-    private static boolean serviceNeedsPrivilege(@NonNull ServiceInfo info, int userId) {
+    static boolean serviceNeedsPrivilege(@NonNull ServiceInfo info, int userId) {
         boolean hasPermission = info.permission != null && SelfPermissions.checkSelfPermission(info.permission);
         return ServiceActionUtils.needsPrivilegedDispatch(info.exported, info.permission, hasPermission, userId,
                 UserHandleHidden.myUserId());

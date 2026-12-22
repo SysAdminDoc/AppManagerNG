@@ -35,6 +35,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A rare crash in the tracker and library scanner is fixed. It happened when a scan was still running as the scanner closed.
 - Commands sent in root and ADB mode keep empty arguments and line breaks, and checking for root no longer crashes when no shell can start.
 - In root and ADB mode, AppManagerNG reconnects once when its privileged server dies under it, which One UI 8 does on waking from doze.
+- Switching between operation modes (such as ADB to Root or No-root, or falling back to No-root after a failed switch) now tears down lingering privileged services, ignores stale `SERVER_STARTED` broadcasts from older servers, and stops screens from treating a leftover server as active privilege.
 - Back closes the installer's prompts (install, reinstall and its warnings) the same way Cancel does. It used to do nothing, and it still does nothing while an install is running.
 - In No-root mode, leaving App Info before it finished loading could jam the app's shell. Backups, App Info and anything else that runs a command then waited forever until the app was force-stopped.
 - Playing audio in the background and waking the screen no longer crashes the audio process when WorkManager is not initialized there (issue #148).

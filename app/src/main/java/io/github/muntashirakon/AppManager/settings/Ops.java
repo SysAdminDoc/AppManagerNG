@@ -537,9 +537,19 @@ public class Ops {
                             LocalServer.getInstance().closeBgServer();
                         }
                     });
+                    if (LocalServices.alive() && LocalServices.getBoundUid() != ROOT_UID) {
+                        LocalServices.stopServices();
+                        io.github.muntashirakon.AppManager.ipc.RootService.terminateLingeringPrivProcessAsRoot();
+                    }
                     sIsSystem = sIsAdb = sIsShizuku = false;
                     sIsRoot = true;
                     LocalServices.bindServicesIfNotAlready();
+                    if (LocalServices.alive() && LocalServices.getBoundUid() != ROOT_UID) {
+                        // A lingering shell-owned :priv process answered the bind; tear it down and rebind as root.
+                        LocalServices.stopServices();
+                        io.github.muntashirakon.AppManager.ipc.RootService.terminateLingeringPrivProcessAsRoot();
+                        LocalServices.bindServices();
+                    }
                     return initPermissionsWithSuccess();
                 case MODE_SHIZUKU:
                     return initShizuku(context);
@@ -570,9 +580,17 @@ public class Ops {
             }
         } catch (Throwable e) {
             Log.e(TAG, e);
-            // Fallback to no-root mode for this session, this does not modify the user preference
+            // Fallback to no-root mode for this session, this does not modify the user preference.
+            // Tear down any privileged services/server left from a prior mode before clearing flags.
             ServerStatusChangeReceiver.cancelPendingServerStart();
+            if (LocalServices.alive()) {
+                LocalServices.stopServices();
+            }
+            LocalServer.closeIfConnected();
+            sDirectRoot = false;
             sIsAdb = sIsSystem = sIsRoot = sIsShizuku = false;
+            setWorkingUid(Process.myUid());
+            Users.clearCache();
             AdbFailure adbFailure = MODE_ADB_WIFI.equals(mode) || MODE_ADB_OVER_TCP.equals(mode)
                     ? recordAdbFailure(context, e, MODE_ADB_WIFI.equals(mode)) : null;
             int status = reportServerFailure(e, STATUS_FAILURE);
@@ -610,6 +628,8 @@ public class Ops {
         LocalServer.closeIfConnected();
         sDirectRoot = false;
         sIsAdb = sIsSystem = sIsRoot = sIsShizuku = false;
+        setWorkingUid(Process.myUid());
+        Users.clearCache();
         return STATUS_SUCCESS;
     }
 
@@ -642,17 +662,18 @@ public class Ops {
             sIsSystem = sIsAdb = false;
             sIsShizuku = false;
             if (LocalServices.alive()) {
-                if (Users.getSelfOrRemoteUid() == ROOT_UID) {
+                if (LocalServices.getBoundUid() == ROOT_UID) {
                     // Service is already running in root mode
                     return;
                 }
                 // Service is running in ADB/other mode, but we need root
                 LocalServices.stopServices();
+                io.github.muntashirakon.AppManager.ipc.RootService.terminateLingeringPrivProcessAsRoot();
             }
             try {
                 // Service is confirmed dead
                 LocalServices.bindServices();
-                if (LocalServices.alive() && Users.getSelfOrRemoteUid() == ROOT_UID) {
+                if (LocalServices.alive() && LocalServices.getBoundUid() == ROOT_UID) {
                     // Service is running in root
                     return;
                 }
@@ -701,7 +722,7 @@ public class Ops {
         if (LocalServices.alive()) {
             setDetectedMode(MODE_ADB_OVER_TCP, persistDetectedMode);
             sIsShizuku = false;
-            int uid = Users.getSelfOrRemoteUid();
+            int uid = LocalServices.getBoundUid();
             if (uid == ROOT_UID) {
                 sIsSystem = sIsAdb = false;
                 sIsRoot = true;

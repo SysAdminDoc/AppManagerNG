@@ -185,6 +185,32 @@ public abstract class RootService extends ContextWrapper {
         return RootServiceManager.getInstance().createStopTask(intent);
     }
 
+    /**
+     * Drops cached remote process references in {@link RootServiceManager} so a subsequent bind
+     * launches a fresh privileged process for the active mode.
+     */
+    @MainThread
+    public static void dropAllRemoteProcesses() {
+        RootServiceManager.getInstance().dropAllRemoteProcesses();
+    }
+
+    /**
+     * Best-effort root cleanup for a shell-owned {@code :priv:<user>} process left running by an
+     * earlier ADB session that ignored {@code RootService.stop}. Only runs when direct root is active.
+     */
+    public static void terminateLingeringPrivProcessAsRoot() {
+        if (!Ops.isDirectRoot()) {
+            return;
+        }
+        String processName = String.format(java.util.Locale.ROOT, "%s:priv:%d",
+                BuildConfig.APPLICATION_ID, android.os.Process.myUid() / 100000);
+        try {
+            Runner.runCommand(new String[]{"pkill", "-f", processName});
+        } catch (Throwable e) {
+            Log.w(TAG, "Could not terminate lingering priv process " + processName, e);
+        }
+    }
+
     private static Runnable asRunnable(Shell.Task task) {
         return () -> {
             try {
