@@ -56,6 +56,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Save APK no longer overwrites an existing file with the same name: when the existing file has the same SHA-256 it is kept without rewriting and a toast reports that the APK is already saved, and when the bytes differ a numbered copy (`name (2).apk`) is written alongside the original.
 - Background automation broadcasts blocked from starting a foreground service on Android 12+ now post an actionable notification naming the operation and target with a one-tap "Run now" action and battery-optimization guidance instead of silently dropping the request.
 - Permission Change Monitor now records granted dangerous permissions in snapshots (while still loading older snapshots), marks newly added permissions that arrived already granted without asking in both notifications and the App Change Feed, and adds a direct Revoke action to the alert.
+- Internet Access rules now record any UID that a failed firewall change may have left denied even if the saved rule was dropped, keep the INTERNET switch usable to lift it, and clear the leftover deny on the next `applyAll()` once a privileged mode is available.
 
 ### Security
 - Restoring a crafted backup can't write outside the app's folders, whether it tries with ".." entries, look-alike paths or symlinks that point elsewhere.

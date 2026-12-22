@@ -17,9 +17,16 @@ import androidx.work.ExistingWorkPolicy;
 import androidx.work.OneTimeWorkRequest;
 import androidx.work.WorkManager;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.compat.PackageManagerCompat;
@@ -47,6 +54,9 @@ public final class InternetAccess {
     /** A file in the app's files folder that exists while an internet rule may be saved. */
     @VisibleForTesting
     public static final String RULES_MARKER = "internet_rules";
+    /** UIDs whose firewall change failed while a deny may still be on them, pending cleanup on next applyAll. */
+    @VisibleForTesting
+    static final String PENDING_LIFT_FILE = "internet_pending_lift_uids";
 
     /** Firewall changes and the rule writes that go with them happen one at a time. */
     private static final Object LOCK = new Object();
@@ -150,7 +160,8 @@ public final class InternetAccess {
                 return true;
             }
             if (!saved) {
-                return false;
+                // Allow turning off a deny that a failed change may have left on this UID without a saved rule
+                return !inForce && holdsUid;
             }
             if (unavailable.reason == Unavailable.NO_PRIVILEGED_MODE
                     || unavailable.reason == Unavailable.NO_PERMISSION) {
@@ -166,7 +177,7 @@ public final class InternetAccess {
         public String describe(@NonNull Context context) {
             if (unavailable != null) {
                 String reason = unavailable.describe(context);
-                if (!saved) {
+                if (!saved && !holdsUid) {
                     return context.getString(R.string.internet_access_unavailable, reason);
                 }
                 if (holdsUid && (unavailable.reason == Unavailable.NO_PRIVILEGED_MODE
@@ -234,7 +245,7 @@ public final class InternetAccess {
             InternetFirewall firewall = sFirewall;
             Unavailable unavailable = firewall.check();
             if (rule == null) {
-                return new Status(false, false, true, false, unavailable);
+                return applyPendingLiftIfAny(packageName, userId, firewall, unavailable);
             }
             boolean blocked = rule.isBlocked();
             boolean holdsUid = rule.getUid() != InternetRule.NO_UID;
@@ -252,13 +263,17 @@ public final class InternetAccess {
             if (unavailable != null) {
                 return new Status(true, blocked, false, holdsUid, unavailable);
             }
+            int mayBeDeniedUid = InternetRule.NO_UID;
             try {
                 int uid = sUidResolver.getUid(packageName, userId);
                 int oldUid = rule.getUid();
                 if (oldUid != InternetRule.NO_UID && oldUid != uid
                         && findOtherBlockedRule(oldUid, packageName, userId) == null) {
                     // A reinstall moved the app to a new UID, which may now belong to some other app
+                    mayBeDeniedUid = oldUid;
                     firewall.setDenied(oldUid, false);
+                    removePendingLiftUid(oldUid);
+                    mayBeDeniedUid = InternetRule.NO_UID;
                 }
                 if (uid == InternetRule.NO_UID) {
                     if (blocked) {
@@ -276,6 +291,7 @@ public final class InternetAccess {
                         // A new wish was saved meanwhile, as by an import, and that one goes into force instead
                         return apply(packageName, userId);
                     }
+                    mayBeDeniedUid = uid;
                     try {
                         firewall.setDenied(uid, true);
                     } catch (RuntimeException | LinkageError e) {
@@ -283,6 +299,7 @@ public final class InternetAccess {
                         // mustn't claim it. A different old UID was either let go above or is held by another
                         // blocked rule, so this rule drops it too, and allowing the app again just drops the rule.
                         // A dead privileged mode (RemoteException) leaves the UID on, as the deny may have gone in.
+                        mayBeDeniedUid = oldUid == uid ? uid : InternetRule.NO_UID;
                         replaceIfUnchanged(held, rule.withUid(oldUid == uid ? uid : InternetRule.NO_UID));
                         throw e;
                     }
@@ -293,7 +310,9 @@ public final class InternetAccess {
                         replaceIfUnchanged(rule, rule.withUid(uid));
                         return new Status(true, false, false, true, new Unavailable(Unavailable.SHARED_UID, sharer));
                     }
+                    mayBeDeniedUid = uid;
                     firewall.setDenied(uid, false);
+                    removePendingLiftUid(uid);
                 }
                 boolean denied = firewall.isDenied(uid);
                 if (denied != blocked) {
@@ -310,16 +329,17 @@ public final class InternetAccess {
             } catch (SecurityException e) {
                 Log.w(TAG, "The firewall refused a change for %s", e, packageName);
                 Unavailable now = firewall.check();
-                return failedStatus(packageName, userId, now != null ? now
+                return failedStatus(packageName, userId, mayBeDeniedUid, now != null ? now
                         : new Unavailable(Unavailable.NO_PERMISSION, e.getMessage()));
             } catch (RemoteException e) {
                 Log.w(TAG, "The privileged mode went away while changing %s", e, packageName);
-                return failedStatus(packageName, userId,
+                return failedStatus(packageName, userId, mayBeDeniedUid,
                         new Unavailable(Unavailable.NO_PRIVILEGED_MODE, e.getMessage()));
             } catch (RuntimeException | LinkageError e) {
                 // LinkageError: a ROM without the hidden firewall calls
                 Log.w(TAG, "The firewall failed for %s", e, packageName);
-                return failedStatus(packageName, userId, new Unavailable(Unavailable.PLATFORM, e.getMessage()));
+                return failedStatus(packageName, userId, mayBeDeniedUid,
+                        new Unavailable(Unavailable.PLATFORM, e.getMessage()));
             }
         }
     }
@@ -339,6 +359,8 @@ public final class InternetAccess {
                     }
                 }
             }
+            liftPendingUids();
+            forgetMarkerIfNoRules();
         }
     }
 
@@ -417,7 +439,7 @@ public final class InternetAccess {
         synchronized (LOCK) {
             Context context = ContextUtils.getContext();
             File marker = new File(context.getFilesDir(), RULES_MARKER);
-            if (marker.exists() && !hasAnyRule() && marker.delete()) {
+            if (marker.exists() && !hasAnyRule() && readPendingLiftUids().isEmpty() && marker.delete()) {
                 rescheduleAppChangeSync(context);
             }
         }
@@ -449,6 +471,9 @@ public final class InternetAccess {
 
     @WorkerThread
     public static boolean hasAnyRule() {
+        if (!readPendingLiftUids().isEmpty()) {
+            return true;
+        }
         for (String packageName : ComponentUtils.getAllPackagesWithRules(ContextUtils.getContext())) {
             if (!readRules(packageName).isEmpty()) {
                 return true;
@@ -475,16 +500,157 @@ public final class InternetAccess {
                 .build();
     }
 
+    @NonNull
+    private static Status applyPendingLiftIfAny(@NonNull String packageName, @UserIdInt int userId,
+                                                @NonNull InternetFirewall firewall,
+                                                @Nullable Unavailable unavailable) {
+        Set<Integer> pendingUids = readPendingLiftUids();
+        if (pendingUids.isEmpty()) {
+            return new Status(false, false, true, false, unavailable);
+        }
+        int uid;
+        try {
+            uid = sUidResolver.getUid(packageName, userId);
+        } catch (RemoteException | RuntimeException e) {
+            return new Status(false, false, true, false, unavailable);
+        }
+        if (uid == InternetRule.NO_UID || !pendingUids.contains(uid)) {
+            return new Status(false, false, true, false, unavailable);
+        }
+        if (unavailable != null) {
+            return new Status(false, false, false, true, unavailable);
+        }
+        String sharer = findOtherBlockedRule(uid, packageName, userId);
+        if (sharer != null) {
+            removePendingLiftUid(uid);
+            return new Status(false, false, true, false, null);
+        }
+        try {
+            firewall.setDenied(uid, false);
+            removePendingLiftUid(uid);
+            forgetMarkerIfNoRules();
+            return new Status(false, false, true, false, null);
+        } catch (SecurityException e) {
+            Unavailable now = firewall.check();
+            return new Status(false, false, false, true,
+                    now != null ? now : new Unavailable(Unavailable.NO_PERMISSION, e.getMessage()));
+        } catch (RemoteException e) {
+            return new Status(false, false, false, true,
+                    new Unavailable(Unavailable.NO_PRIVILEGED_MODE, e.getMessage()));
+        } catch (RuntimeException | LinkageError e) {
+            return new Status(false, false, false, true,
+                    new Unavailable(Unavailable.PLATFORM, e.getMessage()));
+        }
+    }
+
+    private static void liftPendingUids() {
+        Set<Integer> pendingUids = readPendingLiftUids();
+        if (pendingUids.isEmpty()) {
+            return;
+        }
+        InternetFirewall firewall = sFirewall;
+        if (firewall.check() != null) {
+            return;
+        }
+        Set<Integer> remaining = new LinkedHashSet<>(pendingUids);
+        for (int uid : pendingUids) {
+            if (findOtherBlockedRule(uid, "", -1) != null) {
+                remaining.remove(uid);
+                continue;
+            }
+            try {
+                firewall.setDenied(uid, false);
+                remaining.remove(uid);
+            } catch (RemoteException | RuntimeException | LinkageError e) {
+                Log.w(TAG, "Could not lift leftover internet deny on uid %d", e, uid);
+            }
+        }
+        writePendingLiftUids(remaining);
+    }
+
+    private static void recordPendingLiftUid(int uid) {
+        if (uid == InternetRule.NO_UID) {
+            return;
+        }
+        Set<Integer> uids = readPendingLiftUids();
+        if (uids.add(uid)) {
+            writePendingLiftUids(uids);
+            noteRuleSaved();
+        }
+    }
+
+    private static void removePendingLiftUid(int uid) {
+        if (uid == InternetRule.NO_UID) {
+            return;
+        }
+        Set<Integer> uids = readPendingLiftUids();
+        if (uids.remove(uid)) {
+            writePendingLiftUids(uids);
+        }
+    }
+
+    @NonNull
+    @VisibleForTesting
+    static Set<Integer> readPendingLiftUids() {
+        Set<Integer> uids = new LinkedHashSet<>();
+        File file = new File(ContextUtils.getContext().getFilesDir(), PENDING_LIFT_FILE);
+        if (!file.exists()) {
+            return uids;
+        }
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                new FileInputStream(file), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) continue;
+                try {
+                    int uid = Integer.parseInt(trimmed);
+                    if (uid >= 0) {
+                        uids.add(uid);
+                    }
+                } catch (NumberFormatException ignore) {
+                }
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "Could not read pending internet lift UIDs.", e);
+        }
+        return uids;
+    }
+
+    private static void writePendingLiftUids(@NonNull Set<Integer> uids) {
+        File file = new File(ContextUtils.getContext().getFilesDir(), PENDING_LIFT_FILE);
+        if (uids.isEmpty()) {
+            if (file.exists() && !file.delete()) {
+                Log.w(TAG, "Could not remove empty pending internet lift UIDs file.");
+            }
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int uid : uids) {
+            sb.append(uid).append('\n');
+        }
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            Log.w(TAG, "Could not save pending internet lift UIDs.", e);
+        }
+    }
+
     /**
      * Where the app stands after a failed change, read from the rule saved now. A failed block may already have taken
      * its UID back off the rule, and something else, such as an import, may have changed or dropped the rule.
      */
     @NonNull
-    private static Status failedStatus(@NonNull String packageName, @UserIdInt int userId,
+    private static Status failedStatus(@NonNull String packageName, @UserIdInt int userId, int mayBeDeniedUid,
                                        @NonNull Unavailable unavailable) {
         InternetRule rule = readRule(packageName, userId);
         if (rule == null) {
-            // Nothing is saved, but the change failed, so a deny may still be on the app's UID
+            if (mayBeDeniedUid != InternetRule.NO_UID) {
+                // Nothing is saved, but a deny may have reached the UID: record it so applyAll() lifts it
+                // once a privileged mode is up, and keep the switch usable to clear it.
+                recordPendingLiftUid(mayBeDeniedUid);
+                return new Status(false, false, false, true, unavailable);
+            }
             return new Status(false, false, false, false, unavailable);
         }
         return new Status(true, rule.isBlocked(), false, rule.getUid() != InternetRule.NO_UID, unavailable);

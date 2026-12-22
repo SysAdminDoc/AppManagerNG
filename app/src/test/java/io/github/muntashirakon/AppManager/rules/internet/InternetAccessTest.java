@@ -102,6 +102,10 @@ public class InternetAccessTest {
         if (marker.exists()) {
             assertTrue(marker.delete());
         }
+        File pendingLift = new File(ContextUtils.getContext().getFilesDir(), InternetAccess.PENDING_LIFT_FILE);
+        if (pendingLift.exists()) {
+            assertTrue(pendingLift.delete());
+        }
     }
 
     @Test
@@ -737,7 +741,67 @@ public class InternetAccessTest {
         assertNull(savedRule(APP, 0));
         assertFalse(status.saved);
         assertFalse(status.inForce);
+        assertTrue(status.holdsUid);
+        assertTrue("Switch must stay usable to lift a leftover deny", status.canChange());
         assertEquals(Unavailable.NO_PRIVILEGED_MODE, status.unavailable.reason);
+        assertEquals(Collections.singleton(APP_UID), InternetAccess.readPendingLiftUids());
+    }
+
+    @Test
+    public void aDenyLeftByAFailedChangeIsRecordedAndLiftedOnNextApplyAll() {
+        // Simulate a deny reaching the kernel just before the binder dies, with the rule dropped
+        mFirewall.beforeChange = () -> {
+            mFirewall.denied.add(APP_UID);
+            try (ComponentsBlocker cb = ComponentsBlocker.getMutableInstance(APP, 0)) {
+                cb.deleteInternetRule(0);
+            }
+        };
+        mFirewall.remoteFailure = true;
+
+        InternetAccess.Status failed = InternetAccess.setBlocked(APP, 0, true);
+
+        assertNull(savedRule(APP, 0));
+        assertFalse(failed.inForce);
+        assertTrue(failed.holdsUid);
+        assertTrue("Switch must stay usable to turn the block off", failed.canChange());
+        assertEquals(Collections.singleton(APP_UID), mFirewall.denied);
+        assertEquals(Collections.singleton(APP_UID), InternetAccess.readPendingLiftUids());
+        assertTrue(InternetAccess.hasAnyRule());
+
+        // Privileged mode comes back and applyAll runs
+        mFirewall.beforeChange = null;
+        mFirewall.remoteFailure = false;
+        InternetAccess.applyAll();
+
+        assertTrue("applyAll must lift the recorded leftover deny", mFirewall.denied.isEmpty());
+        assertTrue(InternetAccess.readPendingLiftUids().isEmpty());
+        assertFalse(InternetAccess.hasAnyRule());
+        assertFalse(InternetAccess.mightHaveRules(ContextUtils.getContext()));
+    }
+
+    @Test
+    public void turningBlockOffLiftsLeftoverDenyRecordedAfterFailedChange() {
+        mFirewall.beforeChange = () -> {
+            mFirewall.denied.add(APP_UID);
+            try (ComponentsBlocker cb = ComponentsBlocker.getMutableInstance(APP, 0)) {
+                cb.deleteInternetRule(0);
+            }
+        };
+        mFirewall.remoteFailure = true;
+
+        InternetAccess.Status failed = InternetAccess.setBlocked(APP, 0, true);
+        assertTrue(failed.canChange());
+        assertEquals(Collections.singleton(APP_UID), mFirewall.denied);
+
+        mFirewall.beforeChange = null;
+        mFirewall.remoteFailure = false;
+        InternetAccess.Status cleared = InternetAccess.setBlocked(APP, 0, false);
+
+        assertFalse(cleared.saved);
+        assertTrue(cleared.inForce);
+        assertFalse(cleared.holdsUid);
+        assertTrue(mFirewall.denied.isEmpty());
+        assertTrue(InternetAccess.readPendingLiftUids().isEmpty());
     }
 
     @Test
