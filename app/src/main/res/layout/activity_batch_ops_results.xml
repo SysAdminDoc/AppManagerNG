@@ -163,6 +163,17 @@
                         app:icon="@drawable/ic_trash_can"
                         app:iconGravity="textStart" />
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/action_freeze_fallback"
+                        style="@style/Widget.AppTheme.Button.FilledTonalButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/padding_small"
+                        android:text="@string/batch_results_freeze_instead"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_snowflake"
+                        app:iconGravity="textStart" />
+
                 </androidx.appcompat.widget.LinearLayoutCompat>
 
             </com.google.android.material.card.MaterialCardView>

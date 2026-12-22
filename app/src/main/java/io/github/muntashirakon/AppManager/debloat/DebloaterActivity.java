@@ -719,6 +719,9 @@ public class DebloaterActivity extends BaseActivity implements MultiSelectionVie
                 ? R.string.rootless_debloat_confirmation_oem_footer
                 : R.string.rootless_debloat_confirmation_footer));
         if (usesPmUninstall) {
+            if (RootlessDebloat.effectiveSdkInt() >= RootlessDebloat.ANDROID_17_API_LEVEL) {
+                message.append("\n\n").append(getString(R.string.rootless_debloat_android17_note));
+            }
             message.append("\n\n").append(getString(R.string.debloat_rollback_hint));
         }
         return message.toString();

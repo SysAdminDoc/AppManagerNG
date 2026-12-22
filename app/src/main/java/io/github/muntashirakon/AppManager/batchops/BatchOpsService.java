@@ -70,6 +70,14 @@ public class BatchOpsService extends ForegroundService {
      */
     public static final String EXTRA_WARNINGS = "EXTRA_WARNINGS";
     /**
+     * Packages whose shell uninstall was refused on Android 17+ so results can offer Freeze instead.
+     */
+    public static final String EXTRA_FREEZE_FALLBACK_PACKAGES = "EXTRA_FREEZE_FALLBACK_PACKAGES";
+    /**
+     * Matching user IDs for {@link #EXTRA_FREEZE_FALLBACK_PACKAGES}.
+     */
+    public static final String EXTRA_FREEZE_FALLBACK_USERS = "EXTRA_FREEZE_FALLBACK_USERS";
+    /**
      * Boolean value to describe whether a reboot is required.
      */
     public static final String EXTRA_REQUIRES_RESTART = "requires_restart";
@@ -394,6 +402,12 @@ public class BatchOpsService extends ForegroundService {
                 ArrayList<String> warnings = opResult.getWarnings();
                 if (!warnings.isEmpty()) {
                     intent.putStringArrayListExtra(EXTRA_WARNINGS, warnings);
+                }
+                if (opResult.hasFreezeFallbackTargets()) {
+                    intent.putStringArrayListExtra(EXTRA_FREEZE_FALLBACK_PACKAGES,
+                            opResult.getFreezeFallbackPackages());
+                    intent.putIntegerArrayListExtra(EXTRA_FREEZE_FALLBACK_USERS,
+                            opResult.getFreezeFallbackUsers());
                 }
                 IntentCompat.putWrappedParcelableExtra(intent, EXTRA_QUEUE_ITEM, queueItem);
                 PendingIntent pendingIntent = PendingIntentCompat.getActivity(this, 0, intent,

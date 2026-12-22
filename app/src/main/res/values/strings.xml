@@ -1523,6 +1523,8 @@
     <string name="batch_results_retry_confirm_title">Retry failed apps?</string>
     <string name="batch_results_retry_confirm_body">Retries %1$s for %2$s. Apps that already completed are not included.</string>
     <string name="batch_results_retry_started">Retry started for failed apps.</string>
+    <string name="batch_results_freeze_instead">Freeze refused apps instead</string>
+    <string name="batch_results_freeze_fallback_started">Freezing refused apps instead.</string>
     <string name="batch_results_guidance_title">Recommended next step</string>
     <string name="batch_results_guidance_destructive">Completed apps may already have changed. Confirm you have a backup or rollback path before retrying the failed apps.</string>
     <string name="batch_results_guidance_backup_restore">Review the log and operation history before retrying. Confirm the backup set is available and readable.</string>
@@ -4407,6 +4409,9 @@
     <string name="rootless_debloat_confirmation_risky_examples">Review first: %1$s.</string>
     <string name="rootless_debloat_confirmation_footer">This removes apps from the selected user profile. System packages can usually be restored later with Install existing if the base APK remains on the device.</string>
     <string name="rootless_debloat_confirmation_oem_footer">OEM-safe actions remove eligible apps and freeze OEM-protected apps instead. Choose Remove for user only if you explicitly want to bypass the safer fallback.</string>
+    <string name="rootless_debloat_android17_note">Android 17 may refuse shell removal for system apps without root. Any refused apps will stay failed (not counted as removed) with a Freeze fallback offered on the result.</string>
+    <string name="rootless_debloat_refused_freeze_warning">%1$s (user %2$d): Android refused shell removal of this system app. Use Freeze instead.</string>
+    <string name="rootless_debloat_disable_fallback_suspend_warning">%1$s (user %2$d): Android refused Disable in shell mode, so Suspend was applied instead.</string>
     <string name="debloat_critical_package_confirm_title">Critical system package selected</string>
     <plurals name="debloat_critical_package_confirm_message">
         <item quantity="one">%1$d selected app is part of Android, Google Play services, vendor telephony, location, or AppManagerNG itself: %2$s.\n\nContinuing can break phone, location, package management, or recovery access for this user.</item>

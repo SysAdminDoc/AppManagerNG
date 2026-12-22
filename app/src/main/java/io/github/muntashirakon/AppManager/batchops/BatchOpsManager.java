@@ -671,6 +671,7 @@ public class BatchOpsManager {
     private Result opFreeze(@NonNull BatchOpsInfo info) {
         BatchFreezeOptions options = (BatchFreezeOptions) Objects.requireNonNull(info.options);
         List<UserPackagePair> failedPackages = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
         float lastProgress = mProgressHandler != null ? mProgressHandler.getLastProgress() : 0;
         int max = info.size();
         UserPackagePair pair;
@@ -686,7 +687,16 @@ public class BatchOpsManager {
             MutationRecorder.Pending image = mRecorder.begin(pair.getPackageName(), pair.getUserId(),
                     MutationState.KIND_FREEZE, "", MutationState.requestedFreezeValue(type));
             try {
-                FreezeUtils.freeze(pair.getPackageName(), pair.getUserId(), type);
+                int appliedType = RootlessDebloat.freezeWithDisableToSuspendFallback(
+                        pair.getPackageName(), pair.getUserId(), type);
+                if (appliedType != type) {
+                    image.setRequestedValue(MutationState.requestedFreezeValue(appliedType));
+                    String fallbackNote = ContextUtils.getContext().getString(
+                            R.string.rootless_debloat_disable_fallback_suspend_warning,
+                            pair.getPackageName(), pair.getUserId());
+                    warnings.add(fallbackNote);
+                    log("====> op=ADVANCED_FREEZE, pkg=" + pair + ", disable refused, suspended instead");
+                }
             } catch (Exception e) {
                 failed = true;
                 log("====> op=ADVANCED_FREEZE, pkg=" + pair + ", type = " + type, e);
@@ -699,12 +709,15 @@ public class BatchOpsManager {
             image.finish(!failed);
             recordTargetFinished(pair, failed);
         }
-        return new Result(failedPackages);
+        Result result = new Result(failedPackages);
+        result.addWarnings(warnings);
+        return result;
     }
 
     @NonNull
     private Result opFreezeUnfreeze(@NonNull BatchOpsInfo info, boolean freeze) {
         List<UserPackagePair> failedPackages = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
         float lastProgress = mProgressHandler != null ? mProgressHandler.getLastProgress() : 0;
         int max = info.size();
         UserPackagePair pair;
@@ -718,7 +731,16 @@ public class BatchOpsManager {
                     freeze ? MutationState.requestedFreezeValue(method) : MutationState.UNFROZEN);
             try {
                 if (freeze) {
-                    FreezeUtils.freeze(pair.getPackageName(), pair.getUserId(), method);
+                    int appliedType = RootlessDebloat.freezeWithDisableToSuspendFallback(
+                            pair.getPackageName(), pair.getUserId(), method);
+                    if (appliedType != method) {
+                        image.setRequestedValue(MutationState.requestedFreezeValue(appliedType));
+                        String fallbackNote = ContextUtils.getContext().getString(
+                                R.string.rootless_debloat_disable_fallback_suspend_warning,
+                                pair.getPackageName(), pair.getUserId());
+                        warnings.add(fallbackNote);
+                        log("====> op=APP_FREEZE, pkg=" + pair + ", disable refused, suspended instead");
+                    }
                 } else {
                     FreezeUtils.unfreeze(pair.getPackageName(), pair.getUserId());
                 }
@@ -734,7 +756,9 @@ public class BatchOpsManager {
             image.finish(!failed);
             recordTargetFinished(pair, failed);
         }
-        return new Result(failedPackages);
+        Result result = new Result(failedPackages);
+        result.addWarnings(warnings);
+        return result;
     }
 
     @NonNull
@@ -1098,6 +1122,8 @@ public class BatchOpsManager {
     @NonNull
     private Result opUninstall(@NonNull BatchOpsInfo info) {
         List<UserPackagePair> failedPackages = new ArrayList<>();
+        List<UserPackagePair> freezeFallbackTargets = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
         float lastProgress = mProgressHandler != null ? mProgressHandler.getLastProgress() : 0;
         AccessibilityMultiplexer accessibility = AccessibilityMultiplexer.getInstance();
         boolean canUsePmUninstall = RootlessDebloat.canUsePmUninstall();
@@ -1115,14 +1141,28 @@ public class BatchOpsManager {
                 updateProgress(lastProgress, i + 1);
                 pair = info.getPair(i);
                 boolean uninstalled;
+                boolean refusedByPlatform = false;
+                String pmOutput = null;
                 if (canUsePmUninstall) {
-                    uninstalled = RootlessDebloat.uninstallForUser(pair, keepData);
+                    RootlessDebloat.UninstallOutcome outcome = RootlessDebloat.uninstallForUserDetailed(pair, keepData);
+                    uninstalled = outcome.success;
+                    refusedByPlatform = outcome.refusedByPlatform;
+                    pmOutput = outcome.output;
                 } else {
                     PackageInstallerCompat installer = PackageInstallerCompat.getNewInstance();
                     uninstalled = installer.uninstall(pair.getPackageName(), pair.getUserId(), keepData);
                 }
                 if (!uninstalled) {
-                    log("====> op=UNINSTALL, pkg=" + pair);
+                    if (refusedByPlatform) {
+                        freezeFallbackTargets.add(pair);
+                        warnings.add(ContextUtils.getContext().getString(
+                                R.string.rootless_debloat_refused_freeze_warning,
+                                pair.getPackageName(), pair.getUserId()));
+                        log("====> op=UNINSTALL, pkg=" + pair + ", refusedByPlatform=true, output=" + pmOutput);
+                    } else {
+                        log("====> op=UNINSTALL, pkg=" + pair
+                                + (pmOutput != null && !pmOutput.isEmpty() ? ", output=" + pmOutput : ""));
+                    }
                     failedPackages.add(pair);
                 }
                 boolean failed = !uninstalled;
@@ -1137,7 +1177,10 @@ public class BatchOpsManager {
             // otherwise it stays armed and auto-confirms uninstall dialogs outside the app.
             accessibility.enableUninstall(false);
         }
-        return new Result(failedPackages);
+        Result result = new Result(failedPackages);
+        result.addFreezeFallbackTargets(freezeFallbackTargets);
+        result.addWarnings(warnings);
+        return result;
     }
 
     @NonNull
@@ -1285,6 +1328,8 @@ public class BatchOpsManager {
         private final ArrayList<DefaultAppRoleBackupHelper.RoleRebindRequest> mPendingDefaultRoleRebindRequests = new ArrayList<>();
         @NonNull
         private final ArrayList<String> mWarnings = new ArrayList<>();
+        @NonNull
+        private final ArrayList<UserPackagePair> mFreezeFallbackTargets = new ArrayList<>();
 
         public Result(@NonNull List<UserPackagePair> failedUserPackagePairs) {
             this(failedUserPackagePairs, failedUserPackagePairs.isEmpty());
@@ -1339,6 +1384,37 @@ public class BatchOpsManager {
         @NonNull
         public ArrayList<String> getWarnings() {
             return new ArrayList<>(mWarnings);
+        }
+
+        public void addFreezeFallbackTargets(@NonNull List<UserPackagePair> targets) {
+            mFreezeFallbackTargets.addAll(targets);
+        }
+
+        public boolean hasFreezeFallbackTargets() {
+            return !mFreezeFallbackTargets.isEmpty();
+        }
+
+        @NonNull
+        public List<UserPackagePair> getFreezeFallbackTargets() {
+            return new ArrayList<>(mFreezeFallbackTargets);
+        }
+
+        @NonNull
+        public ArrayList<String> getFreezeFallbackPackages() {
+            ArrayList<String> packages = new ArrayList<>(mFreezeFallbackTargets.size());
+            for (UserPackagePair pair : mFreezeFallbackTargets) {
+                packages.add(pair.getPackageName());
+            }
+            return packages;
+        }
+
+        @NonNull
+        public ArrayList<Integer> getFreezeFallbackUsers() {
+            ArrayList<Integer> users = new ArrayList<>(mFreezeFallbackTargets.size());
+            for (UserPackagePair pair : mFreezeFallbackTargets) {
+                users.add(pair.getUserId());
+            }
+            return users;
         }
 
         public boolean isSuccessful() {

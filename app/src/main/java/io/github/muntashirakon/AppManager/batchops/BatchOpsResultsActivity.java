@@ -32,8 +32,11 @@ import java.util.List;
 
 import io.github.muntashirakon.AppManager.BaseActivity;
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.batchops.struct.BatchFreezeOptions;
+import io.github.muntashirakon.AppManager.batchops.struct.BatchSafetyOptions;
 import io.github.muntashirakon.AppManager.history.ops.OpHistoryManager;
 import io.github.muntashirakon.AppManager.intercept.IntentCompat;
+import io.github.muntashirakon.AppManager.utils.FreezeUtils;
 import io.github.muntashirakon.AppManager.utils.PackageUtils;
 import io.github.muntashirakon.AppManager.utils.RestartUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
@@ -54,6 +57,7 @@ public class BatchOpsResultsActivity extends BaseActivity {
     private MaterialButton mRetryButton;
     private MaterialButton mHistoryButton;
     private MaterialButton mSystemUninstallButton;
+    private MaterialButton mFreezeFallbackButton;
     @Nullable
     private MenuItem mRetryMenu;
     private int mFailedAppCount;
@@ -62,11 +66,16 @@ public class BatchOpsResultsActivity extends BaseActivity {
     @NonNull
     private String mQueueTitle = "";
     private boolean mRetryStarted;
+    private boolean mFreezeFallbackStarted;
     private boolean mHasLogs;
     private boolean mLogsVisible;
 
     @Nullable
     private BatchQueueItem mBatchQueueItem;
+    @NonNull
+    private ArrayList<String> mFreezeFallbackPackages = new ArrayList<>();
+    @NonNull
+    private ArrayList<Integer> mFreezeFallbackUsers = new ArrayList<>();
 
     @Override
     protected void onAuthenticated(@Nullable Bundle savedInstanceState) {
@@ -101,6 +110,8 @@ public class BatchOpsResultsActivity extends BaseActivity {
                 OpHistoryManager.HISTORY_TYPE_BATCH_OPS, OpHistoryManager.STATUS_FAILURE)));
         mSystemUninstallButton = findViewById(R.id.action_system_uninstall);
         mSystemUninstallButton.setOnClickListener(v -> openSystemUninstaller());
+        mFreezeFallbackButton = findViewById(R.id.action_freeze_fallback);
+        mFreezeFallbackButton.setOnClickListener(v -> startFreezeFallback());
         mLogToggler = findViewById(R.id.action_view_logs);
         mLogsTitle = findViewById(R.id.batch_result_logs_title);
         mLogsSummary = findViewById(R.id.batch_result_logs_summary);
@@ -133,6 +144,24 @@ public class BatchOpsResultsActivity extends BaseActivity {
             return;
         }
         mRetryStarted = false;
+        mFreezeFallbackStarted = false;
+        mFreezeFallbackPackages.clear();
+        mFreezeFallbackUsers.clear();
+        ArrayList<String> freezeFallbackPackages =
+                intent.getStringArrayListExtra(BatchOpsService.EXTRA_FREEZE_FALLBACK_PACKAGES);
+        ArrayList<Integer> freezeFallbackUsers =
+                intent.getIntegerArrayListExtra(BatchOpsService.EXTRA_FREEZE_FALLBACK_USERS);
+        if (freezeFallbackPackages != null && !freezeFallbackPackages.isEmpty()) {
+            mFreezeFallbackPackages.addAll(freezeFallbackPackages);
+            if (freezeFallbackUsers != null && freezeFallbackUsers.size() == freezeFallbackPackages.size()) {
+                mFreezeFallbackUsers.addAll(freezeFallbackUsers);
+            } else {
+                int selfUser = UserHandleHidden.myUserId();
+                for (int i = 0; i < freezeFallbackPackages.size(); ++i) {
+                    mFreezeFallbackUsers.add(selfUser);
+                }
+            }
+        }
         setTitle(R.string.batch_ops_results_title);
         String failureMessage = intent.getStringExtra(BatchOpsService.EXTRA_FAILURE_MESSAGE);
         ArrayList<String> warnings = intent.getStringArrayListExtra(BatchOpsService.EXTRA_WARNINGS);
@@ -164,6 +193,7 @@ public class BatchOpsResultsActivity extends BaseActivity {
         mGuidanceMessage.setText(BatchOpsResultGuidance.getMessageRes(op, failedAppCount));
         mSystemUninstallButton.setVisibility(SystemUninstallFallback.isOffered(op, failedAppCount)
                 ? View.VISIBLE : View.GONE);
+        updateFreezeFallbackButtonState(op);
         mFailedAppsTitle.setText(mFailedAppsSummary);
         mFailedAppsTitle.setVisibility(failedAppCount > 0 ? View.VISIBLE : View.GONE);
         mFailedAppsSummaryView.setVisibility(failedAppCount > 0 ? View.VISIBLE : View.GONE);
@@ -279,6 +309,38 @@ public class BatchOpsResultsActivity extends BaseActivity {
         }
     }
 
+    private void updateFreezeFallbackButtonState(@BatchOpsManager.OpType int op) {
+        if (mFreezeFallbackButton == null) {
+            return;
+        }
+        boolean offerFreeze = op == BatchOpsManager.OP_UNINSTALL && !mFreezeFallbackPackages.isEmpty();
+        mFreezeFallbackButton.setVisibility(offerFreeze ? View.VISIBLE : View.GONE);
+        mFreezeFallbackButton.setEnabled(offerFreeze && !mFreezeFallbackStarted);
+        mFreezeFallbackButton.setText(mFreezeFallbackStarted
+                ? R.string.operation_running : R.string.batch_results_freeze_instead);
+    }
+
+    private void startFreezeFallback() {
+        if (mFreezeFallbackStarted || mFreezeFallbackPackages.isEmpty()) {
+            return;
+        }
+        boolean allowCritical = mBatchQueueItem != null
+                && mBatchQueueItem.getOptions() instanceof BatchSafetyOptions
+                && ((BatchSafetyOptions) mBatchQueueItem.getOptions()).isAllowCriticalPackages();
+        BatchFreezeOptions freezeOptions = new BatchFreezeOptions(
+                FreezeUtils.FREEZE_DISABLE, false, allowCritical);
+        BatchQueueItem freezeItem = BatchQueueItem.getBatchOpQueue(
+                BatchOpsManager.OP_ADVANCED_FREEZE,
+                new ArrayList<>(mFreezeFallbackPackages),
+                new ArrayList<>(mFreezeFallbackUsers),
+                freezeOptions);
+        Intent batchOpsIntent = BatchOpsService.getServiceIntent(this, freezeItem);
+        BatchOpsService.start(this, batchOpsIntent);
+        mFreezeFallbackStarted = true;
+        updateFreezeFallbackButtonState(BatchOpsManager.OP_UNINSTALL);
+        UIUtils.displayShortToast(R.string.batch_results_freeze_fallback_started);
+    }
+
     private void updateRetryState() {
         boolean hasFailedApps = mFailedAppCount > 0;
         boolean canRetry = canRetry();
@@ -299,7 +361,7 @@ public class BatchOpsResultsActivity extends BaseActivity {
         // Don't delete the shared log file while a batch op is still writing it — e.g. after
         // "Retry failed apps" leaves a service running, or another queued op is in flight.
         // Deleting it mid-write loses the per-package diagnostics the next results screen needs.
-        if (!mRetryStarted && !BatchOpsService.isServiceWorking()) {
+        if (!mRetryStarted && !mFreezeFallbackStarted && !BatchOpsService.isServiceWorking()) {
             BatchOpsLogger.clearLogs();
         }
         super.onDestroy();

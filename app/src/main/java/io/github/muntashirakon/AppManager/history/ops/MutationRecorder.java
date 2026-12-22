@@ -40,6 +40,13 @@ public final class MutationRecorder {
             mImage = image;
         }
 
+        /** Updates the requested value before {@link #finish} when a fallback action ran instead. */
+        public void setRequestedValue(@NonNull String requestedValue) {
+            if (!mFinished) {
+                mImage.requestedValue = requestedValue;
+            }
+        }
+
         /** Reads the value back and stores the image. Safe to call more than once; only the first call counts. */
         public void finish(boolean success) {
             if (mFinished) {

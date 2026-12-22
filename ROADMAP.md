@@ -421,14 +421,6 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
 
 ### P2
 
-- [ ] P2: Freeze instead when Android refuses a system app uninstall
-  Why: Android 17 refuses `pm uninstall --user` of a system app unless the caller is root, so rootless debloat fails there. UAD-ng made disable its default in v1.3.0 (2026-11-02) for this reason (issues #1426 and #1436), and HN 49193173 discussed the same change. NG's rootless debloat runs that exact command.
-  Evidence: `PackageManagerShellCommand.java` at android-17.0.0_r1. `debloat/RootlessDebloat.java:33-63` builds `pm uninstall --user`. Callers: `batchops/BatchOpsManager.java:1211-1224` and `debloat/DebloaterActivity.java:480`. The freeze fallback at `DebloaterActivity.java:617` (`rootless_debloat_oem_disable_fallbacks`) covers a fixed OEM list only.
-  Touches: `RootlessDebloat.java`, `BatchOpsManager.java`, `DebloaterActivity.java`, the removal ledger, host tests with a recorded refusal.
-  Acceptance: on API 37 in ADB or Shizuku mode, a refused system app uninstall offers freeze for the same apps as an action on the result, records which action ran in the ledger, and doesn't count the refusal as a removal. API 36 and below behave as today. A host test feeds the API 37 failure text and checks the fallback.
-  Research 2026-12-21: `samolego/Canta` #423 (HyperOS 4.0 / Android 17) and #419 (OxygenOS/ColorOS Android 17) confirm shell (UID 2000) is refused for both `pm uninstall --user` and `pm disable-user`, while `Suspend` still works; when Disable is also refused, fall back to Suspend.
-  Complexity: M
-
 - [ ] P2: Leave other tools' pauses alone
   Why: NG suspends with a null `SuspendDialogInfo`, and in ADB mode the suspending package is the shell. A pause set by another shell tool, or by hand over adb, looks the same, so NG's unfreeze can lift a pause it never set. Thor fixed this in PR #599 by recording its own suspensions and keeping outside ones.
   Evidence: `compat/PackageManagerCompat.java:693-711`, `utils/FreezeUtils.java:123` and `:130`, trinadhthatakula/Thor PR #599.

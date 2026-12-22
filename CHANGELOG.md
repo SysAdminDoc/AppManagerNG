@@ -16,6 +16,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Typing a backup name that's already taken asks whether to replace that backup or keep both. Keep both saves the new one under a free name.
 - Internet access blocking and allowing can now be run from batch operations and profiles (Android 14+), reporting every app whose rule was saved but not yet in force along with the reason.
 - Work and other profiles that ADB or shell-backed Shizuku cannot access now appear with their reason in the user picker and Privilege Health instead of vanishing silently.
+- On Android 17 in ADB or Shizuku mode, when Android refuses shell removal of a system app, the batch results screen now offers Freeze instead for those refused apps (falling back from Disable to Suspend when Disable is also refused) without counting the refusal as a removal.
 
 ### Fixed
 - The backup dialog no longer crashes on wide screens (900 dp and up) when a backup tag policy exists.
