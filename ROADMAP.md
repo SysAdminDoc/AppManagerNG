@@ -53,6 +53,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Research 2026-11-13: Shizuku 13.6.0 shows an empty authorized-apps list on Android 17 (RikkaApps/Shizuku #2180 with 25 upvotes, #2681 on 2026-11-11), so a 13.6.0 failure is expected. Also bind once through a Shizuku-API compatible server, such as Porter's compatibility mode (SD Maid SE 2.2.0, 2026-09-29). The warning logic is the new P2 "Judge Shizuku on Android 17 by whether the server answers".
   Checked 2026-11-14 on the S25 (API 37, One UI CP2A.260605.016): Shizuku 13.6.0's server starts over ADB, Mode doctor sees it, the consent dialog works and NG's shizuku_am and shizuku_fs services connect, so Shizuku binds on Android 17. The first switch then died: the READ_LOGS self-grant changes NG's gids, Android killed NG with Settings resumed, and the mode was never saved. READ_LOGS now waits until every NG process is cached (DeferredLogAccess). Retested on the S25 the same day with that build: the switch sticks ("Selected: Shizuku. Active now: Shizuku (shell)"), READ_LOGS lands 2 seconds after Home, the kill hits the cached process (adj 700), and reopening lands back on Mode of operation. Shizuku on API 37 is done. Still owed: root plus Dhizuku on API 37, which need an emulator with about 10 GB of host RAM free (rules/android.md). `AppManagerNG_Magisk_API37` is set up on a copy of the API 37 google_apis image and is not patched yet.
   Research 2026-11-14: run ADB mode on API 37 too, since none of the checks above covers it. PermissionManagerX #83 (2026-11-12) shows Android 17 build CP4A.261105.040.A1 refusing a uid 2000 `startService` that names the app's own package (`ActivityManagerService.enforceCallingPackage`). NG's `ActivityManagerCompat` calls name `com.android.shell` from shell (`self/SelfPermissions.java:386-394`), so they're clear. The server's own broadcasts go through an NG package context (`ipc/RootServiceServer.java:143-153`, `server/BroadcastSender.java`), so in ADB mode on API 37 confirm the server-started and relay broadcasts still arrive (Mode doctor shows ADB active, and a permission watcher revoke fires).
+  Research 2026-12-22: also remove one system app in each mode, because the `pm` command refuses that on Android 17 (see the P1 item of 2026-12-22). A Google ADB maintainer has suggested binding ADB to Wi-Fi only after CVE-2026-0073 (blog of 2026-07-20). NG reaches ADB over loopback, so watch for it. It is a suggestion in a bug thread, not an announced change.
   Complexity: S
 
 - [ ] P1: Check root detection on a live Android 16 root
@@ -92,12 +93,14 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Today: the main-list badge composite TouchDelegate and `MainRecyclerAdapterBadgeStyleTest` landed, and so did the 2026-09-30 label commits (ebc4008ea, 19b27d3a4). Include the badge row in the scanner run.
   Unblocked 2026-11-07: Accessibility Scanner, TalkBack and keyboard input all work on the emulators and phones, so finding the violations is the first step of the work.
   Research 2026-11-13: the scanner run should also cover what the November issue drain added after the label commits: notification filter rules and history, toast history, the overlay detector bubble, Local sync, the permission watcher and the Quick Settings tiles.
+  Research 2026-12-22: reading the layouts gave a work list. Headings: one in the whole app, and `AccessibilityUtils.setAccessibilityHeading` has no callers. Live regions: only the access mode page and the usage chart. Fields with no label: `activity_term.xml:102`, `dialog_edit_filter_item.xml:37`, `dialog_new_file.xml:18`, `dialog_rename.xml:17`, `dialog_set_apk_format.xml:21`, `dialog_ssaid_info.xml:27`, `fragment_log_viewer.xml:16`, and the search boxes in `activity_help.xml:51` and `dialog_open_with.xml:11`. Targets under 48dp: 34dp in `dialog_title_with_two_icons.xml:53`, 40dp in `item_running_app.xml:129` and `dialog_list_options.xml:72`, 44dp in `item_app_details_perm.xml:107`, `item_op_history.xml:102`, `item_profile.xml:113`. Font size and color contrast have their own items.
   Complexity: M
 
 - [ ] P2: Degraded, empty, error, loading, and success state system
   Why: secondary screens should never fail silently or show blank states; every unavailable, partial, or failed workflow needs calm actionable copy and an obvious next step.
   Where: app/src/main/java/io/github/muntashirakon/AppManager/, app/src/main/res/layout/
   Unblocked 2026-11-07: walking each screen's empty, error and loading paths is a device check, and the emulators and phones are available.
+  Research 2026-12-22: four items of 2026-12-22 split this into named screens: the empty message while loading, failed loads, lists limited to this app, and what failed and why. Build those first, then check what is left here.
   Complexity: L
 
 - [ ] P2: Settings information architecture cleanup
@@ -117,6 +120,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Why: Copy, move, delete, and archive work is still tied to fragment/background-thread flows even though the code calls out a bound service and cancellable thread ownership as needed.
   Evidence: fm/FmFragment.java; fm/FmAdapter.java.
   Unblocked 2026-11-07: rotation, service survival and an interrupted move can all be tested on an emulator, and a large change in the FM core is ordinary work.
+  Research 2026-12-22: the stop flag from "Show running and waiting jobs in one screen, with Stop" can be shared, and file jobs belong in that list too.
   Complexity: L
 
 - [ ] P2: Screenshot regression testing (Paparazzi)
@@ -139,6 +143,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Touches: routines/ (new predicate types), freeze/ (guard evaluation), settings/ (defaults).
   Acceptance: a routine can freeze a package set except while charging, except when foreground, or except when it holds an active notification; each guard verified against the real system state.
   Unblocked 2026-11-07: charging, foreground and notification state can all be set on an emulator (`dumpsys battery set ac 1`, an app in front, a posted notification), and freeze runs there in root, ADB or Shizuku mode.
+  Research 2026-12-22: auto-freeze on screen lock has never frozen an app (P1 item of 2026-12-22), so fix that first. VPN state is a fourth condition people want: anubis (1,253 stars) is built on it.
   Complexity: M
 
 - [ ] P2: Event-driven leftover sweep after any uninstall (CorpseFinder pattern)
@@ -173,6 +178,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Today: `apk/behavior/FreezeUnfreeze.java` has FLAG_ON_UNFREEZE_OPEN_APP, FLAG_ON_OPEN_APP_NO_TASK and FLAG_FREEZE_ON_PHONE_LOCKED. `ActivityLauncherShortcutActivity.unfreezeAndLaunchActivity` still shows a confirm dialog, and `FreezeUnfreezeService` only refreezes on SCREEN_OFF.
   Acceptance: a launch-through shortcut opens a frozen app without a dialog and refreezes it after it leaves the foreground.
   Unblocked 2026-11-07: root, ADB and Shizuku modes all run on the emulators, and UsageStatsManager foreground events can be watched there.
+  Research 2026-12-22: the refreeze half depends on the auto-freeze fix (P1 item of 2026-12-22).
   Complexity: M
 
 - [ ] P3: Samsung "Clear Compiler Artifacts" batch operation
@@ -193,6 +199,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Why: expert controls need concise labels, explainers, and warnings that are useful without being robotic, vague, or inconsistent between screens.
   Where: app/src/main/res/values/strings.xml, app/src/main/java/io/github/muntashirakon/AppManager/
   Unblocked 2026-11-07: the walkthrough runs on an emulator, and most of the copy can be reviewed straight from `strings.xml`.
+  Research 2026-12-22: the wrong help texts and the 44 toasts that say only "Failed" or "Error" are separate P2 items of 2026-12-22. What stays here is wording between screens.
   Complexity: M
 
 - [ ] P3: Device-wide analytics dashboard (install-source / SDK / signing distributions)
@@ -215,6 +222,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Touches: profiles/ (QR encoder/decoder, deep-link handler in manifest)
   Acceptance: a "Share" action in the profile editor generates a QR code or copyable deep link; scanning/tapping it on another device opens the import flow.
   Unblocked 2026-11-07: ZXing core is Apache-2.0 and only needs adding, and the deep link can be fired on an emulator with `am start -d`.
+  Research 2026-12-22: reuse the confirmation from the `am://` link item (P1, 2026-12-22), so an imported profile shows what it will do before it is saved.
   Complexity: M
 
 - [ ] P3: Boot-component manager view
@@ -222,6 +230,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Touches: new BootManagerActivity (reuse component list UI), rules/compontents/ (existing IFW/disable paths), filters/, main menu entry
   Acceptance: a screen lists every app with BOOT_COMPLETED/LOCKED_BOOT_COMPLETED receivers and their enable state; per-row and batch block/unblock work through the existing rule store with undo.
   Unblocked 2026-11-07: IFW rules and component disabling run in root and ADB modes on the emulators, and a multi-file feature is ordinary work.
+  Research 2026-12-22: don't block receivers through the Intent Firewall alone. Android checks only explicit broadcasts against it, so a boot receiver still starts (P1 item of 2026-12-22).
   Complexity: M
 
 - [ ] P3: File-manager trash bin (staged deletion)
@@ -229,6 +238,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Touches: fm/ (delete paths, trash root, restore UI), settings/ (retention pref)
   Acceptance: FM delete moves to a trash location with restore; trash auto-empties after the configured retention; "delete permanently" remains available.
   Unblocked 2026-11-07: delete, restore and auto-empty can be tested on any emulator, with the clock moved forward for the retention check.
+  Research 2026-12-22: #169 asks for this, and MaterialFiles #276 has 47 votes for the same. Raise it to P2.
   Complexity: M
 
 - [ ] P3: Installer preflight: show the initiating package and select-all splits
@@ -251,6 +261,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Today: `permissions/PermissionGroupCatalog.java` exists now, but its body_sensors group holds only BODY_SENSORS and BODY_SENSORS_BACKGROUND. `details/info/HealthConnectInfo.java` already knows the `android.permission.health.` prefix.
   Acceptance: apps requesting the split health permissions show them grouped/labelled under a health category; a host test covers the mapping table.
   Unblocked 2026-11-07: the catalog the old blocker asked for exists, and the API 36 image has the runtime permission data.
+  Research 2026-12-22: Android 18 adds `ACTION_SHOW_HEALTH_PERMISSIONS` with a package name, so App Info can open an app's health page directly there.
   Complexity: M
 
 - [ ] P3: LibChecker-class static inspection signals (modern Xposed API, live-update capability, themed-icon/alias)
@@ -260,6 +271,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Unblocked 2026-11-07: the Xposed signal only needs a row and a Finder filter, and the rows can be checked on an emulator.
   Research 2026-11-13: LibChecker 2.5.5 (2026-11-05) added AppFunctions, v3.2 signature and R8 mode detection, three more candidates for this item.
   Research 2026-11-14: LibChecker identifies v3.2 as a scheme without verifying it. Roadmap_Blocked's "Show APK Signature Scheme v3.2" waits on a verifier, but a row that says "v3.2 block present, not verified" doesn't need one, so that part can land here.
+  Research 2026-12-22: the AppFunctions chip already exists but can't match (P2 item of 2026-12-22).
   Complexity: M
 
 - [ ] P3: Persistent removal/debloat ledger surface
@@ -267,6 +279,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Touches: new removal-ledger fragment (reuse op_history), db/ (query), main menu entry.
   Acceptance: a screen lists removed/debloated packages with timestamp and mode, and offers reinstall/restore where data allows.
   Unblocked 2026-11-07: op_history already stores the data, and reinstall or restore runs in root or ADB mode on an emulator.
+  Research 2026-12-22: pair it with the "came back" alert (P2, 2026-12-22), so the list can say when an app returned. Both need a result per app, which a batch doesn't record today.
   Complexity: M
 
 - [ ] P3: Version-watch panel (full flavor): installed vs latest from static indexes
@@ -352,6 +365,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Evidence: Neo Backup #906; Neo Backup and Swift Backup documentation; Android DataBackup; AppManagerNG's backup part, capacity, publish, and rollback paths.
   Touches: backup planning model, part estimators, destination-capacity adapter, backup and restore review screens, provider conformance result, tests.
   Acceptance: preflight lists APK, private data, external data, OBB, rules, and extras separately with an estimated, exact, or unknown label; known destination free space is compared with a documented safety margin; unknown remote capacity does not appear as zero or sufficient; restore previews compressed input and estimated expanded output; the final job records estimate versus actual without scanning unrelated user data.
+  Research 2026-12-22: fix the space check first (P2, 2026-12-22). It reads the phone's storage for a folder on another drive, so a preview built on it would be wrong. The test restore can share the screen.
   Complexity: M
 
 - [ ] P2: Qualify debloat recommendations with device evidence
@@ -359,6 +373,7 @@ Every report is fixed or built and has a reply posted or queued. What's left nee
   Evidence: UAD-NG issues #1164, #1400, and #1311; Canta's UAD-backed workflow; `debloat/DebloatObject.java`; current OEM, dependency, web-reference, and warning fields.
   Touches: debloat schema and bundled definitions, source and observation metadata, device applicability matcher, review UI, import validation, tests.
   Acceptance: each recommendation can record source URL, observation date, device or ROM, region, build range, package role, dependencies, recovery path, and confidence; missing or mismatched applicability displays Unverified for this device and never Safe; imports preserve provenance and reject invalid dates or confidence values; filtering explains why a definition matched; existing records migrate with an explicit legacy-unknown state.
+  Research 2026-12-22: four bundled entries need a warning now (P1 item of 2026-12-22). UAD-ng #1333 and #1561 are the kind of report this schema should hold.
   Complexity: M
 
 - [ ] P2: Capture bounded Android 17 pre-ANR evidence
@@ -406,6 +421,7 @@ Sources and reasoning: RESEARCH.md (2026-09-30).
   Evidence: Canta #377 and SD Maid SE #2807 (automatic settings backup requests); `snapshot/SnapshotBundle.java` already exports and imports; scheduled backups already use WorkManager and SAF destinations.
   Touches: `SnapshotBundle.java`, a WorkManager worker beside `backup/schedule/`, Privacy or Backup settings, retention, tests.
   Acceptance: a user can pick a SAF folder, an interval and a keep count; each run writes an encrypted snapshot when encryption is configured and never a plaintext one when it is; the oldest files beyond the keep count are removed only after a new snapshot is written and read back; server secrets stay excluded; host tests cover retention, a revoked folder, and encryption.
+  Research 2026-12-22: an imported snapshot leaves scheduled backups off (P1) and replaces lists it should join (P2). Fix both first, or the exported file won't restore what it promises.
   Complexity: M
 
 - [ ] P3: Let a hung wireless pairing attempt be closed
@@ -413,6 +429,7 @@ Sources and reasoning: RESEARCH.md (2026-09-30).
   Evidence: `adb/AdbConnectionManager.java` (`pairLiveData`, `discardInstance`); libadb-android 3.1.1 `PairingConnectionCtx.setupTlsConnection` (`new Socket(host, port)`, no `setSoTimeout`); `AbsAdbConnectionManager.pair` holds the manager's lock for the whole attempt, so closing the old manager would wait on the stuck attempt.
   Touches: libadb-android (a socket timeout, or a pairing context the caller can close), `AdbConnectionManager`, tests.
   Acceptance: a pairing attempt against a port that accepts TCP and never answers ends within its limit with no thread left blocked in the pairing code, shown by a host test with a silent local server socket; the replaced manager's connection is closed without waiting on the stuck attempt.
+  Research 2026-12-22: libadb-android is active again. Commit d95889f6c (2026-12-14, not released) makes pairing sockets closeable, but `pair()` still holds the lock and there is still no timeout, so this stands.
   Complexity: M
 
 ## Research-Driven Additions (2026-11-13)
@@ -426,6 +443,7 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
   Evidence: developer.android.com Android 17 behavior changes for apps targeting 17, and the local network permission page. `core/api/current.txt` and `permissions/flags.aconfig` at android-17.0.0_r1. `AndroidManifest.xml:16` already declares `ACCESS_LOCAL_NETWORK`.
   Touches: `AndroidManifest.xml`, `sync/lan/`, `adb/`, `IntentSender` and `PendingIntent` call sites, a target 37 test run.
   Acceptance: `USE_LOOPBACK_INTERFACE` is declared now (a normal permission, so nothing to ask). A build targeting 37 passes the unit suite, and on an API 37 image Local sync, wireless pairing and the local server all connect, and every notification action and installer prompt still opens. Raising the shipped target stays a separate decision.
+  Research 2026-12-22: the first acceptance clause is met, `AndroidManifest.xml:17` declares `USE_LOOPBACK_INTERFACE`.
   Complexity: M
 
 - [ ] P2: Check Android/data access in ADB mode on Android 17 before backing it up
@@ -448,6 +466,7 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
   Touches: `versions.gradle`, lockfiles, `gradle/verification-metadata.xml`, the backup round-trip tests, the reproducible-build check.
   Acceptance: each bump lands on its own with the unit suite and the backup round-trip tests green, and `scripts/verify-dependency-floor.sh` still passes at minSdk 23.
   Research 2026-12-21: newer releases now available are `zstd-jni 1.6.0-2`, `org.json 20261213`, `Guava 33.8.0-android`, `androidx.window 1.5.1` (still minSdk 23), and `DependencyCheck 13.1.0`; `androidx.core 1.20.0`, `work 2.12.0`, `biometric 1.4.0`, and `webkit 1.18.0` now require minSdk 24 and stay pinned until the floor moves.
+  Research 2026-12-22: take zstd-jni first. The newest is 1.6.0-3 (2026-12-21), and since the pinned 1.5.7-11 it gained bounds checks, overflow guards and a double-close fix, while NG feeds it archives from strangers. smali 3.0.10 hardens parsing of malformed dex files. Also current: collection 1.7.0, annotation 1.11.0, uiautomator 2.4.1, benchmark 1.5.0, Robolectric 4.18.1.
   Complexity: S
 
 - [ ] P2: Check the log recording and screen-time widgets on a phone's launcher
@@ -478,6 +497,7 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
   Evidence: `notificationfilter/NotificationFilterRule.java:30-38`, buzzkillapp.com, fork issue #32.
   Touches: `NotificationFilterRule.java`, the listener service, the rule editor, an alarm or WorkManager release for batches, tests.
   Acceptance: a rule can mute repeats for a set number of minutes after the first one, and a batch rule delivers held notifications as one summary at set times. Both survive a restart, and host tests cover the timing.
+  Research 2026-12-22: #32 also asks to snooze a match instead of letting it pop up, and to show the source app's icon on what NG reposts.
   Complexity: M
 
 - [ ] P3: Set one language for many apps at once
@@ -499,6 +519,7 @@ Sources and reasoning: RESEARCH.md (2026-11-13). The four crash fixes come first
   Evidence: Thor releases, upstream c6728f56c, `servermanager/WirelessDebuggingSwitch.java`.
   Touches: a new settings screen, the server's settings calls, the ledger, tests.
   Acceptance: search keys in the three tables, see the old and new value side by side while editing, read the value back after the write and undo it from the ledger. A key Android refuses shows the reason. Works in root, ADB and Shizuku modes.
+  Research 2026-12-22: most of this shipped in `settingseditor/` (search, old value, revert, export). What is left is reading the value back after a write and saying why Android refused one. From #48: the note about the missing WRITE_SETTINGS access should open that page when tapped.
   Complexity: M
 
 - [ ] P3: Offer to turn off Wireless debugging when NG's server stops
@@ -578,6 +599,7 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
   Evidence: upstream #2071 and #2072 (2026-11-02, closed as by design; the switch is App Manager's block state). `details/AppDetailsComponentsFragment.java:743-746` (switch and its description), `:792-797` (stroke only), `strings.xml:2708`. `details/AppDetailsViewModel.java:1989-2010` already tells a frozen app, an explicit disabled state and a manifest default apart.
   Touches: `AppDetailsComponentsFragment.java` (the four row builders at `:797`, `:912`, `:1076`, `:1148`, through one helper), `AppDetailsViewModel.isComponentDisabled` (return the reason, not just a boolean), strings, an adapter test.
   Acceptance: a disabled component with no NG rule shows a short text label for its reason (off in the app's manifest, turned off outside NG, or app frozen), and the switch's content description says it isn't blocked by NG but is disabled for that reason. The stroke color stays as reinforcement. A Robolectric test covers all three reasons for each of the four component types.
+  Research 2026-12-22: the stroke width is 0dp, so today not even the color shows. Raise it to P2. #151 asks for the same words, plus a "Running" label.
   Complexity: S
 
 - [ ] P3: Sort the app list by cache size
@@ -592,6 +614,7 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
   Evidence: AppOpsNext 1.6.7 release notes (2026-11-14): restore after reinstall, records kept 30 days, off by default. `rules/compontents/ComponentsBlocker.java:198-212` reads `conf/<package>.tsv`, and no code was found that deletes it on uninstall. `self/PackageEventSync.java` already spots a reinstall by its new first-install time (`diff`).
   Touches: `self/PackageEventSync.java`, `ComponentsBlocker.applyRules`, a notification with an Apply action, a Rules setting (off by default) to apply without asking, op history, strings, a Robolectric test.
   Acceptance: after a reinstall of an app with saved rules, NG posts one notification offering to apply them. With the setting on, root, ADB and Shizuku modes apply them without asking and write an op-history entry. In no-root mode the notification says a privileged mode is needed. A test drives a reinstall through `diff` and asserts the offer, or the apply when the setting is on.
+  Research 2026-12-22: this needs the rules file that "Remove an app's saved rules file when the app is uninstalled" would delete. Build one setting for both: keep and offer, or remove.
   Complexity: M
 
 ## Found While Fixing Restore Staging (2026-11-15)
@@ -653,6 +676,7 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
   Evidence: freeze writers in `AutoFreezeOnLockWorker`, `FreezeUnfreezeActivity`, `FreezeUnfreezeService`, `AssistActionActivity` and `shortcut/AppActionShortcutActivity`; permission writers in `permissions/PermissionToggleHelper` (Permission Inspector) and `permissions/SpecialAccessCatalog`; `backup/RestoreOp`, `rules/compontents/ComponentsBlocker`, `ComponentUtils`, `profiles/ProfileApplierService` and `permission/watcher/SystemWatchBackend`; component and tracker batch ops record no image because `MutationState` has no component kind.
   Touches: those writers, `MutationState.java` (a component kind: enabled state plus blocking rule), `PerAppRollbackManager.java`, tests.
   Acceptance: WHEN any writer listed above changes a freeze state, permission, app op, network policy or component, the system SHALL store a mutation image with the same fields and chain as the hooked writers, and per-app revert SHALL put that target back only while its current value equals the recorded post value. A component image SHALL restore the previous enabled state and blocking rule. WHEN a freeze moves from one frozen state to another, revert SHALL either restore it through a sequence that ends in the recorded before value or keep it in manual review with that reason shown.
+  Research 2026-12-22: "Undo everything since a chosen entry" (P3, 2026-12-22) depends on this. Store an explicit enabled state too, since `rules/compontents/ComponentsBlocker.java` resets to the default on unblock.
   Complexity: L
 
 ### P3
@@ -686,6 +710,7 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
   Evidence: refute pass on eaf89bb94 (2026-11-15). `BackupCryptoRecord.relativeDirOf`, `db/entity/Backup` primary key.
   Touches: `backup/BackupCryptoRecord.java`, `db/utils/AppDb.java`, `EncryptedBackupModeTest`.
   Acceptance: WHEN two v4 backups with the same package, user and name sit on different volumes, one encrypted and one plain, the system SHALL restore the plain one and still refuse a plain info file in the encrypted one's folder, and a test SHALL cover both volumes.
+  Research 2026-12-22: the backup table's key also mixes up two users and two folders (P2 item of 2026-12-22). Do both in one schema change.
   Complexity: S
 
 - [ ] P3: Forget a backup's encryption record only when its folder is really gone
@@ -1007,6 +1032,7 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
   Why: the rules file for an uninstalled test app was still on disk after the uninstall. Check whether a later install of the same package picks those rules up.
   Touches: the package-removed path (`PackageChangeReceiver` or the uninstall flow), the rules store.
   Acceptance: uninstalling for every user removes the rules file (or the user is asked whether to keep it), with a test.
+  Research 2026-12-22: this contradicts "Offer to put an app's blocking rules back after it's reinstalled", which needs the file. Build one setting for both. #101 and #106 (delete one app's rules by hand) are a separate P2 item.
   Complexity: S
 
 - [ ] P3: App Info says "1 of 8 granted" after Revoke because of a compat-mode permission
@@ -1026,12 +1052,14 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
 - [ ] P3: Device checks owed from v0.10.0
   Why: pass 4 couldn't run these. #124 sandbox install, Promote and Purge need an emulator in ADB mode (the machine had under 3 GB free). #32 unsnooze after deleting a rule and Re-evaluate notifications weren't run. The Don't keep activities half of #60/#100 needs an emulator, since the S22 ignores `always_finish_activities`. #118's final "App installed" line was blocked by Play Protect on the S22.
   Acceptance: each one seen working on a device or emulator, with the result in the repo notes.
+  Research 2026-12-22: the reporter of #124 found that the installer starts again after picking the sandbox (comment of 2026-12-07). That has its own P2 item.
   Complexity: S
 
 - [ ] P3: App Info's dangerous permission count misses changes made outside the app
   Why: after `pm grant` from a computer, the count stayed at 0 of 7 until the overflow Refresh, and switching tabs didn't update it. Changes made inside the app do update it.
   Touches: App Info's count refresh (reload on resume, or listen for the package's permission changes).
   Acceptance: a grant made outside the app shows in the count when App Info comes back to the front, with a test.
+  Research 2026-12-22: build it with the grouped permission view (P2, 2026-12-22), which needs the same refresh.
   Complexity: S
 
 - [ ] P3: The Scanner's Classes row keeps saying "Indexing code for inspection." after the scan
@@ -1104,6 +1132,7 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
   Evidence: fork `#149` (`2026-12-09`); `details/info/LicenseDetector.java:95-160`.
   Touches: `details/info/LicenseDetector.java`, `details/info/AppInfoFragment.java`, `LicenseDetectorTest`.
   Acceptance: `LicenseDetector` matches `EUPL-1.1`/`EUPL-1.2` (plus `BSL-1.0`, `Zlib`, `CC0-1.0`, `Unlicense`, `EPL-2.0`, `0BSD`) before generic GPL mentions so `eupl-1.2.txt` reports `EUPL-1.2`, tapping a license entry opens it in the built-in viewer, and unit tests pin each added rule.
+  Research 2026-12-22: a fix is written and waits for its test run. Don't start it again.
   Complexity: S
 
 - [ ] P3 — Fix Code Editor dark-theme invisible character contrast and JSON syntax highlighting (#143)
@@ -1111,6 +1140,7 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
   Evidence: fork `#143` (`2026-12-08`); `editor/EditorThemes.java`, `editor/Languages.java`.
   Touches: `editor/EditorThemes.java`, `editor/Languages.java`, TextMate JSON grammar/scope assets, editor unit tests.
   Acceptance: invisible-character markers maintain legible contrast in dark and pure-black themes, `.json` files color keys, strings, numbers, and booleans distinctly, and unit tests verify dark-theme marker contrast and JSON grammar loading.
+  Research 2026-12-22: a fix for the markers is written and waits for its test run. The missing JSON colors couldn't be reproduced and need a check on a phone.
   Complexity: S
 
 - [ ] P3 — Fix File Manager legacy icon, archive "Analyze" label, `.ogg` playback, and Hex Viewer scrollbar (#157, #158)
@@ -1118,6 +1148,7 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
   Evidence: fork `#157` and `#158` (`2026-12-10`); `AndroidManifest.xml`, `fm/`, `viewer/audio/AudioPlayerViewModel.java`, Hex Viewer layout.
   Touches: `AndroidManifest.xml`, `fm/`, `viewer/audio/`, Hex Viewer layout, `strings.xml`, unit tests.
   Acceptance: `FmActivity` displays AppManagerNG's icon, archive Open-With labels read as opening an archive, valid `.ogg` fixtures prepare and play (or report a clear unsupported-codec error), and Hex Viewer keeps its horizontal scrollbar visible in portrait orientation.
+  Research 2026-12-22: a fix is written and waits for its test run. Don't start it again.
   Complexity: S
 
 - [ ] P3 — Bound DEX scanner memory with a fixed-size Bloom filter for large multi-DEX APKs
@@ -1125,6 +1156,7 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
   Evidence: `lihenggui/blocker` PR `#1759` (`2026-12-19`, `v3.0.7105`); `scanner/ScannerViewModel.java`, `dex/DexClasses.java`.
   Touches: `scanner/`, `dex/`, large-APK scanner unit tests.
   Acceptance: auxiliary DEX scanner tracking structures stay bounded under a fixed memory ceiling on multi-DEX fixture APKs while preserving identical tracker and library matches across the existing scanner test suite.
+  Research 2026-12-22: the opcode table fix (P3, 2026-12-22) touches the same reader. Do it first.
   Complexity: M
 
 - [ ] P3 — Upgrade Dhizuku-API to 2.8.0 and surface structured user-service bind errors
@@ -1153,4 +1185,758 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
   Evidence: upstream `MuntashirAkon/AppManager #2085` (`2026-12-09`, verified on Android 17 SDK 37); fork `#86` (`2026-11-24`), `#109` (`2026-11-25`); `trinadhthatakula/Thor` `v1.98.3`–`v1.99.0` (`2026-12-18`).
   Touches: `apk/installer/PackageInstallerCompat.java`, `apk/installer/InstallerOptions.java`, root-mode installer tests.
   Acceptance: in root mode only, when the user selects an installed store as installer package on API 33+, the opt-in UID-scoped `pm install-create`/`install-write`/`install-commit` path runs as that store's UID (falling back cleanly if the store is absent), covered by host command tests and a rooted Android 17 check.
+  Complexity: M
+
+## Research-Driven Additions (2026-12-22)
+
+Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the whole path was read at `aae7ccebe`. Nothing here was reproduced on a phone unless it says so.
+
+### P0
+
+- [ ] P0 — Back up before clearing when a profile does both
+  Why: a profile with Clear data and Backup set wipes each app first and then backs up the empty app. Without a backup name it also replaces the last good base backup.
+  Evidence: verified in code. `profiles/struct/AppsBaseProfile.java:279-284` clears, `:329-359` backs up afterwards, and a failed step doesn't stop the next one. Routines and automation skip the confirm screen (`profiles/ProfileApplierActivity.java:314-333`).
+  Touches: `profiles/struct/AppsBaseProfile.java`, a new test in `app/src/test/java/io/github/muntashirakon/AppManager/profiles/struct/`.
+  Acceptance: WHEN a profile with both Clear data and Backup is applied with state On, the app SHALL finish each app's backup before clearing its data, and SHALL NOT clear an app whose backup failed. A test with a recording batch manager SHALL cover both.
+  Complexity: S
+
+- [ ] P0 — Leave private data alone when only external files, OBB or media are restored
+  Why: a restore of external files alone clears the app's private data first and never puts it back, so the app comes back signed out and empty. A backup that only ever held external files does this with the default ticks.
+  Evidence: verified in code. `backup/RestoreOp.java:725-742` clears whenever any data part is requested, and `isRequestedDataDirectory` (`:859-872`) then skips the private folders. `backup/dialog/RestoreSingleFragment.java:177-196` shows no warning.
+  Touches: `backup/RestoreOp.java`, tests in `app/src/test/java/io/github/muntashirakon/AppManager/backup/`.
+  Acceptance: WHEN internal data isn't among the restored parts, the app SHALL NOT call the clear-data API and SHALL leave the app's internal data as it was. WHEN internal data is requested and present in the backup, the restore SHALL behave as it does today.
+  Complexity: S
+
+- [ ] P0 — Fail an ADB-data backup that holds nothing, and keep the previous one
+  Why: a refused, timed-out or empty Android full backup is reported as finished, and saving it deletes the older backup it replaces. On Android 12 and later this happens with no refusal for most apps that target API 31 or higher.
+  Evidence: verified in code. `backup/BackupOp.java:510-541` never looks at the result, `utils/ParcelFileDescriptorUtil.java` logs a broken copy and carries on, and `backup/VerifyOp.java:206-238` skips the readability check for a single `.ab` file. `BackupItems.commit()` (`backup/BackupItems.java:772-822`) then drops the old backup. AOSP 14 `UserBackupManagerService.acknowledgeAdbBackupOrRestore` returns normally on refusal, and `BackupEligibilityRules` leaves non-debuggable apps out of ADB backup from API 31.
+  Touches: `backup/BackupOp.java`, `backup/VerifyOp.java`, `utils/ParcelFileDescriptorUtil.java`, `compat/BackupCompat.java`, backup tests.
+  Acceptance: WHEN an ADB-data backup yields no entry for the app, the app SHALL report the backup as failed and SHALL keep the previous backup. Tests SHALL cover an empty file, a header-only file, a cut-off file and a copy that throws. WHEN an app isn't eligible for ADB backup, the app SHALL use the normal data path it already falls back to.
+  Complexity: M
+
+- [ ] P0 — Don't wipe an app before an ADB-data restore that may be refused
+  Why: the restore clears the app's data and then shows Android's restore prompt. Deny or a timeout leaves an empty app and a "Restore finished" message.
+  Evidence: verified in code. `backup/RestoreOp.java:739` clears, `:750` calls `restoreAdb` (`:960-986`), and `adbRestore` returns normally on refusal for the reason in the item above. Other archives are unpacked to staging before the clear, this one isn't.
+  Touches: `backup/RestoreOp.java`, `compat/BackupCompat.java`, tests.
+  Acceptance: WHEN Android's restore prompt is refused or times out, the app SHALL report the restore as failed, say why, and SHALL NOT have cleared the app's data first. A test SHALL stub `adbRestore` to return without reading and expect the failure.
+  Complexity: M
+
+### P1
+
+- [ ] P1 — Save a text file in the encoding it was opened in (#144)
+  Why: opening a Windows-1251, Latin-1 or UTF-16 file and saving it replaces every byte that isn't valid UTF-8. Changing one letter ruins the file.
+  Evidence: verified in code. `editor/CodeEditorViewModel.java:296` reads through Sora's `ContentIO`, which uses the default charset and replaces what it can't decode, and `:379-393` always writes UTF-8.
+  Touches: `editor/CodeEditorViewModel.java`, `editor/CodeEditorFragment.java`, `editor/EditorSaver.java`, `res/menu/activity_code_editor_actions.xml`, strings, `CodeEditorSaveTest`.
+  Acceptance: WHEN a Windows-1251 file is opened with that encoding, one ASCII letter is changed and it's saved, the app SHALL change only that byte. WHEN a file isn't valid UTF-8 and no encoding was picked, the app SHALL NOT overwrite it. An Encoding menu item SHALL reopen the file in the picked charset, and a byte order mark SHALL survive a save.
+  Complexity: M
+
+- [ ] P1 — Stop the shared preferences editor from overwriting a file it couldn't read
+  Why: a file that fails to parse opens as "No preferences yet" with Save enabled, and Save writes the empty map over the original. A bad number isn't caught at all, so the progress bar never ends.
+  Evidence: verified in code. `sharedpref/SharedPrefsViewModel.java:195-199` posts an empty map on error, `sharedpref/SharedPrefsActivity.java:215-216` always enables Save, `sharedpref/SharedPrefsUtil.java:57-70` lets `NumberFormatException` out and skips entries with no value.
+  Touches: those three classes, strings, a new view model test beside `SharedPrefsAtomicWriteTest`.
+  Acceptance: WHEN the file can't be read or parsed, the app SHALL show the reason, disable Save and Add, and leave the file's bytes unchanged. WHEN one entry can't be understood, Save SHALL keep it or refuse, never drop it silently.
+  Complexity: S
+
+- [ ] P1 — Keep each app's last good backup through every cleanup, and list what goes
+  Why: retention and "Delete old backups" can remove an app's only backup, or the last one that holds data while a newer APK-only one stays. The one-click version shows no list, count or size, and ignores "Require authentication for app changes".
+  Evidence: verified in code. `backup/BackupRetentionPolicy.java:178-213` has no floor and doesn't look at contents. `oneclickops/OneClickOpsActivity.java:299-333` deletes without `ActionAuthGate`, which the other backup deletes call (`:736`), and `strings.xml:885` promises a review list. Neo Backup #792 (3 upvotes) reports the same loss there, and VD-Backup #54 keeps at least one backup.
+  Touches: `backup/BackupRetentionPolicy.java`, `oneclickops/OneClickOpsActivity.java`, `settings/BackupRestorePreferences.java`, strings, `BackupRetentionPolicyTest`.
+  Acceptance: WHEN retention or one-click cleanup runs, the app SHALL keep the newest backup of each app and user, plus the newest one holding data, whatever the count and age rules say. WHEN the user starts a cleanup, the app SHALL first list the backups it will delete with a count and total size, honor the authentication setting, and report failures as failures.
+  Complexity: M
+
+- [ ] P1 — Say what an `am://` link will do, and never let it turn off backup checks
+  Why: any web page or app can open these links, and the confirm box is the only guard. It titles a restore "Backup/restore", shows only "N packages" for more than one app, and says nothing about backup options. A link can set the flag that skips signature and checksum checks.
+  Evidence: verified in code. `automation/AutomationUriActivity.java:117-130` takes its title from `BatchOpsService.getDesiredOpTitle` (`batchops/BatchOpsService.java:460-463`). `automation/AutomationRequest.java:183-184` reads `backup_flags`, and flag 32 is `BACKUP_NO_SIGNATURE_CHECK` (`backup/BackupFlags.java:59`, used at `backup/RestoreOp.java:206-210`). Obtainium had a published flaw of the same kind, CVE-2026-136409 (2026-11-24).
+  Touches: `automation/AutomationUriActivity.java`, `automation/AutomationRequest.java`, strings, `AutomationRequestTest`, a new `AutomationUriActivityTest`.
+  Acceptance: WHEN a link asks for a batch action, the app SHALL name the exact action, list every target's label and package name, the user, the backup name and each backup option in words, and say when current data will be replaced or erased. WHEN a link's flags include `BACKUP_NO_SIGNATURE_CHECK`, directly or through a profile override, the app SHALL drop that flag. WHEN a link replaces a profile's packages, the app SHALL list the replacements.
+  Complexity: M
+
+- [ ] P1 — Start scheduled backups after a settings snapshot import
+  Why: after moving to a new phone, Settings shows scheduled backups on with a "Next run" time, and no backup ever runs.
+  Evidence: verified in code. `snapshot/SnapshotBundle.java:1035-1088` writes the preferences and `settings/PrivacyPreferences.java:944-980` shows a toast. `AutoBackupScheduler.scheduleOrCancel` is only called from the switches in `settings/BackupRestorePreferences.java:463-503`, and the "Next run" text (`:655-668`) is worked out from preferences, not from WorkManager.
+  Touches: `settings/PrivacyPreferences.java` or `snapshot/SnapshotBundle.java`, `AppManager.java`, `settings/BackupRestorePreferences.java`, `SnapshotBundleTest`.
+  Acceptance: WHEN a snapshot with scheduled backups on is imported, the app SHALL have one backup job queued before it reports the import done, and imported timed routines SHALL be scheduled without a restart. WHEN the setting is on and no job is queued at app start, the app SHALL queue it.
+  Complexity: S
+
+- [ ] P1 — Really stop receivers blocked with Intent Firewall alone
+  Why: Android's Intent Firewall matches a component rule against the component an intent names. A broadcast such as BOOT_COMPLETED names none, so a receiver blocked this way still starts. The default (firewall plus disable) isn't affected.
+  Evidence: verified in code and in AOSP, where `IntentFirewall.checkBroadcast` passes `intent.getComponent()`. `rules/compontents/ComponentsBlocker.java:343-364`, `details/AppDetailsComponentsFragment.java:1003-1016`, `settings/RulesPreferences.java:36-52`. Blocker reproduced it on Android 14 (lihenggui/blocker #1654, 2026-11-25; first reported in #1050, 2024-10-13).
+  Touches: those three files, `settings/Prefs.java`, strings, stored-rule loading, tests.
+  Acceptance: WHEN a receiver is blocked with the firewall-only method, the app SHALL also disable it through the package manager, or not offer that method for receivers, and SHALL say so in the picker. WHEN an old firewall-only receiver rule is loaded, the next apply SHALL upgrade it. Activities and services SHALL keep the method the user chose.
+  Complexity: M
+
+- [ ] P1 — Make "Auto-freeze on screen lock" freeze something
+  Why: the setting has never frozen an app. People who turned it on believe their apps are frozen.
+  Evidence: verified in code, two faults. `apk/behavior/AutoFreezeOnLockWorker.java:53` passes the freeze method where `utils/FreezeUtils.java:168` expects a user number. The list comes from rule files (`rules/RulesStorageManager.java:76-87`), while the app saves freeze choices in the `freeze_type` table (`details/info/AppInfoPackageActions.java:51`).
+  Touches: `apk/behavior/AutoFreezeOnLockWorker.java`, `db/dao/FreezeTypeDao.java`, `AutoFreezeOnLockWorkerTest`, the changelog entry (it starts working for people who left it on).
+  Acceptance: WHEN the screen has been off for the set delay and the setting is on, the app SHALL freeze every app that has a saved freeze method, with that method, for the current user, and SHALL record the result where the user can see it.
+  Complexity: S
+
+- [ ] P1 — Remove system apps through the package service on Android 17
+  Why: Android 17 refuses `pm uninstall` of a system app for anyone but root, and only the shell command has that check. The Debloater and batch uninstall use the command, while App Info already uses the service. The current code also resets the app to its factory version before the refusal, so a refused app loses its updates.
+  Evidence: verified in code and AOSP (`android17-release`, its `PackageManagerShellCommand`, lines 2286 to 2291; no such check in `DeletePackageHelper`). `batchops/BatchOpsManager.java:1155` and `debloat/RootlessDebloat.java:147` against `apk/installer/PackageInstallerCompat.java:1746`. UAD-ng #1436 holds a report of the service call working as shell on two HyperOS 4.0 phones where `pm` failed. `debloat/RootlessDebloat.java:147-148` also reports a failed factory reset as not refused, `:203` and `:212` match any "failure", and `batchops/BatchOpsService.java:379-390` drops warnings when the batch succeeds. NG itself needs live validation.
+  Touches: `batchops/BatchOpsManager.java`, `debloat/RootlessDebloat.java`, `debloat/DebloaterActivity.java`, strings, `RootlessDebloatFallbackTest`.
+  Acceptance: WHEN a system app is removed for one user on API 37 in ADB or Shizuku mode, the app SHALL call the package service, confirm the app is gone for that user, and offer Freeze only if that also fails. WHEN removal is refused, the app SHALL NOT have removed the app's updates. The message SHALL tell a refusal by the command from a package the maker protects. One removal in ADB mode and one in Shizuku mode SHALL be run on an Android 17 phone.
+  Complexity: M
+
+- [ ] P1 — Say "needs root" where component blocking can't work
+  Why: since Android 8, shell can only change components of test-only apps. In ADB, Shizuku and No-root mode, "Block trackers" in One-click ops answers "No tracker components were found", which is false, and the main list and batch menus offer a button that can only fail.
+  Evidence: verified in code. `oneclickops/OneClickOpsViewModel.java:413-445` and `:462-492`, `main/MainRecyclerAdapter.java:908-909`, `main/MainBatchOpsHandler.java:72`. `details/info/AppInfoCtaCardController.java:89-91` already uses the right check. The quick action also ignores the Tracker blocking intensity setting: `main/MainRecyclerAdapter.java:956-958` calls an overload fixed to strict (`rules/compontents/ComponentUtils.java:137-138`).
+  Touches: those files, strings, view model and adapter tests.
+  Acceptance: WHEN the active mode can't change component states for the scanned apps, the app SHALL say that blocking needs root and SHALL NOT say that nothing was found. WHEN blocking can't work for an app, the quick and batch actions SHALL be hidden or state the reason first. WHEN intensity is Standard, the quick action SHALL leave non-ad categories alone, and WHEN it's Detect only, it SHALL block nothing and say so. The quick action SHALL appear in Operation History.
+  Complexity: M
+
+- [ ] P1 — Offer Revoke on App Info's permission card in ADB and Shizuku mode
+  Why: the card tells ADB and Shizuku users they need "Root or ADB mode" and hides the button they're entitled to.
+  Evidence: verified in code. `details/info/AppInfoCtaCardController.java:149-152` asks `canModifyAppComponentStates`, which is false for shell. `canModifyPermissions()` and `canModifyRuntimePermissions()` sit beside it (`self/SelfPermissions.java:121-134`). Revoke itself (`:158-176`) removes every dangerous permission on one tap with no Undo, though the change is in Operation History.
+  Touches: `details/info/AppInfoCtaCardController.java`, a new test in `details/info`.
+  Acceptance: WHEN runtime permissions can be changed in the active mode, the card SHALL offer Revoke, and its message SHALL offer Undo. In No-root mode the card SHALL keep its "needs" line.
+  Complexity: S
+
+- [ ] P1 — Keep other apps' log lines out of support info
+  Why: in root, ADB and Shizuku mode "Share support info" attaches the last 120 log lines of the whole phone. The scrubber can't recognize a contact, a Wi-Fi name or a search phrase, and people attach this file to public issues.
+  Evidence: verified in code. `misc/SupportInfoBundle.java:54` and `:296-311` run `logcat -d -t 120` through the privileged shell with no filter. The setting text doesn't say it covers other apps (`strings.xml:3710`).
+  Touches: `misc/SupportInfoBundle.java`, `SupportInfoBundleTest`.
+  Acceptance: WHEN support info is created in any mode, the app SHALL include only log lines written by AppManagerNG and its own server, shown by a test that passes mixed UIDs.
+  Complexity: S
+
+- [ ] P1 — Leave one-time codes readable when a notification rule makes a quiet copy
+  Why: since Android 15, a listener that isn't trusted gets a blanked version of a notification with a one-time code. NG's Silent, Vibrate, Keep icon and Pin rules post their own copy and remove the original, so the code is gone from the shade.
+  Evidence: verified in code and AOSP (`NotificationManagerService.redactSbnForOtp`, Android 15 and 17). `notificationfilter/NotificationFilterEngine.java` (`repost`), `notificationfilter/NotificationFilterRule.java:60-63`. BuzzKill documents the same symptom and fixes it with `cmd appops set ... RECEIVE_SENSITIVE_NOTIFICATIONS allow`, which NG can run itself. What the user sees needs live validation on Android 15 or later.
+  Touches: `notificationfilter/NotificationFilterEngine.java`, `notificationfilter/NotificationFilterActivity.java`, `self/SelfPermissions.java`, strings, `NotificationFilterEngineTest`.
+  Acceptance: WHEN a notification arrives blanked and its rule would make a copy, the app SHALL leave the original in the shade and record it as hidden by Android. WHEN a privileged mode is active and the user turns on "Let rules read one-time codes" (off by default), the app SHALL allow the app op for itself, read it back, and reset it when the switch goes off. The switch SHALL say whether history stores those codes.
+  Complexity: M
+
+- [ ] P1 — Finish the teardown when the access mode changes
+  Why: the first pass (`aae7ccebe`) closed some paths, and four are left. Root to ADB can keep running as root, a failed switch can leave the old server bound, a late server-started broadcast can attach a mode that already failed, and Shizuku to Wireless debugging fails with "Could not create session".
+  Evidence: verified in code. `settings/Ops.java:572-579`, `:862-874`, `:1262-1287`, `:1307-1336`, `:1356`; `servermanager/ServerStatusChangeReceiver.java:106-128`; `servermanager/LocalServerManager.java:111`; `ipc/ProxyBinder.java:109`.
+  Touches: `settings/Ops.java`, `servermanager/ServerStatusChangeReceiver.java`, `ipc/LocalServices.java`, mode-switch tests.
+  Acceptance: WHEN the user switches from Root to ADB, the bound service SHALL run as UID 2000 before the switch reports success. WHEN a switch fails on any path, no service from the old mode SHALL stay bound and the mode flags SHALL match what is bound. WHEN a server-started broadcast arrives from a canceled start, the app SHALL ignore it. WHEN Shizuku is active and Wireless debugging is picked, the switch SHALL connect or restore Shizuku.
+  Complexity: M
+
+- [ ] P1 — Recognize suspensions made before the app kept a record, and check that a lift worked
+  Why: `fd246aac6` started recording NG's own suspensions, so apps suspended by an older version now read as another tool's and Unfreeze leaves them paused. A lift is also never read back, and three shortcut paths ignore its result.
+  Evidence: verified in code. `utils/OwnSuspensionStore.java` has no migration. `utils/FreezeUtils.java:273-300`, `compat/PackageManagerCompat.java:699-731`, `apk/behavior/FreezeUnfreezeActivity.java:160`, `details/ActivityLauncherShortcutActivity.java:150`, `assistant/AssistActionActivity.java:347`.
+  Touches: those files, freeze tests.
+  Acceptance: WHEN the app is updated with apps it suspended earlier, Unfreeze SHALL lift them. WHEN a suspension is lifted, the app SHALL read the state back and report an app that is still suspended as failed, from every entry point. WHEN a pause was kept on purpose, the app SHALL NOT show the "Android reverted this" alert.
+  Complexity: M
+
+- [ ] P1 — Correct four debloat entries that hide a lockout or a crash
+  Why: the list rates a keyboard "delete" although removing it can lock people out at the lock screen, and three other packages carry no warning about what breaks.
+  Evidence: `app/src/main/assets/debloat.json`: `jp.co.omronsoft.iwnnime.ml` is "delete" (UAD-ng #1333, no lock screen on several Kyocera and Sharp phones), `com.samsung.android.app.aodservice` is "replace" (UAD-ng #1561, 2026-12-11, SystemUI crash on One UI 8), `com.bbk.launcher2` and `com.android.providers.calendar` are "caution". None has a warning. The file is generated from the `scripts/android-debloat-list` submodule.
+  Touches: `scripts/update_definitions.py` (an override step, so the next refresh keeps the fixes), `app/src/main/assets/debloat.json`, a data test.
+  Acceptance: WHEN any of the four is shown in the Debloater, the app SHALL show a warning naming what stops working, and `jp.co.omronsoft.iwnnime.ml` SHALL NOT be in the recommended group. WHEN `scripts/update_definitions.py` runs, the four corrections SHALL survive.
+  Complexity: S
+
+### P2
+
+- [ ] P2 — Keep a routine on when Android refuses one start
+  Why: one refused background start turns a routine off for good, and the only trace is "Failed and disabled" in that profile's schedule list.
+  Evidence: verified in code. `profiles/trigger/RoutineWorker.java:42` starts a foreground service from a worker, and the catch-all at `:100-111` disables the routine for any exception. Android documents `ForegroundServiceStartNotAllowedException` for this start. `automation/AutomationReceiver.java:335-350` already handles the same refusal with a "Run now" notification.
+  Touches: `profiles/trigger/RoutineWorker.java`, `RoutineWorkerTest`.
+  Acceptance: WHEN Android refuses to start a routine's profile, the app SHALL keep the routine on, record the reason and post a "Run now" notification. WHEN the routine's profile no longer exists, the app SHALL still turn the routine off.
+  Complexity: S
+
+- [ ] P2 — Count scheduled backups in "Keep last N"
+  Why: scheduled backups are named by date and time, and retention groups by name, so every group holds one backup and the limit is never reached. Backups pile up until storage runs out.
+  Evidence: verified in code. `backup/schedule/AutoBackupWorker.java:295`, `batchops/struct/BatchBackupOptions.java:114-118`, `backup/BackupRetentionPolicy.java:183-190`. `BackupRetentionPolicyTest` passes because every row in it has the same name.
+  Touches: `backup/BackupRetentionPolicy.java`, `batchops/struct/BatchBackupOptions.java`, backup metadata, tests. Build it after the P1 "Keep each app's last good backup".
+  Acceptance: WHEN an app has more automatic backups than the set maximum, the app SHALL remove the oldest beyond it and SHALL leave named, frozen and protected backups in place. A test SHALL use five different date names and a limit of 3.
+  Complexity: M
+
+- [ ] P2 — Keep backups of one app for two users apart
+  Why: the backup index is keyed by backup name and package only. Backing up an app for the main user and the work profile leaves one of them off the list, and deleting one drops the other's row.
+  Evidence: verified in code. `db/entity/Backup.java:26`, `db/dao/BackupDao.java:24-28`, `:39`.
+  Touches: `db/entity/Backup.java`, `db/dao/BackupDao.java`, `db/AppsDb.java` (new schema version, rebuilt from disk), migration tests. Do it in the same schema change as "Key the encrypted-backup record by volume as well as folder".
+  Acceptance: WHEN one app is backed up for two users or into two backup folders, the app SHALL list, restore and delete each one on its own.
+  Complexity: M
+
+- [ ] P2 — Make a failed scheduled backup's alert audible
+  Why: progress and alerts share one channel created with low importance, and Android ignores a later request to raise it. A failed nightly backup sits silent at the bottom of the shade.
+  Evidence: verified in code. `backup/schedule/AutoBackupWorker.java:60`, `:423-425`, `:455-457`, `:474-476`. Android's `NotificationManager` page says an existing channel's importance only changes to a lower value.
+  Touches: `backup/schedule/AutoBackupWorker.java`, strings, `AutoBackupWorkerTest`.
+  Acceptance: WHEN a scheduled backup fails or is skipped for space, the app SHALL post it on its own channel of default importance.
+  Complexity: S
+
+- [ ] P2 — Measure space on the drive the backup goes to, and back up what fits
+  Why: for a picked folder on an SD card or USB drive the check reads the phone's own storage, so a full phone blocks a backup to an empty card and the reverse passes. One refusal also skips every app that night.
+  Evidence: verified in code. `backup/BackupStorageCheck.java:316-328` falls back to internal storage, `:302` adds cache to a figure that already includes it (Android's `StorageStats.getDataBytes`), and `backup/schedule/AutoBackupWorker.java:296-311` returns before the first app. The effect on a real card needs live validation.
+  Touches: `backup/BackupStorageCheck.java`, `backup/schedule/AutoBackupWorker.java`, `BackupStorageCheckTest`. The footprint preview needs this first.
+  Acceptance: WHEN the destination's free space can't be read, the check SHALL report unknown and never the phone's figure. WHEN a scheduled run can't fit every app, the app SHALL back up the ones that fit and name the ones it skipped.
+  Complexity: M
+
+- [ ] P2 — Show running and waiting jobs in one screen, with Stop (#133)
+  Why: a batch of 200 apps, a profile or a scheduled backup can't be stopped, and turning the schedule off doesn't stop a running one. Waiting jobs aren't listed anywhere, and with notifications denied a job that needs an answer waits unseen.
+  Evidence: verified in code. No cancel path or `isStopped()` call in `batchops/`, `profiles/` or `backup/`. `batchops/BatchOpsService.java`, `profiles/ProfileApplierService.java` and `apk/installer/PackageInstallerService.java` all extend `types/ForegroundService.java`, which queues starts.
+  Touches: `types/ForegroundService.java`, the three services, `batchops/BatchOpsManager.java`, `backup/schedule/AutoBackupWorker.java`, a new screen reached from Operation History, strings, tests. The file manager's cancel (existing P2) can use the same stop flag.
+  Acceptance: WHEN two jobs are queued, the screen SHALL show one running and one waiting. WHEN the user taps Stop on the running one, the app SHALL finish the current app, start no other, and list what didn't run in history. WHEN Stop is tapped on a waiting one, it SHALL never start. WHEN a confirmation is pending, the screen SHALL offer it.
+  Complexity: L
+
+- [ ] P2 — Name the jobs that were lost when Android ended the process
+  Why: only the running batch job is written down. Queued jobs and half-applied profiles disappear without a word after a low-memory kill or an app update.
+  Evidence: verified in code. `batchops/BatchOpsJournal.java:48-81` holds one record, written when a job starts running (`batchops/BatchOpsService.java:211-216`). `profiles/ProfileApplierService.java` has no journal and writes history only at the end.
+  Touches: `batchops/BatchOpsJournal.java`, `batchops/BatchOpsService.java`, `profiles/ProfileApplierService.java`, `main/MainActivity.java`, `BatchOpsJournalTest`.
+  Acceptance: WHEN the process ends with jobs waiting or a profile half applied, the app SHALL name each unfinished job at the next start and SHALL NOT rerun any on its own.
+  Complexity: M
+
+- [ ] P2 — Leave a suspended app suspended after its backup
+  Why: in ADB and Shizuku mode the backup pauses an app with `pm suspend` and always lifts it afterwards, so an app the user froze by suspending is running again after the nightly backup. If the process dies mid-backup, the pause is never lifted.
+  Evidence: verified in code. `backup/BackupAppPauser.java:56-58`; the pause is on by default (`utils/AppPref.java:694`), and the app's own freeze uses the same `com.android.shell` caller (`self/SelfPermissions.java:479-482`).
+  Touches: `backup/BackupAppPauser.java`, `BackupAppPauserTest`.
+  Acceptance: WHEN an app was suspended before its backup, the app SHALL leave it suspended afterwards. WHEN a backup dies with an app paused, the next start SHALL lift that pause.
+  Complexity: S
+
+- [ ] P2 — Join lists on a merged snapshot import
+  Why: the import says preferences are "merged", yet this phone's own routines, backup tag policies and filter presets are replaced, because each list is stored under one key.
+  Evidence: verified in code. `snapshot/SnapshotBundle.java:1035-1115` merges by key (`triggers`, `policies`, `presets`).
+  Touches: `snapshot/SnapshotBundle.java`, `profiles/trigger/ProfileTriggerStore.java`, `backup/BackupTagPolicyStore.java`, `filters/preset/FilterPresetStore.java`, `SnapshotBundleTest`.
+  Acceptance: WHEN a snapshot is imported in merge mode, the app SHALL keep every routine, tag policy and preset the snapshot doesn't contain, and the imported one SHALL win for the same ID.
+  Complexity: M
+
+- [ ] P2 — Clear out unfinished backup folders, and offer unfinished restores back
+  Why: a killed backup or restore leaves its staging folder behind for good, and a half-written backup can show in the list read from disk.
+  Evidence: verified in code. `backup/BackupItems.java:372-388` (`.<id>` folders), `:247-270` (the listing skips `.tmp` only), `backup/RestoreOp.java:941-957` (`.restore-` folders). After a crash between `:1248` and `:1262`, the `.restore-` folder is the only copy of the user's data.
+  Touches: `backup/BackupItems.java`, `backup/RestoreOp.java`, `AppManager.java`, `BackupItemsTest`.
+  Acceptance: WHEN the app starts and no backup is running, the app SHALL remove unfinished backup folders older than a day in every known backup location and SHALL NOT list them. WHEN a `.restore-` folder is found, the app SHALL report it and offer to put it back, and SHALL NOT delete it on its own.
+  Complexity: M
+
+- [ ] P2 — Put recent failures into support info
+  Why: a report about a failed nightly backup or a crash arrives with nothing to work from. The file has no failed operations, no last backup result and no reason this app's own process ended.
+  Evidence: verified in code. `misc/SupportInfoBundle.java:200-292`. Exit reasons are read for other apps only (`details/info/AppInfoViewModel.java:842`), and crash files are off by default (`utils/AppPref.java:672`).
+  Touches: `misc/SupportInfoBundle.java`, `history/ops/OpHistoryManager.java`, `misc/DeviceInfo2.java`, tests.
+  Acceptance: WHEN support info is created, the app SHALL include its recent failed operations with type, time and status code, the last scheduled backup result, free space, its own last five exit reasons, and its own short APK hash (#63), with no names of other apps.
+  Complexity: M
+
+- [ ] P2 — Alert whenever a removed or disabled app comes back, with "Remove again"
+  Why: system updates bring removed apps back, and people keep reporting it. NG has an alert, but it only runs when another app-change feature is on, forgets a removal after 7 days, goes silent if any app in the batch failed, and never watches apps NG disabled.
+  Evidence: verified in code. `self/PackageEventSync.java:315-338`, `permission/monitor/PackageReappearanceMonitor.java:43`, `:89-98`, `:118`, `utils/AppPref.java:663-677`. Lemmy comment of 2026-12-06 and a Hacker News comment of 2020-08-27 on Samsung updates describe the problem.
+  Touches: `permission/monitor/PackageReappearanceMonitor.java`, `self/PackageEventSync.java`, `batchops/BatchOpsService.java`, tests. The removal ledger (existing P3) needs the same per-app result.
+  Acceptance: WHEN NG has removed an app and no other change feature is on, the app SHALL still check for its return, at any later date, and notify once with "Remove again". WHEN an app NG disabled or froze is found enabled and NG didn't enable it, the app SHALL do the same. WHEN the user put it back in NG, or picked "Stop telling me", the app SHALL stay quiet. With no removals recorded, no periodic job SHALL run.
+  Complexity: M
+
+- [ ] P2 — Hold back the keyboard, launcher and accessibility apps that are in use
+  Why: a batch freeze, force stop, disable or uninstall can switch off TalkBack, the only keyboard that works before the first unlock, or the launcher. Force stop also drops an app from the enabled accessibility services.
+  Evidence: verified in code. `safety/CriticalPackageGuard.java` is a fixed list with no live state, `debloat/DebloatImpactPreview.java:43-52` checks roles and no keyboard, and only the Debloater calls it. SD Maid SE added such a guard in PR #2935 (merged 2026-11-30). UAD-ng #1333 and Stack Exchange 253267 and 246766 are lockout and breakage reports.
+  Touches: a live guard in `safety/`, `batchops/BatchOpsManager.java`, `utils/FreezeUtils.java`, `details/info/AppInfoFragment.java`, `runningapps/RunningAppsViewModel.java`, `debloat/DebloatImpactPreview.java`, strings, tests.
+  Acceptance: WHEN one of those actions targets the current keyboard, the last enabled keyboard that works before unlock, the current launcher or an app with an enabled accessibility service, a batch SHALL skip it and list it as skipped with the reason, and a single action SHALL need an explicit override. WHEN the selection holds the only file picker or the calendar provider, the app SHALL say what will stop working. WHEN the state can't be read, a batch SHALL skip.
+  Complexity: M
+
+- [ ] P2 — Hide "nothing here" until a list has loaded
+  Why: Finder, Running apps, App usage, Profiles and ten other screens show their empty message while the first load is still running.
+  Evidence: verified in code. `libcore/ui/src/main/java/io/github/muntashirakon/widget/RecyclerView.java:106-122` shows the empty view as soon as the adapter is set. Only `details/AppDetailsFragment.java:176` uses `setEmptyViewSuppressed`.
+  Touches: the shared `RecyclerView`, `filters/FinderActivity.java`, the per-screen workarounds in `permissions/`, `runningapps/`, `sync/lan/`, tests.
+  Acceptance: WHEN a list screen opens and its first result hasn't arrived, the empty message SHALL stay hidden. WHEN the first result is empty, it SHALL appear. WHEN a Finder filter changes, its progress bar SHALL show again.
+  Complexity: M
+
+- [ ] P2 — Show failed loads as failures, with Retry
+  Why: a failed read looks like an empty result, a blank page or a progress bar that never ends.
+  Evidence: verified in code. `permissions/PermissionAppsViewModel.java:148-153` and `permissions/PermissionInspectorViewModel.java:151-155` swallow the error, `filters/FinderViewModel.java:71-90` has no catch, `details/manifest/ManifestViewerViewModel.java:80-108` only logs, and `editor/CodeEditorFragment.java:543-549` toasts "Failed" while `CodeEditorViewModel.getLastLoadError()` holds the reason.
+  Touches: those classes, `notificationfilter/NotificationHistoryActivity.java` (say when notification access is off), strings, tests.
+  Acceptance: WHEN a load fails on any of these screens, the app SHALL stop the progress bar, name the reason and offer Retry. The editor SHALL NOT be editable after a failed load.
+  Complexity: M
+
+- [ ] P2 — Say that the log viewer and Running apps only see this app without privileges
+  Why: in No-root mode both screens list AppManagerNG alone and say "Live logging is running" or "Clear filters", so users look for a filter that isn't there.
+  Evidence: verified in code. Nothing in `logcat/` checks `READ_LOGS`, `compat/ProcessCompat.java:76-90` runs logcat as NG, `runningapps/ProcessParser.java:58-64` lists NG only.
+  Touches: `logcat/`, `runningapps/RunningAppsActivity.java`, `runningapps/RunningAppsAdapter.java:556-567`, strings, tests.
+  Acceptance: WHEN logs of other apps can't be read, the viewer SHALL say so and link to the access chooser, and "View logs" for another app SHALL be hidden or explain itself. WHEN No-root limits the process list, Running apps SHALL say so.
+  Complexity: S
+
+- [ ] P2 — Describe each access mode truthfully in first-run cards and help
+  Why: the mode chooser says Wireless debugging can block components, which hasn't been true since Android 8. The glossary lists five channels as four, credits Shizuku with component blocking, says the kernel enforces the Intent Firewall, and points to a setting that was removed.
+  Evidence: `strings.xml:3344-3345`, `:3835-3848`, `:189`. The bundled manual has it right (`docs/raw/en/faq/aot.tex:15-19`). Stack Exchange and Lemmy threads ask what Shizuku is for. #139 asks which options Guided experience hides.
+  Touches: `strings.xml`, `onboarding/OnboardingFragment.java`, `settings/PrivilegeCapabilitySummary.java`, `settings/GlossaryPreferences.java`. Changed English resets those strings in every language, so do it in one pass.
+  Acceptance: WHEN the first-run screen shows an access mode, the app SHALL list what works and what doesn't, built from `PrivilegeCapabilitySummary`, without the words IFW, app ops, shell or TCP, and link to that mode's glossary entry. Every capability named SHALL be one the code allows in that mode on Android 8 and later. The Guided experience entry SHALL list what it hides. No help text SHALL name a removed setting or a library version.
+  Complexity: M
+
+- [ ] P2 — Keep other apps from covering install and link prompts
+  Why: with a privileged mode on, NG's own prompt is the last stop before a silent install or a wipe, and nothing keeps an overlay or a see-through launch animation from hiding it.
+  Evidence: verified in code: no use of `setHideOverlayWindows` or `filterTouchesWhenObscured` in the app. Android's own installer hides overlays. Google's tapjacking page recommends both calls. TapTrap (USENIX Security 2025) needs no overlay permission and was fixed for Android 13 to 16 in the December 2025 update, so older phones stay open.
+  Touches: `AndroidManifest.xml` (`HIDE_OVERLAY_WINDOWS`), a helper used by `automation/AutomationUriActivity.java` and `apk/installer/PackageInstallerActivity.java`, tests.
+  Acceptance: WHEN either screen is on top on Android 12 or later, the app SHALL ask Android to hide overlay windows. Below Android 12, their confirm buttons SHALL ignore obscured touches. WHEN another app opens either screen, it SHALL replace the caller's launch animation. `filterTouchesWhenObscured` SHALL NOT be set on Android 12 and later, where it also blocks automation helpers.
+  Complexity: S
+
+- [ ] P2 — Keep removed system apps restorable on Android 18
+  Why: Android 18 stops returning system apps that aren't installed for the queried user from `MATCH_UNINSTALLED_PACKAGES`. The rule follows the caller, and in ADB and Shizuku mode the caller is shell, so the Debloater would lose the apps it could restore even while NG targets 36.
+  Evidence: Android 18 behavior changes page (Beta 2 is dated 2026-12-17). `compat/PackageManagerCompat.java:128`, `debloat/RootlessDebloat.java:31`, `:68`, `batchops/PackageStateVerifier.java:46`, `details/AppDetailsViewModel.java:2040`, `safety/SystemAppRescueArtifacts.java:71`. The effect needs live validation on an API 38 image. Root mode is unknown.
+  Touches: `compat/PackageManagerCompat.java`, those callers, `PackageManagerCompatEnumerationContractTest`.
+  Acceptance: WHEN running on API 38 or later through a privileged caller, the app SHALL add `MATCH_ANY_USER` wherever it passes `MATCH_UNINSTALLED_PACKAGES` and decide "installed for this user" from `FLAG_INSTALLED`. On an API 38 image in ADB mode, an app removed for the user SHALL still appear in the Debloater and restore. Apps that exist only for another user SHALL NOT appear in the main list.
+  Complexity: M
+
+- [ ] P2 — Make the App functions chip match how apps declare them
+  Why: the chip that says an app offers actions to assistants can't appear, because it looks for service metadata and Android uses a manifest property.
+  Evidence: verified in code. `details/info/AppInfoViewModel.java:547-557` against AOSP `AppFunctionService` and `AppFunctionManager`. No test covers it.
+  Touches: `details/info/AppInfoViewModel.java`, `details/info/AppInfoFragment.java`, a new test.
+  Acceptance: WHEN an app declares `android.app.appfunctions` as a property on its application or on a service that requires `BIND_APP_FUNCTION_SERVICE`, the app SHALL show the chip, and tapping it SHALL list the functions by name. The test fixture SHALL use the property form and fail against today's code.
+  Complexity: S
+
+- [ ] P2 — Turn off what assistants may do in each app
+  Why: app functions let an assistant act inside an app without opening it. A 2026-11-26 study got mobile agents to leak data across apps in 94.44% of attempts. No app manager reviewed for this pass offers a switch.
+  Evidence: AOSP 17 `cmd app_function` has `list-app-functions`, `set-enabled` and `is-enabled`, and the service skips the caller check for shell. arXiv 2611.35481. The effect needs live validation. No user has asked for it yet.
+  Touches: a new `compat/AppFunctionCompat.java`, `details/info/AppInfoFragment.java`, tests with saved JSON. Build it after the chip fix above.
+  Acceptance: WHEN a privileged mode is active and the phone answers `cmd app_function help`, the app SHALL list a package's functions with their state. WHEN the user turns one off, the app SHALL set it, read it back and show an error if it didn't change. Root mode SHALL run the command as UID 2000. Without a privileged mode the list SHALL be read only.
+  Complexity: M
+
+- [ ] P2 — Restrict battery use for many apps at once, checked and undoable
+  Why: background activity is one of the most common complaints in the forums read for this pass, and people set each app by hand. NG's batch covers two app ops only.
+  Evidence: verified in code. `batchops/BatchOpsManager.java:774` (two ops), `details/info/AppInfoFragment.java:1765` and `:3015-3083` (battery exemption and standby bucket, one app at a time). Stack Exchange 258711 and 200383. AppDash sells the batch version.
+  Touches: `batchops/BatchOpsManager.java`, `batchops/PackageStateVerifier.java`, `compat/DeviceIdleManagerCompat.java`, `compat/UsageStatsManagerCompat.java`, `profiles/struct/AppsBaseProfile.java`, `history/ops/PerAppRollbackManager.java`, the main selection menu, strings.
+  Acceptance: WHEN the user applies "Restrict battery use" to several apps, the app SHALL set the exemption, both background app ops and the standby bucket for each, read them back, list any that didn't hold, and offer Undo that restores each app's earlier values. It SHALL warn first for messaging, clock and VPN apps. Run it once on One UI.
+  Complexity: M
+
+- [ ] P2 — Block an app on mobile data only
+  Why: people want an app offline on mobile data and working on Wi-Fi. NG blocks both or neither, and its separate Wi-Fi and cellular switches only work on LineageOS and some Motorola phones.
+  Evidence: ShizuWall shipped it in v4.7 (2026-11-06) for Android 13 and later with the kernel's metered chain and no VPN. NG declares that chain and never uses it (`hiddenapi/src/main/java/android/net/ConnectivityManagerHidden.java:123`). `rules/internet/PlatformInternetFirewall.java:30`, `compat/NetworkPolicyManagerCompat.java:36-67`. The behavior needs live validation.
+  Touches: `rules/internet/InternetAccess.java`, `rules/internet/PlatformInternetFirewall.java`, `compat/ConnectivityManagerCompat.java`, `self/BootReceiver.java`, the stored rule format (old files must still load), tests.
+  Acceptance: WHEN a user picks "Block on mobile data" on Android 13 or later in root, ADB or Shizuku mode, the app SHALL cut that app on a metered network, leave it working on unmetered Wi-Fi, and put the rule back after a restart. The text SHALL say that a metered hotspot is cut too.
+  Complexity: M
+
+- [ ] P2 — Test a backup without touching the app
+  Why: Verify compares hashes. It doesn't say whether the key still opens the archive, the signature matches the installed app, or the phone has room.
+  Evidence: `backup/VerifyOp.java`, `backup/RestoreOp.java`. VD-Backup ships a dry run and a restore test. Kopia's guide calls restoring a snapshot the gold standard for checking a backup.
+  Touches: `backup/VerifyOp.java`, a planner split out of `backup/RestoreOp.java`, the backup sheet, `batchops/BatchOpsManager.java`, strings, tests. It can share a screen with the footprint preview.
+  Acceptance: WHEN a user runs a test restore, the app SHALL decrypt and read every archive to the end, compare signature, SDK, version and free space with the phone, report each blocker, and leave the installed app and its data unchanged.
+  Complexity: M
+
+- [ ] P2 — Keep an app's data when a differently signed copy replaces it (#74)
+  Why: moving between a store build and a GitHub build means a manual backup, uninstall, install and restore, or losing the data.
+  Evidence: verified in code. `apk/installer/PackageInstallerActivity.java:1236-1249` returns `UNINSTALL_FOR_OTHER_SIGNER`, and the reinstall removes the data with the app. `backup/BackupManager.java` and `BACKUP_NO_SIGNATURE_CHECK` (`backup/BackupFlags.java:59`) already do the two halves.
+  Touches: `apk/installer/PackageInstallerActivity.java`, `apk/installer/PackageInstallerService.java`, `backup/BackupManager.java`, strings, `PackageInstallerActivityTest`. Build it after the P0 restore fixes.
+  Acceptance: WHEN root is on and a differently signed APK is installed with "Keep data", the app SHALL back up and verify the data, replace the app and restore the data. WHEN the backup or its check fails, the app SHALL NOT uninstall. WHEN the install fails, the app SHALL keep the backup and say where it is. The dialog SHALL say that apps using the Android KeyStore may sign out. Run it once on a rooted device.
+  Complexity: M
+
+- [ ] P2 — Delete one app's saved component rules (#101)
+  Why: turning rules off keeps them saved, so the banner returns and Apply blocks everything again. The only delete removes the rules of every app.
+  Evidence: verified in code. `details/AppDetailsViewModel.java:1805-1830`, `strings.xml:1439` (global delete), `strings.xml:507-508`. antiframe reported it on v0.10.0.
+  Touches: `details/AppDetailsViewModel.java`, `details/AppDetailsComponentsFragment.java`, `rules/compontents/ComponentsBlocker.java`, strings, `AppDetailsRulesMenuTest`.
+  Acceptance: WHEN saved rules are deleted for an app, every component SHALL return to its manifest state, the banner SHALL be gone and stay gone after a restart, and Undo SHALL be offered.
+  Complexity: S
+
+- [ ] P2 — Group an app's permissions into one view (#152, #103)
+  Why: the dangerous-permission count is split between a card and a chip, and there's no single place that answers what an app can reach.
+  Evidence: verified in code. `permissions/PermissionGroupCatalog.java` serves only the all-apps inspector, `details/info/AppInfoCtaCardController.java:136-150` holds the card.
+  Touches: `details/info/AppInfoFragment.java`, `details/info/AppInfoCtaCardController.java`, `permissions/PermissionGroupCatalog.java`, `permissions/SpecialAccessCatalog.java`, strings, tests. Build it together with "App Info's dangerous permission count misses changes made outside the app".
+  Acceptance: WHEN an app requests camera and location, App Info's Permissions row SHALL open both groups with their granted counts, and a switch SHALL change the state and the count without leaving the screen. In No-root mode the view SHALL be read only and link to Android's page.
+  Complexity: M
+
+- [ ] P2 — Add an "Only while I'm using it" permission rule (asked on #15)
+  Why: the reporter of #15 asked for the camera or microphone to be taken back after leaving an app, so the app has to ask again.
+  Evidence: verified in code. `permission/watcher/WatchRule.java:30-32` knows ignore, allow and deny. AOSP has `startOneTimePermissionSession`, and Shell's manifest holds the permission for it. Whether it acts on a permission granted without the one-time flag needs live validation in ADB and Shizuku mode.
+  Touches: `permission/watcher/WatchRule.java`, `permission/watcher/PermissionWatcher.java`, the rule menu and database (old rules must still load), `compat/PermissionCompat.java`, strings, tests.
+  Acceptance: WHEN a permission has this rule and the app has been in the background for the set time, the app SHALL have lost the permission, and its next request SHALL show Android's prompt.
+  Complexity: M
+
+- [ ] P2 — Keep Local Sync connected through an install, with Cancel and version comparison (#22)
+  Why: opening the installer can stop sharing and drop the other phone, a running transfer can't be canceled, a second tap can queue the same app twice, and the received list doesn't show the installed version.
+  Evidence: verified in code. `sync/lan/LanSyncActivity.java:344-357` stops sharing and discovery in `onStop`, `LanSyncViewModel.pullAll` has no guard, `sync/lan/ReceivedApksActivity.java:365-366` prints one version. The duplicate install was reported on #22 on 2026-11-22.
+  Touches: `sync/lan/LanSyncActivity.java`, `sync/lan/LanSyncViewModel.java`, `sync/lan/ReceivedApksActivity.java`, strings, `LanSyncActivityTest`, `ReceivedApksActivityTest`.
+  Acceptance: WHEN NG's installer covers Local Sync and closes, the other device SHALL still be connected, and sharing out of sight SHALL end by itself after a time limit. WHEN Cancel is tapped, the transfer SHALL stop and keep its partial file for resume. WHEN one app is pulled, it SHALL be offered for install once. Each received row SHALL show the installed and the received version.
+  Complexity: M
+
+- [ ] P2 — Stop the sandbox install loop, and offer a sandbox that stays (#124)
+  Why: the reporter says that picking the isolated user makes the installer start again after it finishes, the sandboxed app isn't listed from the main user, and switching back deletes the sandbox.
+  Evidence: #124 comment of 2026-12-07 on v0.10.0. The deletion is by design (`apk/installer/sandbox/InstallSandboxes.java` creates an ephemeral user), the loop hasn't been reproduced and needs live validation.
+  Touches: `apk/installer/`, the main list's user filter, strings, tests.
+  Acceptance: WHEN an APK is installed into a new sandbox, the installer SHALL run once and show where the app went, with a way to open it from the main user. WHEN "Keep this sandbox" is on, switching users SHALL NOT delete it. The loop SHALL be reproduced on an emulator in ADB mode first.
+  Complexity: M
+
+- [ ] P2 — Bring status text up to readable contrast in the light theme
+  Why: several status colors used as text fall well short of 4.5 to 1 on a light surface. Orange measures 2.37, red 3.75.
+  Evidence: computed from `libcore/ui/src/main/res/values/colors.xml` through `utils/appearance/ColorCodes.java`. Used as text in `details/info/AppInfoCtaCardController.java`, `main/MainRecyclerAdapter.java:434-436`, `history/ops/OpHistoryActivity.java:614-615`, `scanner/ScannerFragment.java:318-328`, `debloat/BloatwareDetailsDialog.java:171-184`. The main list badge already has passing pairs (`main/MainRecyclerAdapter.java:814-862`). Dynamic colors weren't checked.
+  Touches: `utils/appearance/ColorCodes.java`, the text uses above, a resource test.
+  Acceptance: WHEN a `ColorCodes` value is used for text, it SHALL reach 4.5 to 1 on its surface in light, dark and black, and a unit test SHALL compute that.
+  Complexity: M
+
+- [ ] P2 — Name the action and the reason when something fails
+  Why: 44 toasts say only "Failed" or "Error" while the exception goes to the log.
+  Evidence: verified in code. Eleven are in `details/info/AppInfoFragment.java` alone, others in `fm/FmFragment.java`, `history/ops/OpHistoryActivity.java` and `main/MainRecyclerAdapter.java`. A batch install that can't read a file doesn't name it (`apk/installer/PackageInstallerActivity.java:531`).
+  Touches: those files, strings. Start with App Info and the file manager.
+  Acceptance: WHEN an action fails, the message SHALL name the action and the app or file, and SHALL add the next step when the cause is a missing privilege. `R.string.failed` and `R.string.error` SHALL have no bare toast left in `details/info` and `fm`.
+  Complexity: M
+
+- [ ] P2 — Make the main screens usable at the largest font size, and stop using color alone (#31, #66)
+  Why: #31 lists 23 screens with text cut off or covered at the largest font. Permission Inspector's header hides its whole list, and a red app name in the main list means "forbids clearing data" with nothing to say so.
+  Evidence: #31 (reporter's list, not rerun), `main/MainRecyclerAdapter.java:419-421`, `res/layout/item_inline_fact.xml`, `res/layout/item_shared_lib.xml:14`, `res/layout/app_widget_screen_time.xml`.
+  Touches: `res/layout/`, `ScreenTimeWidgetLayoutTest`, new layout tests at font scale 2.0.
+  Acceptance: WHEN font and display size are at maximum, Permission Inspector, the Backup dialog, the Interceptor, File Properties and both Sort dialogs SHALL let the user reach every row and button with no text cut off. WHEN a main list state is shown by color, the row SHALL also say it in words.
+  Complexity: M
+
+- [ ] P2 — Open ten untested main screens in a smoke test
+  Why: no unit test opens Finder, Running apps, Debloater, One-click ops, Profiles, App usage, Terminal, Permission Inspector, Operation History or Shared preferences, and four of this pass's faults sit there.
+  Evidence: a scan of 149 screens against the unit test sources on 2026-12-22.
+  Touches: new Robolectric tests under `app/src/test/java/io/github/muntashirakon/AppManager/`.
+  Acceptance: WHEN the unit tests run, each of the ten SHALL be opened with a slow, an empty and a failing source, and the test SHALL check which state is visible.
+  Complexity: M
+
+- [ ] P2 — Bring in the finished App Info, installer and tracker follow-ups (#39, #44, #78, #102, #105, #107, #108)
+  Why: people asked for these on seven reports, and the work was written on 2026-12-18 but never reached main.
+  Evidence: seven local commits on top of `4ccf8ec19`: `74f8d7990` and `6a9dcb4ca` (#39), `94f0f983d` (#105), `3c38620c3` (#108), `82b2e8d66` (#44, #78), `6f181ac65` (#102), `557ed5389` (#107). No finished test run is on record for them.
+  Touches: `details/info/AppInfoFragment.java`, `apk/installer/`, `scanner/`, `settings/PrivacyPreferences.java`, strings. Cherry-pick these commits and rerun their tests. Don't write the features again.
+  Acceptance: App Info SHALL show the short APK hash in brackets and copy it on tap (#39). The "Stopped" and "WX" chips SHALL say what they mean (#105). A "Visible fields" menu SHALL hide sections and buttons (#108). The installer SHALL show both checksums of its file name check (#44, #78). App Details SHALL say why its tracker count differs from the Scanner's (#102). Tracker details SHALL show notes from an imported file (#107). The tests in those commits SHALL pass on main.
+  Complexity: S
+
+### P3
+
+- [ ] P3 — Read modern dex files with the right opcode table
+  Why: "View as Java" fails on classes that use newer instructions, and the "blocks screen capture" chip can miss an app because its scan goes out of step and then reports "no".
+  Evidence: verified in code. `editor/CodeEditorViewModel.java:488` passes API -1 and `details/info/MediaCaptureScanner.java:79` calls `Opcodes.getDefault()`. Both mean API 20 in smali 3.0.9. `dex/DexUtils.java` and `dex/DexClasses.java` repeat it.
+  Touches: those four files, `DexUtilsTest`, `MediaCaptureScannerTest`. Pass null when reading so the file header decides, and cap the API at 34 when writing: smali has no dex version for API 36 and later.
+  Acceptance: WHEN a dex file holds `invoke-polymorphic` or `invoke-custom`, the scanner SHALL still find a `FLAG_SECURE` call later in the same method and View as Java SHALL return code. WHEN a dex file can't be read, the chip SHALL say unknown.
+  Complexity: S
+
+- [ ] P3 — Let a damaged backup be deleted
+  Why: a backup with broken metadata or a lost key can't be removed in the app, and it stops the rest of that app's delete.
+  Evidence: verified in code. `backup/BackupManager.java:234-246` needs the metadata before it deletes, and skips protected backups while still reporting success.
+  Touches: `backup/BackupManager.java`, `backup/BackupUtils.java`, `BackupManagerTest`.
+  Acceptance: WHEN a picked backup can't be read, the app SHALL say so and still let the user delete it, except when a frozen marker is there. WHEN one of several fails, the others SHALL be deleted and the skipped ones named.
+  Complexity: S
+
+- [ ] P3 — Gray out Launch for activities that need a permission this app doesn't hold (#62)
+  Why: in No-root mode an exported activity guarded by a permission shows an active Launch button that then fails.
+  Evidence: verified in code. `details/AppDetailsViewModel.java:2191-2196` looks at `exported` only, while services already check the permission.
+  Touches: `details/AppDetailsViewModel.java`, a new test.
+  Acceptance: WHEN an exported activity requires a permission NG doesn't hold and no privileged mode is on, its Launch button SHALL be gray and the "needs privilege" filter SHALL include it.
+  Complexity: S
+
+- [ ] P3 — Warn before blocking an account sync service
+  Why: Blocker added this warning after a report of a restart loop on Android 16. They didn't reproduce it, but the failure is a phone that keeps restarting.
+  Evidence: `lihenggui/blocker` PR #1731 (2026-12-16). Nothing in `rules/compontents/` looks for the SyncAdapter action. The risk to NG is likely, not shown.
+  Touches: `rules/compontents/ComponentsBlocker.java`, `details/AppDetailsComponentsFragment.java`, strings, tests.
+  Acceptance: WHEN a user blocks a service that declares `android.content.SyncAdapter`, the app SHALL warn first and disable it instead of using the Intent Firewall.
+  Complexity: S
+
+- [ ] P3 — Verify backups in rotation on a schedule
+  Why: nothing checks a stored backup until the day it's needed.
+  Evidence: verified in code: `backup/schedule/AutoBackupWorker.java` has no verify step. restic (`--read-data-subset`), Borg (`--max-duration`) and Kopia (`--verify-files-percent`) all check a part at a time and cover the whole set.
+  Touches: `backup/schedule/AutoBackupWorker.java`, `backup/schedule/AutoBackupScheduler.java`, `backup/VerifyOp.java`, `db/entity/Backup.java`, the backup list, tests.
+  Acceptance: WHEN rotating verification is on, each run SHALL check the backups verified longest ago within its time budget while charging, store the date and show it on the backup, and post one alert for a failure. A failed backup SHALL NOT count as an app's last good one.
+  Complexity: M
+
+- [ ] P3 — Measure background memory against Android 18's limits
+  Why: Android 18 applies memory limits to background processes "regardless of targetSdkVersion", foreground services and notification listeners included. NG keeps both in its main process.
+  Evidence: Android 18 behavior changes page. `AndroidManifest.xml:1766-1780`, `:1935-1937`, `notificationfilter/NotificationFilterService.java`. The effect needs live validation on an API 38 image.
+  Touches: none until measured.
+  Acceptance: on an API 38 image, record `dumpsys meminfo` during a 20-app backup and with only notification rules running, first without a limit and then with `am memory-limiter manual <pid> 120MB`. WHEN the limited backup takes over 25% longer or is killed, a fix item SHALL be added with those numbers.
+  Complexity: S
+
+- [ ] P3 — Make certificates with Bouncy Castle instead of sun-security
+  Why: `sun-security-android` 1.1 had its last commit on 2021-05-22, and NG creates its signing and ADB certificates with it. No advisory is known, so this is upkeep.
+  Evidence: verified in code. `crypto/ks/KeyStoreUtils.java:402` already builds other certificates with Bouncy Castle.
+  Touches: `crypto/ks/KeyStoreUtils.java`, `misc/OidMap.java`, `AppManager.java`, tests with saved keys.
+  Acceptance: WHEN a new signing or ADB key is made, Bouncy Castle SHALL create its certificate, existing keys and pairings SHALL still load, and `KeyStoreUtils` SHALL have no `android.sun.security.x509` import.
+  Complexity: M
+
+- [ ] P3 — Run the root server as UID 2000 on request (#155)
+  Why: root users ask for a mode that can do no more than ADB can.
+  Evidence: #155. No setting for it in `servermanager/`. One request so far.
+  Touches: `servermanager/`, `settings/ModeOfOpsPreference.java`, `settings/PrivilegeCapabilitySummary.java`, tests.
+  Acceptance: WHEN the option is on, the server SHALL run as UID 2000, Privilege Health SHALL say so, and features that need root SHALL be shown as unavailable.
+  Complexity: M
+
+- [ ] P3 — Label what Android 17 QPR2 and Android 18 added
+  Why: new exit reasons, permissions and app ops show as raw numbers or constant names.
+  Evidence: API diffs for 37.2 and Android 18 Beta 2. `details/info/AppInfoFragment.java` stops at exit reason 17, and 18 is `REASON_ANOMALY`. `MANAGE_CONTACTS` is a new permission with its own app op. `InstallSourceInfo.getOriginalInstallerPackageName()` is new in Android 18.
+  Touches: `details/info/AppInfoFragment.java`, `details/info/ExitHistoryDiagnostics.java`, `permission/AppOpDescriptions.java`, `compat/UsageStatsManagerCompat.java` (`queryEvents` is deprecated, `UsageEventsQuery` replaces it), strings, tests.
+  Acceptance: WHEN an exit record has reason 18, the app SHALL show a label and one line of explanation. The new permission SHALL have a label and description. App Info SHALL show the original installer on Android 18 and later. Each part SHALL have a test and stay hidden below its API level.
+  Complexity: M
+
+- [ ] P3 — File manager: small gaps (#160, #161, #168, #170, #171, #172, upstream #2080)
+  Why: seven small reports on one screen, each a few lines of work.
+  Evidence: verified in code. `fm/FmFavoritesManager.java:25-35` adds duplicates, `fm/FmPathListAdapter.java:152-154` marks the current folder by text color only, `fm/dialogs/FilePropertiesDialogFragment.java:296-303` prints no seconds and can only set the current time, `fm/FmActivity.java:452-458` hides "add a folder" in the drawer header.
+  Touches: those files, `fm/FmFragment.java`, menus, strings, `FmPathListAdapterTest`, a new favorites test.
+  Acceptance: WHEN a folder already in Favorites is added again, the list SHALL keep one entry and the app SHALL say so. The current folder in the path bar SHALL be bold and announced as selected. Properties SHALL show seconds and let the user pick a date and time. The overflow menu SHALL offer "Add folder" and, for a file, Hide or Unhide. WHEN gesture navigation is on, a swipe from inside the list SHALL open the sidebar.
+  Complexity: M
+
+- [ ] P3 — List and clear saved "Open with" choices (#162)
+  Why: a saved default can only be cleared by opening a file of that type again.
+  Evidence: `fm/FmOpenWithDefaults.java` stores them, `fm/dialogs/OpenWithDialogFragment.java` is the only screen that reads them.
+  Touches: `fm/FmOpenWithDefaults.java`, file manager settings, strings, tests.
+  Acceptance: WHEN the user opens the list, it SHALL show each saved type with its app and let them clear one or all.
+  Complexity: S
+
+- [ ] P3 — View images inside the app (#163)
+  Why: opening a picture needs another app, on phones where NG is often the only file manager.
+  Evidence: #163. `viewer/` holds audio and the explorer only. The database editor and video player in the same report are left out as large.
+  Touches: a new viewer in `viewer/` that decodes through the isolated thumbnail process or with the same size limits, `AndroidManifest.xml`, tests.
+  Acceptance: WHEN a PNG, JPEG, WebP, GIF or SVG is opened, the app SHALL show it with pinch zoom and swipe to the next image in the folder. WHEN it can't be decoded, the app SHALL say so.
+  Complexity: M
+
+- [ ] P3 — Add Copy, Cut and Paste buttons to the editor toolbar (#167)
+  Why: people with a TV remote or a minimal keyboard have no way to paste.
+  Evidence: #167. The keyboard switcher in the same report belongs to Android.
+  Touches: `editor/CodeEditorFragment.java`, its toolbar layout, strings, tests.
+  Acceptance: WHEN text is selected, Copy and Cut SHALL work from the toolbar with a remote's direction pad. WHEN the clipboard holds text and the file is editable, Paste SHALL insert it at the cursor.
+  Complexity: S
+
+- [ ] P3 — Keep and reuse checksum choices (#159)
+  Why: the checksum screen shows every algorithm each time and computes them again on every visit.
+  Evidence: #159. `fm/dialogs/ChecksumsDialogFragment.java`. Salts and folder hashes from the same report are left out.
+  Touches: `fm/dialogs/ChecksumsDialogFragment.java`, `settings/Prefs.java`, tests.
+  Acceptance: WHEN the user picks algorithms, the app SHALL show those first next time. WHEN a file's size and time haven't changed, its results SHALL come from the cache, with "Recalculate" offered.
+  Complexity: S
+
+- [ ] P3 — Show an app's own languages in the language picker (#146)
+  Why: the picker lists every language Android knows, and in No-root mode there's no list at all.
+  Evidence: verified in code. `details/info/AppInfoFragment.java:2912-2945` uses `Locale.getAvailableLocales()`. Android offers `LocaleConfig` (API 33) and `AssetManager.getLocales()`.
+  Touches: `details/info/AppInfoFragment.java`, `details/info/AppLocaleOptions.java`, strings, tests.
+  Acceptance: WHEN an app declares English and Russian, the picker SHALL list those two first and all others under "All languages". WHEN NG has no privileges, the row SHALL open the same list read only. Languages read from assets SHALL be marked "found in the app".
+  Complexity: S
+
+- [ ] P3 — Show Android versions beside API levels, and libraries by ABI (#136, #151)
+  Why: "Min 26, Target 34" means nothing to most people, and native libraries of four architectures sit in one flat list.
+  Evidence: verified in code. `sync/lan/AndroidReleases.java` already maps API levels to versions and only Local Sync uses it. `details/struct/AppDetailsLibraryItem.java` has no ABI.
+  Touches: `AndroidReleases` (move to `utils`), `details/info/AppInfoFragment.java`, the installer, SDK filters, `details/AppDetailsViewModel.java`, strings, tests.
+  Acceptance: WHEN an app targets API 34, App Info SHALL say "Android 14 (API 34)". WHEN an APK has 24 arm64-v8a and 2 armeabi-v7a libraries, the tab SHALL show both headers with those counts.
+  Complexity: S
+
+- [ ] P3 — Show item counts on App Details tabs (#127)
+  Why: people open each tab to find out if anything is in it.
+  Evidence: `details/AppDetailsActivity.java:215` sets plain titles.
+  Touches: `details/AppDetailsActivity.java`, `details/AppDetailsViewModel.java`, tests.
+  Acceptance: WHEN a tab's list has loaded, its title SHALL show the count, and TalkBack SHALL read it. A tab that hasn't loaded SHALL show no number.
+  Complexity: S
+
+- [ ] P3 — Copy a one-line app summary (#64)
+  Why: people paste name, package, version and hash into reports by hand.
+  Evidence: #64. Share exists for lists, not for one app.
+  Touches: `details/info/AppInfoFragment.java`, the main selection menu, strings, tests.
+  Acceptance: WHEN the user taps "Copy summary", the clipboard SHALL hold label, package, version name and code, and short SHA-256, one line per selected app.
+  Complexity: S
+
+- [ ] P3 — Show an app's default label and all its launcher entries (#65)
+  Why: apps that change their name or add several icons are hard to match to a package.
+  Evidence: #65. Label search and the launcher rows shipped in v0.9.0.
+  Touches: `details/info/AppInfoFragment.java`, `details/info/AppInfoViewModel.java`, strings, tests.
+  Acceptance: WHEN an app's default label differs from the shown one, App Info SHALL show it in brackets. WHEN it has more than one launcher entry, App Info SHALL list each with icon, name and state.
+  Complexity: S
+
+- [ ] P3 — Show what an app's network security config allows (#150)
+  Why: whether an app trusts user certificates or allows plain HTTP is in the APK, and NG shows one chip about cleartext.
+  Evidence: `details/info/AppInfoViewModel.java:441-544`. The system certificate browser in the same report is left out.
+  Touches: `details/info/AppInfoViewModel.java`, `details/info/AppInfoFragment.java`, a config parser, tests with saved XML.
+  Acceptance: WHEN an app ships a network security config, the app SHALL list whether user certificates are trusted, which domains allow cleartext, and which are pinned with their expiry. WHEN it ships none, the app SHALL state the default for its target SDK.
+  Complexity: M
+
+- [ ] P3 — Say which apps can read each content provider
+  Why: a provider guarded by a permission that Android grants at install is open to any app that asks for it, and nobody sees a prompt. The provider rows don't name the permission at all.
+  Evidence: verified in code. `details/AppDetailsComponentsFragment.java:1424-1441` prints URI and path permissions and leaves the read and write permissions in a comment. arXiv 2605.27667 found 307 pairs of unrelated apps where such a permission exposes contacts, SMS, location or medical records.
+  Touches: `details/AppDetailsComponentsFragment.java`, `permission/PermissionProtectionText.java`, strings, tests.
+  Acceptance: WHEN an exported provider is listed, its row SHALL name the read and write permission and say in words who can get it: any app without asking, any app after a prompt, apps by the same maker, or the system only. WHEN it has none, the row SHALL say that any app can read it.
+  Complexity: S
+
+- [ ] P3 — Change the installer of an installed app, and choose the ABI at install (#86, #109)
+  Why: two reports ask for these. The installer name is set once, at install time.
+  Evidence: `apk/installer/InstallerOptions.java` has the name and no ABI or "delete the file afterwards" field. Which modes may change it on an installed app needs live validation.
+  Touches: `apk/installer/InstallerOptions.java`, `apk/installer/PackageInstallerCompat.java`, `details/info/AppInfoFragment.java`, tests. Pairs with the Play-UID session item.
+  Acceptance: WHEN a mode can change an installed app's installer, the app SHALL set it and read it back. WHEN an APK holds several ABIs, the installer SHALL let the user pick one the phone supports. WHEN "Delete the file after install" is on, the app SHALL delete it only after a successful install.
+  Complexity: M
+
+- [ ] P3 — Keep the old APK when an update replaces it
+  Why: when an update breaks an app there's no way back without having made a backup.
+  Evidence: InstallerX-Revived #880 asks for it. Obtainium #2934 (16 votes) asks for older versions. Demand is thin.
+  Touches: `apk/installer/PackageInstallerCompat.java`, `apk/installer/PackageInstallerActivity.java`, `backup/`, an installer setting, tests.
+  Acceptance: WHEN the setting is on and an install would replace an app, the app SHALL save the installed APK and its splits first, keep one per app, and offer "Put the old version back" in history, saying when a downgrade needs root or ADB or would lose data.
+  Complexity: M
+
+- [ ] P3 — Record installs, updates and uninstalls done outside this app (#125)
+  Why: Operation History can't answer when an app disappeared or was updated.
+  Evidence: verified in code. `self/PackageEventSync.java:115-163` gets all three events and writes no history.
+  Touches: `self/PackageEventSync.java`, `history/ops/OpHistoryManager.java`, the history filter, strings, `PackageEventSyncTest`.
+  Acceptance: WHEN an app is uninstalled from the launcher, history SHALL list it with its name and last version after the next sync, under a filter "Outside AppManagerNG". WHEN NG uninstalls an app, there SHALL be one entry.
+  Complexity: S
+
+- [ ] P3 — Undo everything since a chosen entry
+  Why: history reverts one app or one operation. After a bad debloat the question is how to get back to how the phone was before it.
+  Evidence: `history/ops/PerAppRollbackManager.java`. dnf5 `history rollback` and Nix `profile rollback --to` work by point in time.
+  Touches: `history/ops/PerAppRollbackManager.java`, `history/ops/OpHistoryActivity.java`, `history/ops/MutationJournal.java`, `batchops/`, tests. Build it after "Record mutation images for the remaining state writers" and "Check each revert step again when BatchOpsService runs it".
+  Acceptance: WHEN a user picks "Undo everything after this", the app SHALL list each change as undoable, changed elsewhere or not undoable, apply the checked ones newest first, and record the run as one entry that can be undone. WHEN the run is interrupted, it SHALL offer to continue.
+  Complexity: L
+
+- [ ] P3 — Leave chosen apps out of App usage (upstream #1689)
+  Why: an always-on charging screen can add hours a day to the total.
+  Evidence: verified in code. Nothing in `usage/` excludes an app, and `usage/ScreenTimeAppWidget.java:46-62` adds up every one.
+  Touches: `usage/AppUsageViewModel.java`, `usage/AppUsageActivity.java`, `usage/AppUsageDetailsDialog.java`, `usage/ScreenTimeAppWidget.java`, strings, tests.
+  Acceptance: WHEN an app is excluded, the total, the list, the CSV and both widgets SHALL drop its time. Including it again SHALL bring it back.
+  Complexity: S
+
+- [ ] P3 — Add days, "battery not low" and "idle" to backup schedules and routines
+  Why: Neo Backup users ask for more conditions (#195, 15 votes) and for days of the week (#693, 5 votes). NG has charging and network only.
+  Evidence: verified in code. `backup/schedule/AutoBackupScheduler.java:273-275`, `profiles/trigger/RoutineScheduler.java:350-354`, `profiles/trigger/ProfileTrigger.java:35-42`.
+  Touches: those files, both editors, tests.
+  Acceptance: WHEN a schedule has chosen days, the app SHALL run only on those days in the phone's time zone and show the next run. WHEN "battery not low" or "idle" is set, WorkManager SHALL hold the job until it's true, and the screen SHALL say what the last run waited for.
+  Complexity: M
+
+- [ ] P3 — Skip apps that haven't changed since their last good backup
+  Why: a nightly backup rewrites every app. Neo Backup's request for this has 6 votes and 17 comments (#241).
+  Evidence: VD-Backup turned it down in #54 because version and update time alone "would silently keep a stale backup", so the check has to look at the data itself.
+  Touches: `backup/schedule/AutoBackupWorker.java`, `backup/BackupManager.java`, tests.
+  Acceptance: WHEN the option is on, the app SHALL skip an app only if its version, APK path, last use and every data file's time and size are older than its last good backup, and SHALL list it as skipped. WHEN any of those can't be read, it SHALL back up. The option SHALL be off by default.
+  Complexity: M
+
+- [ ] P3 — Use Zstandard for new installs, with one hint per choice (#130)
+  Why: the default is gzip, and nothing says how the choices differ.
+  Evidence: `settings/Prefs.java:273-283`.
+  Touches: `settings/Prefs.java`, `settings/BackupRestorePreferences.java`, strings, tests.
+  Acceptance: WHEN NG is installed fresh, Zstandard SHALL be the default. WHEN a phone already has NG, its setting or the old default SHALL stay. Each choice SHALL carry one line on speed and size.
+  Complexity: S
+
+- [ ] P3 — Show which apps from an imported list are missing
+  Why: after a move to a new phone, the import selects apps that match and drops the rest without a word.
+  Evidence: verified in code. `main/MainViewModel.java:561-575`. Upstream #122 (8 reactions, 2020) asks for the same import and what it does with apps that aren't installed.
+  Touches: `apk/list/ListImporter.java`, `main/MainViewModel.java`, `main/MainActivity.java`, strings, tests.
+  Acceptance: WHEN an imported list names apps that aren't installed, the app SHALL show them by label and offer to restore the ones that have a backup. WHEN a version or state differs, it SHALL say so. It SHALL NOT link to a store.
+  Complexity: M
+
+- [ ] P3 — Report which apps won't move to a new phone
+  Why: eight people in the forums read for this pass could not get app data off an old phone, or got a restore that came back empty.
+  Evidence: Android's backup docs: apps can set separate rules for cloud backup and device transfer. `main/ApplicationItem.java:870` and `filters/FilterableAppInfo.java:488` read only the `allowBackup` flag.
+  Touches: a rules parser, `filters/FilterableAppInfo.java`, `details/info/AppInfoFragment.java`, strings, tests with saved XML.
+  Acceptance: WHEN the report runs, the app SHALL sort user apps into "opts out of cloud backup", "opts out of device transfer", "partly excluded" and "no opt-out found", and SHALL say that it reads what the app declares and not what the other phone will do.
+  Complexity: M
+
+- [ ] P3 — Send several apps and backups over Local Sync (#153)
+  Why: moving to a second phone means tapping one app at a time, and backups can't be sent.
+  Evidence: #153. File name templates already work for received files.
+  Touches: `sync/lan/`, `backup/`, strings, tests. Build it after the P2 Local Sync item.
+  Acceptance: WHEN several apps are selected, the app SHALL transfer them in one queue with one progress line and list any that failed. WHEN a backup is received, the app SHALL verify it before it appears in the backup list.
+  Complexity: M
+
+- [ ] P3 — Check installed apps against a stalkerware list, offline
+  Why: the usual tool for this needs a computer, and VirusTotal is off in the FLOSS build.
+  Evidence: `AssoEchap/stalkerware-indicators` lists package names and certificate SHA-1 hashes, had its last data commit on 2026-10-20 and is CC-BY 4.0. Its README warns that a clean result isn't proof.
+  Touches: `scanner/`, `debloat/DebloatDefinitionsUpdater.java` (hash-checked updates), a bundled asset with credit, strings, tests.
+  Acceptance: WHEN the check runs offline, the app SHALL list each installed app whose certificate or package name matches, mark a match by name alone as weaker, say that a clean result isn't proof, and say before any removal that it can alert whoever installed the app.
+  Complexity: M
+
+- [ ] P3 — Watch an app's disabled, frozen and battery state, not only its permissions (#135)
+  Why: apps turn themselves back on. The watched list covers permissions and app ops only.
+  Evidence: `permission/watcher/WatchRule.java:22-23`. Jiumi (3,404 stars since 2026-11-13) is built around this, and Jiumi #47 reports a battery exemption that keeps coming back.
+  Touches: `permission/watcher/`, `compat/DeviceIdleManagerCompat.java`, `self/PackageEventSync.java`, the watched list, tests. Build it after the P2 "came back" alert.
+  Acceptance: WHEN a watched app's enabled, frozen, battery exemption or standby state differs from the saved one, the app SHALL record it and, if the rule says so, put it back and log it. After three put-backs in a day it SHALL only report.
+  Complexity: L
+
+- [ ] P3 — Say what starts an app and what keeps it running
+  Why: people restrict an app, still see it running, and can't tell why.
+  Evidence: GrapheneOS forum threads 40664 and 33345. Blocker built a module for this in November 2026 (PRs #1600 and #1649). NG has start reasons on Android 15 and later (`compat/ActivityManagerCompat.java:284-301`) and lists running services without reasons (`details/info/AppInfoViewModel.java:374`). The output of the dumps needs live validation.
+  Touches: `compat/ActivityManagerCompat.java`, `details/info/AppInfoFragment.java`, `runningapps/RunningAppDetails.java`, a parser with recorded samples, tests.
+  Acceptance: WHEN an app has a live process, App Info SHALL name the service, job, alarm or app that holds it, or say that Android gives no reason. WHEN it was started recently, the screen SHALL group starts by cause and calling app and link to the component that allowed each one.
+  Complexity: L
+
+- [ ] P3 — Find the removed app behind something that stopped working
+  Why: people know that the calendar or the file picker broke and not which package they removed.
+  Evidence: Stack Exchange 248722, 246766, 253267 and 256444. `debloat/DebloaterPutBackPlan.java` only works from packages the user already picked.
+  Touches: a symptom map shared with the P2 lockout guard, `debloat/DebloaterActivity.java`, `debloat/DebloaterPutBackPlan.java`, strings, tests.
+  Acceptance: WHEN the user picks a symptom (keyboard, calendar, contacts, file picker, Recents, calls, web pages in apps, printing), the app SHALL list the missing or disabled packages on this phone that provide it, newest removal first, each with "Put back". WHEN none match, it SHALL say so.
+  Complexity: M
+
+- [ ] P3 — Link to the phone maker's background settings (#145)
+  Why: Samsung, Xiaomi, OPPO, Vivo and MediaTek phones have their own background switch, and NG can't show it.
+  Evidence: #145 lists screens. Their component names need live validation. The maker table belongs to the existing Shizuku diagnostics work.
+  Touches: `details/info/AppInfoFragment.java`, a per-maker table, strings, tests.
+  Acceptance: WHEN the phone has a known maker page that resolves, App Info SHALL offer it. WHEN it doesn't resolve, the app SHALL show nothing.
+  Complexity: M
+
+- [ ] P3 — Turn an accessibility service on or off (#90)
+  Why: on a TV the accessibility screen is often missing, and NG only lists the services.
+  Evidence: `permissions/SpecialAccessSnapshot.java:101` reads them.
+  Touches: `permissions/`, `history/ops/`, strings, tests.
+  Acceptance: WHEN a privileged mode is on and the user turns a service on, the app SHALL first say what such a service can see, write the setting without dropping other enabled services, read it back and log it. Android 17's Advanced Protection SHALL be named when it refuses.
+  Complexity: S
+
+- [ ] P3 — Keep an "Always deny" permission locked in Dhizuku mode
+  Why: the device owner can lock a permission, so there'd be no gap between a grant and its removal. NG clears that lock on purpose.
+  Evidence: `dhizuku/DhizukuOps.java:106-130`, `permission/watcher/SystemWatchBackend.java:78-81`. Whether rules pass NG's own checks in Dhizuku mode wasn't tested.
+  Touches: `dhizuku/DhizukuOps.java`, `permission/watcher/SystemWatchBackend.java`, tests.
+  Acceptance: WHEN an "Always deny" rule is saved in Dhizuku mode, the permission SHALL stay locked and the rule SHALL say so. Removing the rule or leaving Dhizuku mode SHALL unlock it.
+  Complexity: M
+
+- [ ] P3 — Compare two settings snapshots (#140)
+  Why: finding which key a switch changes means reading two exports side by side.
+  Evidence: verified in code. `settingseditor/SettingsSnapshot.java` writes JSON and nothing reads it back.
+  Touches: `settingseditor/`, strings, tests.
+  Acceptance: WHEN the user taps "Record changes", flips a switch in Android and returns, the app SHALL list every key added, removed or changed, with both values.
+  Complexity: S
+
+- [ ] P3 — Offer a short list of privacy settings with undo (#177)
+  Why: the settings that limit tracking are spread over a dozen Android pages.
+  Evidence: #177. The settings editor already writes and reverts single keys.
+  Touches: a new page over `settingseditor/`, strings, tests. Build it after the read-back in "Edit system, secure and global settings with a guarded undo".
+  Acceptance: WHEN the page opens, it SHALL list each setting with its current value, what it changes and what may break. Applying a selection SHALL read every value back and be undone as one entry. A setting the phone doesn't have SHALL be hidden.
+  Complexity: M
+
+- [ ] P3 — Offer the common system switches on one page (#176)
+  Why: makers rename and move Android's settings.
+  Evidence: #176. It depends on knowing the keys per maker, which the comparison item finds.
+  Touches: a new page over `settingseditor/`, a per-maker table, strings, tests.
+  Acceptance: WHEN the page opens, each switch SHALL show its real state, link to Android's own page where one exists, and be hidden where the phone doesn't support it.
+  Complexity: L
+
+- [ ] P3 — List recent crashes of every app (upstream #163, part of #77)
+  Why: NG shows exits one app at a time and without a stack trace.
+  Evidence: `details/info/ExitHistoryDiagnostics.java`. The trace is in Android's DropBox, which needs `READ_DROPBOX_DATA`. Whether ADB mode can read it needs live validation.
+  Touches: a DropBox reader in `compat/`, a screen beside the log viewer, strings, tests with saved entries.
+  Acceptance: WHEN a mode can read DropBox, the app SHALL list crashes and freezes by app and time, open the trace and copy it. WHEN it can't, the app SHALL say which mode can.
+  Complexity: M
+
+- [ ] P3 — Pin apps to the top of the main list (#88)
+  Why: people manage the same few apps again and again.
+  Evidence: #88. No pin or favorite in `main/`.
+  Touches: `main/MainViewModel.java`, `main/MainRecyclerAdapter.java`, `settings/Prefs.java`, strings, tests.
+  Acceptance: WHEN an app is pinned, it SHALL sit above unpinned apps under any sort or filter that includes it, with a pin icon that TalkBack reads.
+  Complexity: S
+
+- [ ] P3 — Pick the fields shown on each app row, and reset filters in one tap (#80)
+  Why: rows follow the sort order only, and clearing five filters takes five taps.
+  Evidence: #80. The row has followed the sort since v0.9.0.
+  Touches: `main/MainRecyclerAdapter.java`, `main/MainViewModel.java`, the list options sheet, strings, tests.
+  Acceptance: WHEN the user picks fields, every row SHALL show them whatever the sort. WHEN "Reset" is tapped, sort and filters SHALL return to their defaults with Undo.
+  Complexity: M
+
+- [ ] P3 — Mute an app's toasts from Toast history (#27)
+  Why: the reporter of #27 has apps whose toasts cover the keyboard, and Toast history names the app and offers nothing to do about it.
+  Evidence: #27, comment of 2026-11-26. Android has a `TOAST_WINDOW` app op (`permission/AppOpDescriptions.java:69`). Whether it stops toasts on current Android needs live validation.
+  Touches: `accessibility/toast/ToastHistoryActivity.java`, `history/ops/`, strings, tests.
+  Acceptance: WHEN the user opens an entry, the app SHALL offer that app's details and, in a mode that can change app ops, "Mute this app's toasts", read back and logged with undo. WHEN muting has no effect on the phone, the app SHALL NOT offer it.
+  Complexity: S
+
+- [ ] P3 — Filter, size and export the top app history (#26)
+  Why: the reporter wants to catch adware over days, and the history stops at 1,000 rows with no way to ignore known apps.
+  Evidence: #26. `accessibility/topapp/`.
+  Touches: `accessibility/topapp/`, strings, tests.
+  Acceptance: WHEN apps are excluded, they SHALL leave the history and the bubble. The user SHALL be able to set the row limit and export what's shown as CSV. Dragging the bubble to the bottom SHALL turn it off.
+  Complexity: M
+
+- [ ] P3 — Save launched activities and commands (#87, #91)
+  Why: a hidden screen found once has to be found again.
+  Evidence: #87, #91. `intercept/ActivityInterceptor.java:410-413` remembers what was typed into its fields. Launches from App Details leave nothing.
+  Touches: `intercept/`, a small store, strings, tests.
+  Acceptance: WHEN an activity or service is launched from NG, it SHALL appear in a history the user can rename, pin, run again and clear. WHEN the component name points to a factory test or wipe screen, the app SHALL warn first.
+  Complexity: M
+
+- [ ] P3 — Override an app's screen orientation (#89)
+  Why: on a TV or a tablet, apps locked to portrait can't be used.
+  Evidence: #89. Which platform call works per maker needs live validation before any interface is built.
+  Touches: a new helper in `compat/`, `details/info/AppInfoFragment.java`, `history/ops/`, strings, tests.
+  Acceptance: WHEN a mode supports it and the user picks an orientation, the app SHALL open that way after a restart of the phone too, and "Default" SHALL remove the override.
+  Complexity: M
+
+- [ ] P3 — Back up the Quick Settings tile layout (#165)
+  Why: the layout is lost on a reset, and tiles from apps vanish when the app is removed.
+  Evidence: #165. The layout is a secure setting. Whether each maker accepts a written value needs live validation.
+  Touches: `settingseditor/`, `snapshot/`, strings, tests.
+  Acceptance: WHEN a saved layout is put back, the app SHALL leave out tiles whose app is missing, name them, read the setting back and offer Undo.
+  Complexity: S
+
+- [ ] P3 — Fix clipped, joined and untranslatable text
+  Why: One-click section titles touch the screen edge, the Permission Inspector's count badge has no padding, component rows show codes such as "IFW+Dis", and some labels stay English in every language.
+  Evidence: verified in code. `res/layout/view_one_click_ops_section.xml:7`, `res/layout/item_permission_group.xml:60-72`, `details/AppDetailsComponentsFragment.java:975-985`, `debloat/DebloaterRecyclerViewAdapter.java:172-201`, `details/AppDetailsPermissionsFragment.java:812-826`, `filters/FinderAdapter.java:68-70`, `permissions/PermissionGroupCatalog.java:56`, `:61`, `profiles/ProfilesActivity.java:136-141`.
+  Touches: those files, strings, tests.
+  Acceptance: WHEN the language isn't English, none of those labels SHALL show English words, and no sentence SHALL be built by joining strings. Component rows SHALL say in words how a component is blocked. Finder SHALL name the user only when there's more than one. Section titles and badges SHALL have the same margins as the lists around them.
+  Complexity: M
+
+- [ ] P3 — Make the bundled manual and the README match the app
+  Why: the manual describes row colors and tabs that no longer exist, leaves out seven screens and says NG doesn't take donations. README screenshots show v0.6.23.
+  Evidence: `docs/raw/en/pages/main-page.tex:50-58`, `docs/raw/en/pages/app-details-page.tex:9-35`, `res/menu/activity_main_actions.xml:31-96`, `docs/marketing/screenshots/`.
+  Touches: `docs/raw/en/`, `README.md`, `docs/marketing/screenshots/`.
+  Acceptance: every screen in the main menu SHALL have a manual section, no section SHALL describe a color or tab the app doesn't draw, the donation text (`docs/raw/en/intro/main.tex`) SHALL match the README, and the screenshots SHALL show the current release.
   Complexity: M

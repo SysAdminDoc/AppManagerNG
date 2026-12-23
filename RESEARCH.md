@@ -1,195 +1,331 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later OR CC-BY-SA-4.0 -->
 # Research — AppManagerNG
-Date: 2026-12-21 — replaces all prior research.
+Date: 2026-12-22 — replaces all prior research.
+
+Labels: **Verified** means the source or the code was read. **Likely** means one good source and no reproduction. **Assumption** means a judgment call. **Needs live validation** means it has to be tried on a phone. Nothing in this pass ran on a device. Reddit was only partly readable, XDA wasn't readable at all, and papers were read as abstracts. Dates are US Eastern. Code paths are relative to `app/src/main/java/io/github/muntashirakon/AppManager/` unless they start with a module name, and line numbers match `aae7ccebe`.
 
 ## Executive Summary
-AppManagerNG (`SysAdminDoc/AppManagerNG`, GPL-3.0-or-later, Java + Android Views, `minSdk 23`, `targetSdk 36`, `compileSdk 37`, latest published release `v0.10.0` / `versionCode 36` on `2026-12-06`, `main` at `745af97ea` on `2026-12-18`) is a hardened, offline-first continuation of `MuntashirAkon/AppManager` (`v4.1.1`, last commit `dc4154f4c` on `2026-11-03`). Since the `2026-11-14` research pass, AppManagerNG shipped three major releases (`v0.8.0`–`v0.10.0`), lifted `minSdk` from 21 to 23 (`2026-12-18`), landed Dhizuku support, signer pins, LAN sync, notification filtering, community language files, isolated sandbox installs, and Android 15+ Recent starts (`Verified`). Its strongest advantage over single-purpose competitors is combining deep inspection, backup/restore, component/tracker blocking, installer hardening, and rootless privilege paths in one reproducible, offline-default codebase. The highest-value direction now is stabilizing the post-`v0.10.0` bug cluster (109 open fork issues including six reproducible crashes/hangs), closing six Gradle `9.9.1` security advisories via `9.9.4`, fixing the broken Linux verification build (`PR #182`), and keeping pace with Android 17 QPR2 (`REASON_MEMORY_LIMITER`) and OEM shell lockouts (ColorOS 17, HyperOS 4.0).
+AppManagerNG (Java and Android Views, `minSdk 23`, `targetSdk 36`, `compileSdk 37`) is an offline-first continuation of `MuntashirAkon/AppManager`. Its latest release is v0.10.0 of 2026-12-06, and `main` is 72 commits past it at `aae7ccebe`. No rival found here combines its inspection depth, backup, component blocking, installer checks and choice of root, ADB, Shizuku, Dhizuku or no-root access (Likely). The features exist, but reading the code showed that several of them lose data or do nothing: a profile can wipe an app before backing it up, a partial restore can erase private data, and "Auto-freeze on screen lock" has never frozen anything (all Verified in code). Fixing what the app already promises is worth more right now than any new screen. After that come Android 17's removal change, Android 18's package visibility change, and clear wording about what each access mode can do.
 
-Top opportunities in priority order:
-1. **Upgrade Gradle wrapper to `9.9.4`** to close six high/critical advisories affecting `9.9.1`, including `GHSA-7f7r-77ff-fr6f` (transitive snapshot verification bypass) and `GHSA-35pj-rg5r-8rpv` (daemon registry race) (`Verified`).
-2. **Restore Linux/CI dependency verification (`PR #182`)** by adding the missing `aapt2-9.3.3-15703166-linux.jar` SHA-256 to `gradle/verification-metadata.xml` (`Verified`).
-3. **Eliminate the four active post-`v0.10.0` crashes** (`#148` `:audio_player` WorkManager crash on `SCREEN_ON`, `#179` Shizuku `NetworkPolicyManager.getUidPolicy()` `SecurityException`, `#132` Zstandard backup crash + stuck notification, `#128` null `Uri.getLastPathSegment()`) (`Verified`).
-4. **Fix high-visibility functional bugs on `v0.10.0`** (`#134` Debloater single-category empty list, `#126` No-root Force Stop back loop and process-death restore, `#173` App Usage infinite spinner, `#174`/`#175` Running Apps empty No-root menu and hidden PPID/SELinux, `#129` icon switch hijacking shortcuts, `#137` Privacy Dashboard intent, `#141` App Info net policy history gap, `#156` Checksum OID duplicates and broken Haraka) (`Verified`).
-5. **Unblock Android 17 OEM rootless paths** — ColorOS 17 ADB/Shizuku failure without "Disable system optimization" (`#180`), HyperOS 4.0 / ColorOS 17 rejecting both `uninstall` and `disable-user` while allowing `Suspend` (`samolego/Canta #423`, `#419`), and `Dhizuku-API 2.8.0` bind timeouts (`wxxsfxyzm/InstallerX-Revived #971`) (`Verified`).
-6. **Land quick-sync main-list loading (`PR #181`)** and **No-root silent self-updates (`#178`)** via `SessionParams.setAppPackageName()` (`Verified`).
-7. **Support Android 17 QPR2 `REASON_MEMORY_LIMITER` (`17`)** in `AppInfoFragment.getExitReasonLabel()` and prepare for the `AGP 9.5.3` -> `9.6.0` (Kotlin `2.5.0`) transition (`Verified`).
+Top opportunities, in order:
+1. **Stop four ways to lose app data** in profiles, partial restores and ADB-data backups (Verified in code, Needs live validation for the ADB-data prompts).
+2. **Remove system apps through the package service on Android 17**, because the `pm` command now refuses shell callers and NG's batch and debloater use that command (Verified, 5 separate reports, plus 3 about packages ColorOS protects).
+3. **Protect each app's last good backup**, and count scheduled backups in "Keep last N" (Verified).
+4. **Say what an `am://` link will do**, and never let one turn off backup checks (Verified).
+5. **Make four dead features work**: auto-freeze on screen lock, scheduled backups after a snapshot import, receivers blocked with Intent Firewall alone, and the App functions chip (Verified).
+6. **Tell people what their access mode can't do**, in component blocking, permissions, the log viewer, Running apps and the first-run cards (Verified).
+7. **Guard against lockouts**: skip the keyboard, launcher and accessibility apps in use, and correct four debloat entries (Verified).
+8. **Alert every time a removed or disabled app comes back** (Verified gap, 5 separate reports).
+9. **Show running jobs in one screen with Stop** (#133), since no batch job, profile or scheduled backup can be stopped today (Verified).
+10. **Get ready for Android 18**, whose Beta 2 came out on 2026-12-17: removed system apps vanish from NG's list and background services get memory limits (Verified in docs, Needs live validation).
 
 ## Product Map
-- **Core workflows:**
-  - Package inventory, deep inspection (App Info, components, permissions, AppOps, signatures, DEX/tracker/library scanner, Recent starts, Exit history, Inside the APK) across Root, ADB/Wireless ADB, Shizuku, Dhizuku, and No-root modes (`Verified`).
-  - Privilege-aware mutations with rollback/history: freeze/suspend/hide, component/tracker IFW blocking, runtime permission & AppOps control, per-app internet blocking (`connectivity` chain), batch operations, profiles, and Debloater (`Verified`).
-  - Encrypted/compressed app backup & restore (AES, RSA, OpenPGP, ECC; gzip, bzip2, zstd), cross-tool backup converters, and settings snapshots (`Verified`).
-  - Hardened APK/bundle installer (`.apk`, `.apks`, `.xapk`, `.apkm`, `.zip`), signer pins, LAN Local Sync, isolated sandbox installs, plus built-in File Manager, Code Editor, Terminal, Logcat, Toast/Notification History, Notification Filter, and Labs Settings Editor (`Verified`).
-- **User personas:** Rooted Android power users migrating off upstream App Manager; rootless privacy-focused users on Shizuku/Wireless ADB/Dhizuku; OEM-restricted users on Samsung One UI, OPPO/OnePlus ColorOS/OxygenOS, Xiaomi HyperOS, and Huawei EMUI; non-English power users relying on offline community language packs (`Verified`).
-- **Platforms and distribution:** Android 6.0+ (`minSdk 23`, `targetSdk 36`, `compileSdk 37`), two flavors (`floss` default with zero network calls; `full` with opt-in online integrations). Distribution is GitHub Releases / direct sideload only (owner standing rule excludes Google Play, F-Droid, Developer Verification registration, and Wear OS) (`Verified`).
-- **Key integrations and data flows:** Local privileged server (`libserver`/`server` over loopback with UID/token verification), `libsu` (`6.0.0`), `libadb-android` (`3.1.1`), `Shizuku-API` (`13.1.5`), `Dhizuku-API` (`2.7.0`), SAF document trees, Room DB (schema 15), WorkManager (`2.11.2`), Exodus/LibChecker/UAD-ng bundled offline definitions (`Verified`).
+- **Core workflows** ("exists in code"; Security, Privacy, and Reliability lists the parts that fail)
+  - Inspect any app: App Info, components, permissions, app ops, signatures, trackers and libraries, exit history, files inside the APK.
+  - Change it: freeze, suspend, hide, block components and trackers, set permissions and app ops, cut internet access, in batches or profiles, with history and undo.
+  - Back up and restore: encrypted archives, converters for other tools' formats, schedules, retention, settings snapshots.
+  - Install: APK and split bundles, signer pins, sandbox installs, Local Sync between phones.
+  - Side tools: file manager, editor, terminal, log viewer, toast and notification history, notification filter, settings editor.
+- **Personas:** rooted users coming from upstream; privacy-minded users without root on Shizuku, wireless debugging or Dhizuku; owners of Samsung, Xiaomi, OPPO and OnePlus phones that restrict shell access; people who read the app in another language through community language packs.
+- **Platforms and distribution:** Android 6.0 and later. `floss` makes no network calls, `full` adds opt-in online features. GitHub Releases only. v0.10.0's APKs had 2,369 downloads (`full`) and 1,023 (`floss`) on 2026-12-22 (Verified).
+- **Integrations and data flows:** a privileged server on loopback with caller UID and token checks; libsu 6.0.0, libadb-android 3.1.1, Shizuku API 13.1.5, Dhizuku API 2.7.0; storage through SAF; Room schema 15; WorkManager 2.11.2; bundled Exodus, LibChecker and UAD-ng definitions, with 4,801 debloat entries (Verified).
 
 ## Competitive Landscape
-- **MuntashirAkon/AppManager (`v4.1.1`, 10,027★, last commit `2026-11-03`):** Upstream foundation with broad features and an active `Actions` refactor on `master`. *Learn:* upstream issue `#2085` (Play-UID root install session for Android 17 installer attribution) and `#2084` (disable tab animations for TV/VR/vestibular comfort). *Avoid:* leaving Android 16/17 bugs and `minSdk 21` security ceilings unpatched on slow release cycles (`Verified`).
-- **1zumiii/AppOpsNext (`v1.8.0` on `2026-12-21`, 263★):** Fast-moving Android 15+ AppOps manager entering stable maintenance. *Learn:* showing AppOps for declared permissions even before first runtime recording (`#39`), space-for-underscore AppOps search (`v1.7.2`), and SHA-256 + certificate-verified updates (`v1.8.0`). *Avoid:* narrowing scope to AppOps-only or adding mandatory online update checks to `floss` (`Verified`).
-- **trinadhthatakula/Thor (`v1.99.0` on `2026-12-18`, 722★):** GPL-3.0 app manager, freezer, and installer with Root/Shizuku/Dhizuku/WADB modes. *Learn:* preferred installer selection with per-install override (`v1.98.3`), cross-profile freezing, and tracking SAF double-extension export bugs (`#679`). *Avoid:* coupling work modes tightly to Play-distributed variants (`Verified`).
-- **wxxsfxyzm/InstallerX-Revived (`26.12.4c51e23` on `2026-12-15`, 8,145★):** Leading OSS Android installer. *Learn:* deferring dialog backgrounding until biometric auth completes (`#960`) and explicitly guarding against Dhizuku profile-owner install hangs (`#971`). *Avoid:* Jetpack Compose rewrite (`Verified`).
-- **lihenggui/blocker (`v3.0.7108` on `2026-12-20`, 2,572★):** Component and SDK controller. *Learn:* bounding DEX SDK scanner memory with a fixed 2 MiB negative-membership Bloom filter and lazy Pass-2 verification (`#1759`) to prevent OOM on large APKs. *Avoid:* requiring a separate companion extension APK (`Verified`).
-- **samolego/Canta (`v4.1.0`, 8,724★) & UAD-ng (`v1.3.1`, 10,859★):** Rootless debloaters backed by UAD lists. *Learn:* Canta `#423` (`2026-12-20 EST`) and `#419` (`2026-12-18 EST`) prove HyperOS 4.0 and OxygenOS/ColorOS on Android 17 reject both `pm uninstall --user` and `pm disable-user` for shell (`UID 2000`) while `Suspend` still works. *Avoid:* treating debloat safety as static without OEM/build qualification (`Verified`).
-- **d4rken-org/sdmaid-se (`v2.3.0-rc0` on `2026-12-11`, 8,758★) & d4rken-org/porter (`v0.8.2-rc0`, 457★):** System cleaner and maintained Shizuku-compatible broker. *Learn:* SD Maid SE `#2942` confirms Android 17 Settings hides the "Clear cache" button from accessibility services, requiring an ADB path when available; Porter's Shizuku-API compatibility mode confirms NG must judge Shizuku by binder readiness rather than official package version. *Avoid:* IAP paywalls for core automation (`Verified`).
-- **rushiranpise/Shizuku-Next (`v14.0.47-next` on `2026-12-19`, 4,111★) & RikkaApps/Shizuku (`v13.6.0`, 37,451★, stagnant since `2025-06-18`):** Official Shizuku is stalled; users split across `Shizuku-Next` (active successor to `thedjchi/Shizuku`), `Porter`, and `kirizuku`. *Learn:* `Shizuku-Next` connects on ColorOS 17 over TCP even without "Disable system optimization" (fork `#180`) and tracks Advanced Protection graying out accessibility toggles (`Shizuku-Next #319`). *Avoid:* hard-coding one third-party fork recommendation without maintainer approval (`Verified`).
-- **AhmetCanArslan/ShizuWall (`v4.7.2` on `2026-11-21`, 2,686★):** GPL-3.0 firewall using Android's OEM deny chain plus a new local VPN mode (`v4.7.2`), Wi-Fi-only / mobile-data-only toggles, and a lightweight built-in ADB client. *Learn:* lightweight built-in wireless ADB UX and per-transport blocking ergonomics. *Avoid:* occupying Android's sole VPN slot inside a general package manager (`Verified`).
-- **mirfatif/PermissionManagerX (`v1.36-pro` on `2026-12-15`, 834★):** Permission/AppOps specialist. *Learn:* Android 17 ADB pairing fixes (`v1.35-pro`) and direct ADB-dialog shortcuts to enable Developer Options, USB Debugging, and Wireless Debugging (`v1.36-pro`). *Avoid:* closed Pro splits (`Verified`).
-- **NeoApplications/Neo-Backup (`8.4.0-1` on `2026-11-27`, 3,989★) & Hamza417/Inure (`build107.3.4` on `2026-12-17`, 2,047★):** Active backup and all-in-one rivals. *Learn:* Neo-Backup's per-restore password override and hanging-shell fixes; Inure's direct lightweight usage loading (`build107.3.3`) and full-split VirusTotal uploads (`build107.3.4`). *Avoid:* Inure's trial/unlocker paywall and heavy visual chrome (`Verified`).
-- **Commercial / closed-source (AppDash `v3.17` on `2026-10-31`, Swift Backup):** Paywalled value centers on cloud/SFTP/WebDAV/S3 backup targets, permission-change diffs across app versions, Android 15+ archive/unarchive tied to backups, and rootless Shizuku Wi-Fi backup. *Learn:* permission-change visibility across updates (already on NG's roadmap with `arXiv:2605.27667` silent-grant tracking) and rootless Wi-Fi backup. *Avoid:* proprietary cloud SDKs in `floss` (`Verified`).
-- **Adjacent tools (ImranR98/Obtainium `v1.7.6`, zacharee/Tweaker, LibChecker `2.5.5.1`, LocalSend `v1.19.1`, KernelSU `v3.3.2`):** Obtainium `v1.7.6` (`2026-12-18`) reads real APK versions and warns on TV installs; `zacharee/Tweaker` (`1,809★`) models OEM-gated `Settings` catalogs with safe bounds (referenced in fork `#176`); `awesome-shizuku` (`11,371★`) documents the broader Shizuku ecosystem (`Verified`).
+Stars and releases were read on 2026-12-22.
+- **[AppManager](https://github.com/MuntashirAkon/AppManager)** (10,033 stars, v4.1.1, last commit 2026-11-03). Does well: the broad base NG builds on. Learn: nothing is waiting, no fix there is missing here. Avoid: long gaps between releases.
+- **[Blocker](https://github.com/lihenggui/blocker)** (2,574, v3.0.7108). Does well: traces who wakes an app, and warns before blocking a sync service. Learn: Intent Firewall alone doesn't stop implicit broadcasts, which they fixed on 2026-11-25. Avoid: features that need Xposed.
+- **[SD Maid SE](https://github.com/d4rken-org/sdmaid-se)** (8,781, v2.3.0-rc0). Does well: skips an app when it can't tell whether it's safe. Learn: its guard for enabled accessibility services and the current keyboard. Avoid: charging for scheduling.
+- **[Canta](https://github.com/samolego/Canta)** (8,750, v4.1.0) and **[UAD-ng](https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation)** (10,867, v1.3.1). Do well: a debloat list people know. Learn: their trackers hold the clearest Android 17 removal reports. Avoid: trusting a "Success" that isn't checked.
+- **[ShizuWall](https://github.com/AhmetCanArslan/ShizuWall)** (2,688, v4.7.2). Does well: per-app network control without a VPN. Learn: mobile-data-only blocking through the metered chain, shipped in v4.7 on 2026-11-06. Avoid: mixing in modes that need a VPN.
+- **[Neo Backup](https://github.com/NeoApplications/Neo-Backup)** (3,993, 8.4.0-1). Does well: a long, clear request backlog. Learn: schedule conditions and skipping unchanged apps. Avoid: retention by count alone, which its own users report can leave no data.
+- **[VD-Backup](https://github.com/VD171/VD-Backup)** (141, v1.29). Does well: restore test, dry run and a retention floor. Learn: all three. Avoid: a web page that runs as root.
+- **[Jiumi](https://github.com/ybblab/Jiumi)** (3,404 since 2026-11-13, v0.9.4). Does well: tells you when an app turned itself back on. Learn: alerts for drift, not only for removals. Avoid: promising to win against the phone maker.
+- **[InstallerX Revived](https://github.com/wxxsfxyzm/InstallerX-Revived)** (8,169, 26.12.4c51e23 prerelease). Does well: installer polish. Learn: a request there to keep the old APK on update. Avoid: a Compose rewrite.
+- **[Hail](https://github.com/aistra0528/Hail)** (7,869, v1.11.0) and **[anubis](https://github.com/sogonov/anubis)** (1,253). Do well: quick freeze by tag, and freeze groups tied to VPN state. Learn: the VPN condition for auto-freeze. Avoid: one freeze method for every app.
+- **[OwnDroid](https://github.com/BinTianqi/OwnDroid)** (1,580, v8.4.1). Does well: full device-owner policy. Learn: keeping an "Always deny" permission locked in Dhizuku mode. Avoid: policies with no undo.
+- **[NOIR](https://github.com/Verlintas/NOIR)** (3,982). Does well: prints an undo command beside each change. Learn: undo everything since a chosen moment. Avoid: needing a computer.
+- **[AppDash](https://appdash.app/)** (paid, v3.17 of 2026-10-31). Does well: plain sentences for disable, suspend and hide. Learn: restricting battery use for a whole selection. Avoid: closing everything but the Apps tab after 7 days.
+- **[Swift Backup](https://www.swiftbackup.app/faq)** (paid tier). Does well: a table of what works without root, with Shizuku and with root. Learn: that table. Avoid: a Google sign-in for premium.
+- **[ADB AppControl](https://adbappcontrol.com/en/mobile)** (paid tier). Does well: its mobile app removes system apps on Android 17 since v1.5.0. Learn: the package service route. Avoid: charging for all batch work.
+
+No paid tool found here has a well-liked feature NG lacks. Payment mostly buys batch work, schedules and clear wording (Assumption from their feature and price pages).
 
 ## Reported Issues
-`SysAdminDoc/AppManagerNG` has **109 open issues**, **2 open PRs** (`#181`, `#182`, both `2026-12-21` by `yashikada`), and **4 discussions** (`#4`, `#5`, `#29`, `#58`). Approximately 95 of the 109 open issues were filed by one power tester (`antiframe`), mixing crisp bug reports with stack traces alongside broad feature proposals (`Verified`).
+On 2026-12-22 the repository had 109 open issues, no open pull requests (#181 and #182 closed that day) and 5 discussions. Reading every open thread against the code gave: 19 fixed on `main` and waiting for a release, 42 partly done, 19 not covered and worth doing, 7 already on the roadmap, 22 rejected (Verified).
 
-**Open bugs worth fixing (traced to code):**
-- **`PR #182` (Linux build failure):** `gradle/verification-metadata.xml:3034-3041` lacks `aapt2-9.3.3-15703166-linux.jar`, breaking Linux builds and `.github/workflows/pr-check.yml` (`Verified`).
-- **`#148` (Crash on `SCREEN_ON` during background audio):** `AppManager.java:95` registers `AutoFreezeOnLockReceiver` outside `PackageEventSync.isMainProcess(this)`, so `:audio_player` (`AndroidManifest.xml:1699`) calls `WorkManager.getInstance()` in `AutoFreezeOnLockReceiver.java:46` where WorkManager is uninitialized (`Verified`).
-- **`#179` (Crash in Shizuku mode on `getUidPolicy`):** `compat/NetworkPolicyManagerCompat.java:93-99` catches only `RemoteException`, letting `SecurityException` (missing `MANAGE_NETWORK_POLICY`) crash `AppInfoViewModel.java:458` and `AppInfoFragment.java:757` (`Verified`).
-- **`#132` (Silent crash on Zstandard backup + stuck notification):** `app/build.gradle:374` ships `zstd-jni:1.5.7-11@aar` with no `app/proguard-rules.pro` rules and `TarUtils.java:321,338` does not isolate native/linkage errors from `BatchOpsService` notification cleanup (`Verified`; device repro needed for exact JNI stack — `Needs live validation`).
-- **`#128` (`NullPointerException` on `Uri.getLastPathSegment()`):** Unchecked `Uri.getLastPathSegment()` calls in `AudioPlayerViewModel.java:140,157`, `DocumentFileUtils.java:40`, `InstallSessionDetails.java:79`, and `StorageUtils.java:96` (`Verified`).
-- **`#180` (ColorOS 17 ADB/Shizuku connect failure):** Fails when "Disable system optimization" (formerly "Disable permission monitoring") is off, while `Shizuku-Next` connects over TCP; traces to `servermanager/LocalServerManager.java` / `shizuku/ShizukuBridge.java` (`Needs live validation` on ColorOS 17).
-- **`#134` (Debloater empty list on single filter):** `debloat/DebloaterViewModel.java:448-480` applies both List and Removal bitmasks whenever any flag is non-zero (`Verified`).
-- **`#126` (Four App Details bugs):** No-root Force Stop back loop (`AppInfoFragment.java:2284-2289` + `NoRootAccessibilityService`), empty `...` screen after process kill (`AppDetailsActivity`), Providers/Services Root-only filter mismatch (`AppDetailsComponentsFragment`), non-selectable revert dialog text (`Verified`).
-- **`#174`, `#175` (Running Apps No-root overflow & metadata):** `RunningAppsAdapter.java:290-330` can inflate an empty `PopupMenu` in No-root; `item_running_app.xml:100,124` sets `selinux_context` and `memory_usage` `visibility="gone"`, and `RunningAppsAdapter.java:262` drops `ppid` from displayed text (`Verified`).
-- **`#173` (App Usage infinite spinner):** `usage/AppUsageDetailsDialog.java:64-66,151` depends on `view.postDelayed(mFinishLoadingRunnable, 300)` to dismiss its default loader (`Verified`).
-- **`#129` (Icon change hijacks home shortcuts to File Manager):** `LauncherIconAliasPlan.java` and `AndroidManifest.xml` launcher alias transitions (`Verified`).
-- **`#137` ("Open in Privacy Dashboard" fails on Android 14):** `AppDetailsPermissionsFragment.java:468-475` sets `package:` data URI on `ACTION_REVIEW_PERMISSION_USAGE` and displays a misleading "requires Android 12+" fallback toast (`Verified`).
-- **`#141` (App Info net policy missing from Operation History, by `zputnyq`):** `AppInfoFragment.java:797-808` calls `setNetPolicyWithImage` without recording an `OperationHistoryManager` entry (`Verified`).
-- **`#156` (Checksum OID duplicates, broken Haraka, silent paste):** `fm/dialogs/ChecksumsDialogFragment.java:101-116,154-175` exposes raw BouncyCastle OID aliases and fixed-block Haraka digests and ignores null clipboard parses (`Verified`).
-- **`#149` (EUPL-1.2 misdetected as GPL-3.0):** `details/info/LicenseDetector.java:95-160` lacks EUPL signatures and falls through to `"gnu general public license"` (`Verified`).
-- **`#143`, `#157`, `#158` (Editor/FM/Audio/Hex polish bugs):** Dark-theme invisible-char contrast and JSON syntax highlighting (`#143`), `.ogg` playback and Hex Viewer horizontal scrollbar (`#157`), legacy `FmActivity` icon and archive "Analyze" label (`#158`) (`Verified`).
+**Fixed on `main`, waiting for a release or the reporter's answer:** #120, #126, #128, #129, #132, #134, #137, #138, #141, #147, #148, #156, #168, #173, #174, #175, #178, #179, #180. The ColorOS 17 fix for #180 Needs live validation.
 
-**Feature requests with real demand:** `PR #181` (quick-sync main list before display), `#178` (No-root silent self-updates via `setAppPackageName`), `#149` (license file viewer/export), `#176` (curated OEM-aware Settings catalog extending Labs Settings Editor), `#86`/`#109` + upstream `#2085` (reliable Play Store installer attribution on Android 17), upstream `#2084` (disable tab animations), `#121` (7z support — already in `ROADMAP.md:1293`), `#70` (automated list refresh — already in `ROADMAP.md:1299`).
+**Open bugs, traced:**
+- **#144**, a file that isn't UTF-8 is damaged on save: `editor/CodeEditorViewModel.java:296`, `:379-393`. The rest of the issue is feature requests.
+- **#101**, saved component rules can't be deleted, so Remove then Apply blocks everything again: `details/AppDetailsViewModel.java:1805-1830`.
+- **#124**, a sandbox install loops after picking the isolated user, and the sandbox is deleted on switching (comment of 2026-12-07). Needs live validation.
+- **#22**, Local Sync stops whenever Android's installer covers the screen, and nothing blocks a second tap (comment of 2026-11-22): `sync/lan/LanSyncActivity.java:344-357`.
+- **#62**, Launch stays active for activities another app can't start: `details/AppDetailsViewModel.java:2191-2196`.
+- **#74**, replacing an app with a differently signed copy deletes its data: `apk/installer/PackageInstallerActivity.java`.
+- **#31, #66**, main screens clip at the largest font size, and some states show only as color.
+- **#170, #171, #172**, duplicate favorites, a faint current folder in the path bar, and Properties that can only stamp the current time.
+- **#143, #149, #157, #158**, editor contrast, EUPL detection, `.ogg` playback and file manager labels. Fixes are written and not on `main` yet.
 
-**Stale, already-handled, or non-actionable reports:** `#147` (user support question on Uber Driver audio ducking, answered `2026-12-18`); `#30` (F-Droid listing — out of scope under standing no-stores rule); `#44`, `#46` (owner-blocked in `Roadmap_Blocked.md`); `#62`, `#101`, `#102`, `#103`, `#107` (core bugs fixed in `v0.10.0`, only small UX follow-ups remain); `#22`, `#26`, `#27`, `#31`, `#32`, `#39`, `#48`, `#120`, `#124` (core features shipped in `v0.8.0`–`v0.10.0`, follow-ups tracked in `ROADMAP.md` or waiting on device checks); scope-creeping requests (`#71`, `#72`, `#77`, `#84`, `#113`, `#114`, `#115`, `#142`, `#164`, `#166`) belong in Rejected Ideas (`Verified`).
+**Requests with real demand:**
+- **#133**, one screen for running and waiting jobs. Matches the missing Stop found in the code audit.
+- **#152, #103**, one grouped permission view per app.
+- **#15** (closed, but a comment of 2026-11-24 asks for more), an "Only while I'm using it" rule for watched permissions.
+- **#169**, a trash folder. The same request in Material Files has 47 reactions.
+- **#125**, history for installs and removals done outside NG. **#136, #151**, libraries by ABI and Android versions beside API levels.
+- Upstream: a crash list for every app (upstream #163, 3 votes), leaving apps out of App usage (upstream #1689, 1 vote), and handling missing apps on list import (upstream #122, 8 reactions, 2020).
+
+**Not actionable here:**
+- **#147** was a support question, answered on 2026-12-18.
+- **#44, #46, #70, #121** need a maintainer decision.
+- **#154** needs a second phone and a USB host cable.
+- **#30** asks for a store listing, which this project doesn't do.
+- The other 21 rejected requests are under Rejected Ideas.
+
+**What people complain about elsewhere** (separate people, counted across Stack Exchange, the GrapheneOS forum, Lemmy, Hacker News, a few Reddit threads and two debloater trackers): removing the wrong thing broke something, 9; removal or disabling refused on Android 17, 8; app data wouldn't move to a new phone or the restore came back empty, 8; restricted apps keep running, 6; removed apps come back, 5; "what is Shizuku?", 4; notifications that can't be switched off, 3. These are floors, not totals.
 
 ## Security, Privacy, and Reliability
-- **Gradle `9.9.1` advisories (P1):** Six repository advisories published `2026-11-19` and `2026-12-10` affect `<= 9.9.1` (`GHSA-586q-8676-p43g` critical Kotlin DSL accessor injection, `GHSA-882j-w269-vr32` high `includeModule` regex filter, `GHSA-7f7r-77ff-fr6f` high dependency verification skipping transitive snapshots, `GHSA-35pj-rg5r-8rpv` high daemon registry creation race, `GHSA-99wf-vhq9-wm2x` high TestKit temp dir, `GHSA-4mf6-7pm2-6wm8` high SFTP host-key check). AppManagerNG does not use `includeModule` or Kotlin DSL (`Verified`), but `GHSA-7f7r-77ff-fr6f` and `GHSA-35pj-rg5r-8rpv` directly affect verified local/CI builds. All six are patched in Gradle `9.9.4` (`2026-12-10`) (`Verified`).
-- **OSV runtime dependency scan (`2026-12-21`):** Zero known runtime CVEs across `guava 33.7.2-android`, `bouncycastle 1.86`, `gson 2.14.0`, `zstd-jni 1.5.7-11`, `protobuf 3.25.5`, `room 2.8.5`, `work 2.11.2`, `webkit 1.15.0`, `core 1.19.1`, `material 1.14.0`, `sora-editor 0.24.6`, and `smali 3.0.9`. Only test-only `org.json:20251224` matches `GHSA-ghc9-756g-vrcv` (fixed in `20260719`; latest `20261213`, already on `ROADMAP.md:590`) (`Verified`).
-- **AGP built-in Kotlin CVE (`CVE-2026-53914`):** `AGP 9.5.3` still bundles `kotlin-gradle-plugin:2.2.10` (`Verified` via Google Maven POM), so the host-only suppression in `config/owasp-suppressions.xml:83-85` remains required. `AGP 9.6.0-rc01` moves to `kotlin-gradle-plugin:2.5.0`, which will allow dropping the suppression once `9.6.0` is stable (`Verified`).
-- **Multi-process and privilege-boundary guardrails:** Secondary processes (`:audio_player`, `:thumbnails` in `AndroidManifest.xml:1699,1947`) still execute main-process startup hooks in `AppManager.java:95-110` (`#148`). Privileged binder calls such as `NetworkPolicyManagerCompat.getUidPolicy()` lack `SecurityException` guards for reduced-capability Shizuku/ADB sessions (`#179`).
-- **Android 17 platform hardening & OEM shifts:** Android 17 QPR2 (`API 37.2`) adds `ApplicationExitInfo.REASON_MEMORY_LIMITER` (`17`) (`developer.android.com/about/versions/17/behavior-changes-all`); Android 17 Advanced Protection grays out non-Accessibility-Tool services (`Shizuku-Next #319`) and Settings hides "Clear cache" from accessibility services (`sdmaid-se #2942`); HyperOS 4.0 and ColorOS 17 block both shell `uninstall` and `disable-user` on system apps (`Canta #423`, `#419`). Academic work (`arXiv:2605.27667`, 19.3M APKs) confirms 17% of multi-version apps silently gain permissions within granted groups, reinforcing existing `ROADMAP.md:583` (`Verified`).
+**Data loss (Verified in code):**
+- A profile with Clear data and Backup clears first: `profiles/struct/AppsBaseProfile.java:279-284`, `:329-359`.
+- Restoring only external files, OBB or media clears private data: `backup/RestoreOp.java:725-742`, `:859-872`.
+- An ADB-data backup that was refused or came back empty is saved as good: `backup/BackupOp.java:510-541`, `backup/VerifyOp.java:206-238`.
+- Restoring an ADB-data backup wipes the app before Android agrees to restore: `backup/RestoreOp.java:739-750`, `:960-986`.
+- The shared preferences editor can overwrite a file it couldn't read.
+- Retention has no floor, so an APK-only backup can push out the last one with data: `backup/BackupRetentionPolicy.java:178-213`.
+
+**Promised, but not working (Verified in code):**
+- Auto-freeze on screen lock never freezes anything.
+- After a snapshot import, scheduled backups show as on and don't run.
+- A receiver blocked with Intent Firewall alone still gets implicit broadcasts, because Android matches the rule against a component name those broadcasts don't carry: `rules/compontents/ComponentsBlocker.java:343-364`.
+- The App functions chip can't match how apps declare them.
+- One refused start turns a routine off for good.
+- Alerts for a failed scheduled backup are silent.
+
+**Security and privacy:**
+- The confirmation for an `am://` link says "Backup/restore" even for a restore that overwrites data, and a link can turn off backup checks. CVE-2026-136409 (Obtainium before 1.7.5, published 2026-11-24) is a close precedent: a crafted deep link was trusted too far (Verified).
+- Other apps can draw over NG's install and link prompts. TapTrap (USENIX Security 2025) showed the same class of attack with animations (Verified in code and paper page).
+- Support info shares the last 120 log lines of the whole phone, not only NG's (Verified).
+- A notification rule's quiet copy can hide one-time codes on Android 15 and later (Likely, Needs live validation).
+- A Google ADB maintainer floated binding ADB to Wi-Fi only after CVE-2026-0073. That would cut off on-device ADB. It's a comment in a bug thread, not a plan (Verified as a comment).
+
+**Dependencies:**
+- 160 of the 1,225 components in `gradle/verification-metadata.xml` ship in the app, and none has a known advisory. The hits are build and test tools only, such as `org.json` (GHSA-ghc9-756g-vrcv, unbounded number parsing, fixed in 20260719). The low-severity jadx file override (GHSA-hvp5-5x4f-33fq) needs resource parsing, which NG skips (Verified).
+- zstd-jni 1.6.0-3 (2026-12-21) adds bounds checks, overflow guards and a double-close fix over NG's 1.5.7-11, and NG feeds it archives from strangers. smali 3.0.10 hardens dex parsing (Verified in commits).
+- AGP 9.5.3 still bundles Kotlin 2.2.10, so the CVE-2026-53914 suppression in `config/owasp-suppressions.xml` stays. AGP 9.6.0-rc01 moves to 2.5.0 (Verified in the POMs).
+
+**Research that bears on NG (abstracts only):**
+- Of 2,244,575 apps with several versions on file, 17 percent gained permissions without asking (arXiv 2605.27667). The roadmap already has an item for showing that.
+- Of 120 checks of how Android guards calls between components, 97 had gaps (arXiv 2610.13597), which supports treating every `am://` link as hostile.
+- A study of 61,500 abandoned companion apps for smart devices found old libraries and web domains that attackers could take over (arXiv 2609.14798). Finder's last-update filter already finds apps like that.
+
+**Missing guardrails and recovery:**
+- No Stop for batch jobs, profiles or scheduled backups. Jobs lost to a killed process leave no trace.
+- Unfinished backup folders are never cleaned up, and a damaged backup can't be deleted in the app.
+- Pausing an app for backup lifts a suspension the user had set.
+- When a policy's encryption can't be used, a scheduled backup is written unencrypted and only the log says so: `batchops/struct/BatchBackupOptions.java:123-128`.
+- A failed operation leaves almost nothing in support info.
+
+**Checked and sound:** the privileged server's caller checks, the importers' path and XML handling, the other exported entry points, database migrations, and crash report cleaning.
 
 ## Architecture Assessment
-- **New `minSdk 24` dependency wall:** Lifting `minSdk` to 23 (`2026-12-18`) unlocked `guava 33.7.2-android`, `material 1.14.0`, `room 2.8.5`, `work 2.11.2`, and `core 1.19.1`, but Google Maven AAR inspection on `2026-12-21` shows `androidx.core:1.20.0`, `androidx.work:2.12.0`, `androidx.biometric:1.4.0`, and `androidx.webkit:1.18.0` have all raised `minSdk` to **24** (only `androidx.window:1.5.1` stays at 23) (`Verified`). Keep `minSdk 23` until a security trigger or `docs/policy/` review justifies moving to 24.
-- **AGP 10 Variant API readiness:** `AGP 9.4` introduced `android.newDsl.optOut` ahead of AGP 10 making the new Variant API mandatory (`developer.android.com/build/releases/agp-9-4-0-release-notes`). `AGP 9.5` also introduced experimental `testOptions.backupTests` (`agp-9-5-0-release-notes`), worth tracking for future device-level backup verification (`Verified`).
-- **Process-boundary & verification hygiene:** `AppManager.onCreate()` should centralize all main-process-only initialization under `PackageEventSync.isMainProcess(this)`. Dependency-update tooling should record both Windows and Linux SHA-256 checksums for OS-classified artifacts (`aapt2`) so `.github/workflows/pr-check.yml` (`ubuntu-latest`) never breaks when AGP bumps (`Verified`).
-- **Refactor & performance candidates:** `details/info/AppInfoFragment.java` (~3,578 lines even after the `2026-12-18` controller split) remains the densest UI hotspot; `scanner/` / `dex/DexClasses.java` can adopt bounded Bloom-filter tracking (`lihenggui/blocker #1759`) to cap memory on large multi-DEX APKs; `db/utils/AppDb.java` + `main/MainViewModel.java` benefit from delta quick-sync (`PR #181`) (`Verified`).
-- **Test & documentation gaps:** 1,249 main Java files, 892 unit test files, and only 10 instrumented `androidTest` files (`Verified`). `CLAUDE.md` still needs its JDK note aligned with the `2026-12-06` finding (release gate tests run on Android Studio JBR while other stages run on Temurin 21), and `docs/policy/minsdk-21-ceiling.md` should eventually note the new `minSdk 24` AndroidX boundary (`Verified`).
+- **Module boundaries:** background services and the notification listener run in the main process, so Android 18's memory limits would count them together (Verified). Measure before splitting anything.
+- **The next `minSdk` wall is 24.** `androidx.core` 1.20.0, `work` 2.12.0, `biometric` 1.4.0 and `webkit` 1.18.0 all declare it (Verified in the AARs). Nothing in this pass forces the move.
+- **AGP 10 makes the new Variant API mandatory.** AGP 9.4 added a per-module opt-out for the move. AGP 9.5 can test backup and restore on connected devices, which suits an app that ships its own backup rules (Verified).
+- **Unmaintained libraries:** sun-security-android (last commit 2021-05-22), the apksig fork (2023-05-01), AndroidFastScroll (2023-08-10), time-duration-picker (2024-02-26), speed-dial (2024-04-04) and the jadx fork (2025-08-25). sun-security goes first, because certificates can be made with Bouncy Castle, already in the app.
+- **Refactor candidates:** `details/info/AppInfoFragment.java` (3,662 lines), `details/AppDetailsViewModel.java` (3,229), `apk/installer/PackageInstallerActivity.java` (2,119) and `backup/RestoreOp.java` (1,302). Split a restore planner out of the last one first, since a restore test needs it. `batchops/BatchOpsManager.java:1155` and `debloat/RootlessDebloat.java:147` should share one removal path.
+- **Extension points:** `am://` links, the Tasker plugin and a signed broadcast. Apart from the compiler plugins in #77, no open issue asks for third-party plugins, so no plugin system is planned.
+- **Test gaps:** 895 unit test files and 10 on-device ones (Verified). No test covers the order of clear, backup and restore in `AppsBaseProfile`, an empty archive in `VerifyOp`, the clear call in `RestoreOp`, schedules in `SnapshotBundle`, or `AutomationUriActivity` at all. Of 149 screens, 53 are named in no unit test and ten main ones are never opened by any test.
+- **Documentation gaps:** the bundled manual describes colors and tabs that are gone, some in-app help describes an older app, and the README screenshots show v0.6.23.
+- **Translations:** Russian covers 81 percent of 5,031 strings and no other language passes 26 percent, so reword the English help before translating more.
 
 ## Rejected Ideas
-- **Offline C/C++/Python compilers and Socratic tutor in Code Editor** (fork `#77`): Far outside a package manager's mission; adds huge native toolchains and maintenance burden.
-- **Programmable auto-clicker / UI stress-testing tool** (fork `#166`): Duplicates dedicated automation apps and increases AccessibilityService abuse/policy surface.
-- **Cell tower / IMSI-catcher monitor & 2G/3G/4G radio switcher** (fork `#142`): Unrelated baseband/telephony domain with high OEM fragility.
-- **Fake Wi-Fi state spoofing & Screen-off casting / virtual second display** (fork `#114`, `#115`): Specialized Xposed/display-projection utilities outside package management.
-- **Bluetooth HID Android TV remote & button remapper overlay** (fork `#84`): Unrelated input-device peripheral tool.
-- **Optional Home Screen Launcher mode** (fork `#72`): High UX and reliability surface with no package-management necessity.
-- **Built-in FTP/WebDAV/SFTP/SMB file servers and network storage clients** (fork `#164`): Adds network daemons and credential storage conflicting with the offline-first `floss` model (SAF document providers already cover external storage).
-- **Local VPN-based non-root firewall** (fork `#113`, `ShizuWall v4.7.2`): Occupies Android's single VPN slot and duplicates dedicated firewalls (NetGuard, RethinkDNS, ShizuWall); NG's privileged `connectivity` chain firewall avoids VPN conflict.
-- **On-the-fly APK cloner / bytecode repacker** (fork `#71`): Breaks upstream signatures and conflicts with NG's verification and signer-pinning trust model.
-- **On-device LLM / Gemma / BERT runtime** (fork `#46`, `Roadmap_Blocked.md`): Tens to thousands of MB of native dependencies for capabilities already served offline by Related words search; also `arXiv:2612.17683v1` highlights LLM reliability limits in Android security analysis.
-- **Jetpack Compose rewrite** (`LibChecker #2299`, `InstallerX-Revived`): Explicitly contradicts `CLAUDE.md` and `CONTRIBUTING.md` (Java + Android Views).
-- **Google Play / F-Droid / Wear OS / Android Developer Verification items** (fork `#30`, vault rule): Explicitly excluded by owner standing rule (`2026-08-31`).
+Already rejected, still right:
+- **Compilers and a tutor in the editor** (#77): far from managing apps. Its crash list is on the roadmap.
+- **Auto-clicker** (#166): invites accessibility abuse.
+- **Cell tower monitor and radio switcher** (#142): a telephony tool.
+- **Fake Wi-Fi state, screen-off casting** (#114, #115): needs Xposed or display tools.
+- **TV remote and button remapper** (#84): an input tool.
+- **Launcher mode** (#72): a second product to maintain.
+- **File servers and network storage** (#164): network daemons and stored passwords don't fit an offline app.
+- **Local VPN firewall** (#113, netguard.me): takes Android's only VPN slot.
+- **APK cloner** (#71): breaks signatures the app exists to check.
+- **Language model bundled in the app** (#46): very large native code for search that already works offline. Whether to support a model the user brings is a separate question, still with the maintainer.
+- **Store listings, developer verification, Wear OS** (#30): standing project rule.
+- **Compose rewrite** (InstallerX Revived uses it): `CONTRIBUTING.md` keeps Java and Views.
+
+New in this pass:
+- **Printable audit report** (#59): checksums, pins and Share report answer the same question.
+- **Second offline manual** (#67): it would go stale like the first.
+- **Screen text copier, contrast filter, clipboard history** (#68, #123, #116): other kinds of app, one reporter.
+- **Blocking intent routes to the internet** (#69): large and speculative. Component blocking covers named components.
+- **Hardware diagnostics** (#73): About the device covers the useful part.
+- **Version on the splash screen** (#83): it's gone before anyone can read it, and support info can carry the same line.
+- **TV recent-apps switcher** (#112): launcher territory.
+- **Parity data in backups** (#131): bigger archives and a new library, when verification already finds damage.
+- **Keyboard switcher** (#167): not app management. Its copy and paste buttons are on the roadmap.
+- **Share-sheet cleaner** (Blocker PR #1739): no NG user asked, and Blocker has no screen for it yet.
+- **Overnight wakeup report** (volt): 23 stars and quiet since 2026-06-11, so demand is a guess.
+- **Forcing off greyed-out notification switches** (Stack Exchange 256811): three requests, and no proof that a shell command can turn off a locked switch.
+- **Google's public APK log** (Android binary transparency): no lookup by package, so one search downloads about 180 MB.
+- **Restoring KeyStore keys** (VD-Backup): too risky. NG names the affected apps instead.
+- **Crowd safety votes** (unicanta): needs telemetry.
+- **Work-profile cloning** (Stack Exchange 265385): needs a profile-owner role NG doesn't have.
+- **Bluetooth pairing backup** (Swift Backup's roadmap): they turned it down too.
+- **Duplicate finder and media compression** (SD Maid SE's FAQ): storage cleaning.
+- **Desktop companion** (ADB AppControl): its mobile app now does more on Android 17 than the desktop one.
+- **"Revoke all except necessary"** (GrapheneOS forum 20596): "necessary" can't be judged safely, and batch revoke exists.
 
 ## Sources
 
-### Repo & Issue Trackers
+### Repository and upstream
 - https://github.com/SysAdminDoc/AppManagerNG
-- https://github.com/SysAdminDoc/AppManagerNG/issues/180
-- https://github.com/SysAdminDoc/AppManagerNG/issues/179
-- https://github.com/SysAdminDoc/AppManagerNG/issues/178
-- https://github.com/SysAdminDoc/AppManagerNG/issues/176
-- https://github.com/SysAdminDoc/AppManagerNG/issues/175
-- https://github.com/SysAdminDoc/AppManagerNG/issues/174
-- https://github.com/SysAdminDoc/AppManagerNG/issues/173
-- https://github.com/SysAdminDoc/AppManagerNG/issues/158
-- https://github.com/SysAdminDoc/AppManagerNG/issues/157
-- https://github.com/SysAdminDoc/AppManagerNG/issues/156
-- https://github.com/SysAdminDoc/AppManagerNG/issues/149
-- https://github.com/SysAdminDoc/AppManagerNG/issues/148
-- https://github.com/SysAdminDoc/AppManagerNG/issues/143
-- https://github.com/SysAdminDoc/AppManagerNG/issues/141
-- https://github.com/SysAdminDoc/AppManagerNG/issues/137
-- https://github.com/SysAdminDoc/AppManagerNG/issues/134
-- https://github.com/SysAdminDoc/AppManagerNG/issues/132
-- https://github.com/SysAdminDoc/AppManagerNG/issues/129
-- https://github.com/SysAdminDoc/AppManagerNG/issues/128
-- https://github.com/SysAdminDoc/AppManagerNG/issues/126
+- https://github.com/SysAdminDoc/AppManagerNG/issues
+- https://github.com/SysAdminDoc/AppManagerNG/discussions
 - https://github.com/SysAdminDoc/AppManagerNG/pull/181
 - https://github.com/SysAdminDoc/AppManagerNG/pull/182
 - https://github.com/MuntashirAkon/AppManager
-- https://github.com/MuntashirAkon/AppManager/issues/2084
-- https://github.com/MuntashirAkon/AppManager/issues/2085
-- https://github.com/MuntashirAkon/AppManager/issues/2088
+- https://github.com/MuntashirAkon/AppManager/issues/122
+- https://github.com/MuntashirAkon/AppManager/issues/163
+- https://github.com/MuntashirAkon/AppManager/issues/1689
+- https://github.com/MuntashirAkon/AppManager/issues/2080
 
-### OSS & Commercial Competitors
-- https://github.com/1zumiii/AppOpsNext
-- https://github.com/1zumiii/AppOpsNext/issues/39
-- https://github.com/trinadhthatakula/Thor
-- https://github.com/trinadhthatakula/Thor/issues/679
-- https://github.com/wxxsfxyzm/InstallerX-Revived
-- https://github.com/wxxsfxyzm/InstallerX-Revived/issues/971
+### Open-source competitors
 - https://github.com/lihenggui/blocker
-- https://github.com/lihenggui/blocker/pull/1759
+- https://github.com/lihenggui/blocker/issues/1050
+- https://github.com/lihenggui/blocker/issues/1654
+- https://github.com/lihenggui/blocker/pull/1731
+- https://github.com/lihenggui/blocker/pull/1739
+- https://github.com/d4rken-org/sdmaid-se
+- https://github.com/d4rken-org/sdmaid-se/pull/2915
+- https://github.com/d4rken-org/sdmaid-se/pull/2935
 - https://github.com/samolego/Canta
+- https://github.com/samolego/Canta/issues/217
+- https://github.com/samolego/Canta/issues/355
+- https://github.com/samolego/Canta/issues/390
+- https://github.com/samolego/Canta/issues/414
 - https://github.com/samolego/Canta/issues/419
 - https://github.com/samolego/Canta/issues/423
-- https://github.com/d4rken-org/sdmaid-se
-- https://github.com/d4rken-org/sdmaid-se/pull/2942
-- https://github.com/d4rken-org/porter
-- https://github.com/rushiranpise/Shizuku-Next
-- https://github.com/rushiranpise/Shizuku-Next/issues/319
-- https://github.com/RikkaApps/Shizuku
-- https://github.com/thedjchi/Shizuku
-- https://github.com/iamr0s/Dhizuku
-- https://github.com/iamr0s/Dhizuku-API
-- https://github.com/AhmetCanArslan/ShizuWall
-- https://github.com/mirfatif/PermissionManagerX
-- https://github.com/NeoApplications/Neo-Backup
-- https://github.com/Hamza417/Inure
-- https://github.com/LibChecker/LibChecker
+- https://github.com/samolego/Canta/pull/408
 - https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation
-- https://github.com/ImranR98/Obtainium
-- https://github.com/zacharee/Tweaker
-- https://github.com/localsend/localsend
-- https://github.com/tiann/KernelSU
-- https://appdash.app/changelog/
-- https://swiftbackup.app/
+- https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation/issues/1436
+- https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation/pull/1565
+- https://github.com/AhmetCanArslan/ShizuWall
+- https://github.com/AhmetCanArslan/ShizuWall/releases
+- https://github.com/NeoApplications/Neo-Backup
+- https://github.com/NeoApplications/Neo-Backup/issues/195
+- https://github.com/NeoApplications/Neo-Backup/issues/241
+- https://github.com/NeoApplications/Neo-Backup/issues/792
+- https://github.com/VD171/VD-Backup
+- https://github.com/VD171/VD-Backup/issues/54
+- https://github.com/ybblab/Jiumi
+- https://github.com/ybblab/Jiumi/issues/47
+- https://github.com/wxxsfxyzm/InstallerX-Revived
+- https://github.com/wxxsfxyzm/InstallerX-Revived/issues/880
+- https://github.com/aistra0528/Hail
+- https://github.com/aistra0528/Hail/issues/352
+- https://github.com/sogonov/anubis
+- https://github.com/BinTianqi/OwnDroid
+- https://github.com/Verlintas/NOIR
+- https://github.com/henry-97/MineApp
 
-### Awesome-Lists & Ecosystem
+### Commercial tools
+- https://appdash.app/
+- https://appdash.app/changelog/
+- https://appdash.app/features/tune-up/
+- https://www.swiftbackup.app/faq
+- https://www.swiftbackup.app/roadmap
+- https://adbappcontrol.com/en/mobile
+- https://adbappcontrol.com/en/mobile/changelog.txt
+- https://adbappcontrol.com/en/mobile/buy
+- https://adbappcontrol.com/en/pc/buy
+- https://sdmse.darken.eu/faq
+- https://netguard.me/
+- https://www.packagedisabler.com/
+- https://www.macrodroid.com/
+- https://tasker.joaoapps.com/changes/changes6.7.html
+
+### Adjacent projects
+- https://github.com/zhanghai/MaterialFiles
+- https://github.com/zhanghai/MaterialFiles/issues/276
+- https://github.com/ImranR98/Obtainium
+- https://github.com/ImranR98/Obtainium/issues/2934
+- https://github.com/lebiggg/volt
+- https://github.com/303562915/unicanta
+- https://github.com/AssoEchap/stalkerware-indicators
+- https://kopia.io/docs/advanced/consistency/
+- https://raw.githubusercontent.com/restic/restic/master/doc/060_forget.rst
+- https://raw.githubusercontent.com/restic/restic/master/doc/045_working_with_repos.rst
+- https://raw.githubusercontent.com/borgbackup/borg/1.4-maint/docs/usage/check.rst.inc
+- https://docs.brew.sh/Brew-Bundle-and-Brewfile
+- https://nix.dev/manual/nix/2.34/command-ref/new-cli/nix3-profile-rollback
+- https://dnf5.readthedocs.io/en/latest/commands/history.8.html
+
+### Awesome lists
 - https://github.com/timschneeb/awesome-shizuku
 - https://github.com/awesome-android-root/awesome-android-root
 - https://github.com/ashishb/android-security-awesome
 
-### Platform APIs, Toolchain & Dependencies
+### Community
+- https://android.stackexchange.com/questions/246766
+- https://android.stackexchange.com/questions/248722
+- https://android.stackexchange.com/questions/253267
+- https://android.stackexchange.com/questions/253427
+- https://android.stackexchange.com/questions/256364
+- https://android.stackexchange.com/questions/256444
+- https://android.stackexchange.com/questions/256811
+- https://android.stackexchange.com/questions/258214
+- https://android.stackexchange.com/questions/258711
+- https://android.stackexchange.com/questions/263518
+- https://android.stackexchange.com/questions/265385
+- https://discuss.grapheneos.org/d/20596
+- https://discuss.grapheneos.org/d/28363
+- https://discuss.grapheneos.org/d/40664
+- https://discuss.grapheneos.org/d/41532
+- https://lemmy.ml/post/56605263
+- https://news.ycombinator.com/item?id=24290437
+
+### Standards and platform APIs
 - https://developer.android.com/about/versions/17/behavior-changes-all
-- https://developer.android.com/about/versions/17/behavior-changes-17
-- https://developer.android.com/about/versions/17/qpr2/overview
+- https://developer.android.com/about/versions/17/qpr2/release-notes
+- https://developer.android.com/about/versions/18/behavior-changes-all
+- https://developer.android.com/about/versions/18/release-notes
+- https://developer.android.com/ai/appfunctions
+- https://developer.android.com/privacy-and-security/risks/tapjacking
+- https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
+- https://developer.android.com/identity/data/autobackup
+- https://developer.android.com/reference/android/app/ApplicationExitInfo
+- https://developer.android.com/reference/android/app/admin/DevicePolicyManager
+- https://developer.android.com/reference/android/app/usage/StorageStats
+- https://developers.google.com/android/binary_transparency/google_apk/log_details
+- https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/master/services/core/java/com/android/server/firewall/IntentFirewall.java
+- https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android17-release/services/core/java/com/android/server/pm/PackageManagerShellCommand.java
+- https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android17-release/services/core/java/com/android/server/pm/PackageInstallerService.java
+
+### Academic and engineering
+- https://arxiv.org/abs/2605.27667v1
+- https://arxiv.org/abs/2609.14798v1
+- https://arxiv.org/abs/2610.13597v2
+- https://arxiv.org/abs/2611.00594v1
+- https://arxiv.org/abs/2611.35481v1
+- https://taptrap.click/
+- https://kitsumed.github.io/blog/posts/android-may-soon-restrict-on-device-adb/
+
+### Dependency changelogs
 - https://developer.android.com/build/releases/agp-9-4-0-release-notes
 - https://developer.android.com/build/releases/agp-9-5-0-release-notes
-- https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/maven-metadata.xml
 - https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/9.5.3/gradle-9.5.3.pom
 - https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/9.6.0-rc01/gradle-9.6.0-rc01.pom
-- https://github.com/gradle/gradle/releases/tag/v9.9.4
+- https://dl.google.com/dl/android/maven2/androidx/core/core/maven-metadata.xml
 - https://github.com/luben/zstd-jni
-- https://github.com/stleary/JSON-java
-- https://github.com/dependency-check/DependencyCheck
-- https://github.com/robolectric/robolectric
+- https://github.com/google/smali/commit/9d68a0ad2
+- https://github.com/MuntashirAkon/libadb-android/commit/d95889f6c
 
-### Security Advisories & Academic Research
-- https://github.com/gradle/gradle/security/advisories/GHSA-586q-8676-p43g
-- https://github.com/gradle/gradle/security/advisories/GHSA-882j-w269-vr32
-- https://github.com/gradle/gradle/security/advisories/GHSA-7f7r-77ff-fr6f
-- https://github.com/gradle/gradle/security/advisories/GHSA-35pj-rg5r-8rpv
-- https://github.com/gradle/gradle/security/advisories/GHSA-99wf-vhq9-wm2x
-- https://github.com/gradle/gradle/security/advisories/GHSA-4mf6-7pm2-6wm8
-- https://api.osv.dev/v1/querybatch
-- https://arxiv.org/abs/2605.27667
-- https://arxiv.org/abs/2612.17683v1
+### Security advisories
+- https://nvd.nist.gov/vuln/detail/CVE-2026-136409
+- https://github.com/advisories/GHSA-ghc9-756g-vrcv
+- https://github.com/advisories/GHSA-hvp5-5x4f-33fq
 
 ## Open Questions
-1. **ColorOS 17 exact blocked step (`#180`):** Without an OPPO/OnePlus ColorOS 17 device trace, it is not yet verified whether ColorOS 17 blocks `app_process` exec, `/data/local/tmp` execution, or the loopback binder handoff when "Disable system optimization" is off.
-2. **Zstandard backup native stack (`#132`):** The reporter did not attach a native crash log; device repro on a release-shrunk build is needed to confirm whether `#132` is an R8 JNI stripping bug, a `zstd-jni 1.5.7-11` native bug fixed in `1.6.0-2`, or an OOM/stream issue.
-3. **Shizuku fork recommendation on Android 17:** Official `RikkaApps/Shizuku` remains on `v13.6.0`; whether AppManagerNG's copy should name `Porter`, `Shizuku-Next`, or stay provider-neutral remains an owner decision (carried from prior pass).
-4. **Long-term `minSdk 24` floor policy:** With `androidx.core 1.20.0`, `work 2.12.0`, `biometric 1.4.0`, and `webkit 1.18.0` now requiring API 24, the owner needs to decide what trigger (CVE vs. Android 18 APIs) should eventually move `minSdk` from 23 to 24.
+1. **#180:** which step does ColorOS 17 block when "Disable system optimization" is off? The fix on `main` is untested on such a phone, and the answer decides whether more work is needed.
+2. **Android 18 and root:** does the package visibility change also hide removed system apps from root (UID 0)? Only an API 38 image can answer it, and it decides whether that item covers one mode or all of them.
+3. **Which Shizuku build should NG recommend?** The official one hasn't had a commit since 2025-06-18. Recommend: stay neutral and check for a working binder, because Porter and Shizuku-Next both answer to it.
+4. **What should trigger `minSdk 24`?** Recommend: a security fix that ships only in an API 24 library, because nothing needs the move today.
