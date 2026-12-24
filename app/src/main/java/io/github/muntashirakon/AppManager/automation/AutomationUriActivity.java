@@ -3,29 +3,40 @@
 package io.github.muntashirakon.AppManager.automation;
 
 import static io.github.muntashirakon.AppManager.automation.AutomationIntents.ACTION_BACKUP;
+import static io.github.muntashirakon.AppManager.automation.AutomationIntents.ACTION_CLEAR_DATA;
 import static io.github.muntashirakon.AppManager.automation.AutomationIntents.ACTION_DISABLE_COMPONENT;
 import static io.github.muntashirakon.AppManager.automation.AutomationIntents.ACTION_ENABLE_COMPONENT;
 import static io.github.muntashirakon.AppManager.automation.AutomationIntents.ACTION_INSTALL_FROM_URI;
 import static io.github.muntashirakon.AppManager.automation.AutomationIntents.ACTION_RESTORE;
 import static io.github.muntashirakon.AppManager.automation.AutomationIntents.ACTION_RUN_PROFILE;
 import static io.github.muntashirakon.AppManager.automation.AutomationIntents.ACTION_SCAN_TRACKERS;
+import static io.github.muntashirakon.AppManager.automation.AutomationIntents.ACTION_UNINSTALL;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.content.ContextCompat;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import io.github.muntashirakon.AppManager.BaseActivity;
 import io.github.muntashirakon.AppManager.R;
@@ -102,28 +113,133 @@ public class AutomationUriActivity extends BaseActivity {
                 .show();
     }
 
+    @VisibleForTesting
     @NonNull
-    private String getConfirmationMessage(@NonNull AutomationRequest request) {
-        String message = getString(R.string.automation_request_confirm_message,
+    String getConfirmationMessage(@NonNull AutomationRequest request) {
+        StringBuilder sb = new StringBuilder(getString(R.string.automation_request_confirm_message,
                 getActionTitle(request),
                 getTargetLabel(request),
-                getUserLabel(request));
-        if (request.profileOverrides != null) {
-            message += "\n" + getString(R.string.automation_request_profile_overrides_present);
+                getUserLabel(request)));
+        if (ACTION_RUN_PROFILE.equals(request.action) && request.profileState != null) {
+            sb.append('\n').append(getString(R.string.automation_request_profile_state, request.profileState));
         }
-        return message;
+        if (ACTION_BACKUP.equals(request.action) || ACTION_RESTORE.equals(request.action)) {
+            int effectiveFlags = getEffectiveBackupFlags(request);
+            String backupName = request.backupName != null
+                    ? request.backupName
+                    : getString(R.string.automation_request_backup_name_default);
+            sb.append('\n').append(getString(R.string.automation_request_backup_name, backupName));
+            sb.append('\n').append(getString(R.string.automation_request_backup_options,
+                    formatBackupOptions(effectiveFlags)));
+            if (ACTION_RESTORE.equals(request.action)) {
+                BackupFlags flagsObj = new BackupFlags(effectiveFlags);
+                boolean replacesData = flagsObj.backupData() || flagsObj.backupRules() || flagsObj.backupExtras();
+                sb.append("\n\n").append(getString(replacesData
+                        ? R.string.automation_request_warning_restore_replaces_data
+                        : R.string.automation_request_warning_restore_reinstalls_apk));
+            }
+        } else if (ACTION_CLEAR_DATA.equals(request.action)) {
+            sb.append("\n\n").append(getString(R.string.automation_request_warning_clear_data_erases));
+        } else if (ACTION_UNINSTALL.equals(request.action)) {
+            sb.append("\n\n").append(getString(R.string.automation_request_warning_uninstall_erases));
+        }
+        if (request.profileOverrides != null) {
+            appendProfileOverrideDetails(sb, request);
+        }
+        return sb.toString();
+    }
+
+    private void appendProfileOverrideDetails(@NonNull StringBuilder sb, @NonNull AutomationRequest request) {
+        JSONObject overrides = Objects.requireNonNull(request.profileOverrides);
+        boolean detailed = false;
+        JSONArray replacementPackages = overrides.optJSONArray("packages");
+        if (replacementPackages != null && replacementPackages.length() > 0) {
+            detailed = true;
+            sb.append('\n').append(getString(R.string.automation_request_profile_replacement_packages));
+            for (int i = 0; i < replacementPackages.length(); ++i) {
+                String pkg = replacementPackages.optString(i, "").trim();
+                if (!pkg.isEmpty()) {
+                    sb.append("\n• ").append(formatPackageWithLabel(pkg));
+                }
+            }
+        }
+        JSONObject backupData = overrides.optJSONObject("backup_data");
+        if (backupData != null) {
+            String overrideBackupName = backupData.optString("name", "").trim();
+            if (!overrideBackupName.isEmpty()) {
+                detailed = true;
+                sb.append('\n').append(getString(R.string.automation_request_backup_name, overrideBackupName));
+            }
+            if (backupData.has("flags")) {
+                detailed = true;
+                int flags = AutomationRequest.sanitizeBackupFlags(backupData.optInt("flags", 0));
+                sb.append('\n').append(getString(R.string.automation_request_backup_options,
+                        formatBackupOptions(flags)));
+            }
+        }
+        if (!detailed) {
+            sb.append('\n').append(getString(R.string.automation_request_profile_overrides_present));
+        }
+        if (overrides.optBoolean("clear_data", false)) {
+            sb.append("\n\n").append(getString(R.string.automation_request_warning_clear_data_erases));
+        } else if (overrides.optBoolean("uninstall", false)) {
+            sb.append("\n\n").append(getString(R.string.automation_request_warning_uninstall_erases));
+        } else if (backupData != null && BaseProfile.STATE_OFF.equals(request.profileState)) {
+            sb.append("\n\n").append(getString(R.string.automation_request_warning_profile_may_replace_data));
+        }
+    }
+
+    @NonNull
+    private String formatBackupOptions(int flags) {
+        List<String> names = BackupFlags.getFlagTitleList(this, flags);
+        if (names.isEmpty()) {
+            return getString(R.string.none);
+        }
+        return TextUtils.join(", ", names);
+    }
+
+    private int getEffectiveBackupFlags(@NonNull AutomationRequest request) {
+        int raw = request.hasBackupFlags ? request.backupFlags : BackupFlags.fromPref().getFlags();
+        return AutomationRequest.sanitizeBackupFlags(raw);
+    }
+
+    @NonNull
+    private String formatPackageWithLabel(@NonNull String packageName) {
+        try {
+            PackageManager pm = getPackageManager();
+            ApplicationInfo ai = pm.getApplicationInfo(packageName, 0);
+            CharSequence label = pm.getApplicationLabel(ai);
+            String labelStr = label != null ? label.toString().trim() : "";
+            if (!labelStr.isEmpty() && !labelStr.equals(packageName)) {
+                return getString(R.string.automation_request_single_target, labelStr, packageName);
+            }
+        } catch (PackageManager.NameNotFoundException | RuntimeException ignore) {
+        }
+        return packageName;
     }
 
     @NonNull
     private String getActionTitle(@NonNull AutomationRequest request) {
+        if (ACTION_BACKUP.equals(request.action)) {
+            return getString(R.string.backup);
+        }
+        if (ACTION_RESTORE.equals(request.action)) {
+            return getString(R.string.restore);
+        }
         if (ACTION_RUN_PROFILE.equals(request.action)) {
-            return getString(R.string.profiles);
+            return getString(R.string.automation_action_run_profile);
         }
         if (ACTION_INSTALL_FROM_URI.equals(request.action)) {
             return getString(R.string.install);
         }
         if (ACTION_SCAN_TRACKERS.equals(request.action)) {
             return getString(R.string.trackers);
+        }
+        if (ACTION_DISABLE_COMPONENT.equals(request.action)) {
+            return getString(R.string.automation_action_disable_component);
+        }
+        if (ACTION_ENABLE_COMPONENT.equals(request.action)) {
+            return getString(R.string.automation_action_enable_component);
         }
         Integer op = AutomationIntents.getBatchOpForAction(request.action);
         return op != null ? BatchOpsService.getDesiredOpTitle(this, op) : getString(R.string.batch_ops);
@@ -140,13 +256,22 @@ public class AutomationUriActivity extends BaseActivity {
         if ((ACTION_DISABLE_COMPONENT.equals(request.action) || ACTION_ENABLE_COMPONENT.equals(request.action))
                 && request.component != null && !request.packages.isEmpty()) {
             return getString(R.string.automation_request_component_target,
-                    request.packages.get(0), request.component);
+                    formatPackageWithLabel(request.packages.get(0)), request.component);
         }
         if (request.packages.size() == 1) {
-            return request.packages.get(0);
+            return formatPackageWithLabel(request.packages.get(0));
         }
-        return getResources().getQuantityString(R.plurals.automation_request_package_count,
-                request.packages.size(), request.packages.size());
+        Set<Integer> distinctUsers = new LinkedHashSet<>(request.users);
+        boolean showPerTargetUser = distinctUsers.size() > 1 && request.users.size() == request.packages.size();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < request.packages.size(); ++i) {
+            String target = formatPackageWithLabel(request.packages.get(i));
+            if (showPerTargetUser) {
+                target = getString(R.string.automation_request_target_with_user, target, request.users.get(i));
+            }
+            sb.append("\n• ").append(target);
+        }
+        return sb.toString();
     }
 
     @NonNull
@@ -154,7 +279,12 @@ public class AutomationUriActivity extends BaseActivity {
         if (request.users.isEmpty()) {
             return getString(R.string.automation_request_user_current);
         }
-        return TextUtils.join(", ", request.users);
+        Set<Integer> distinct = new LinkedHashSet<>(request.users);
+        List<String> formatted = new ArrayList<>(distinct.size());
+        for (Integer u : distinct) {
+            formatted.add(String.valueOf(u));
+        }
+        return TextUtils.join(", ", formatted);
     }
 
     private void dispatch(@NonNull AutomationRequest request) {
@@ -222,8 +352,9 @@ public class AutomationUriActivity extends BaseActivity {
         startActivity(detailsIntent);
     }
 
+    @VisibleForTesting
     @Nullable
-    private IBatchOpOptions getOptionsForRequest(@NonNull AutomationRequest request) {
+    IBatchOpOptions getOptionsForRequest(@NonNull AutomationRequest request) {
         if (ACTION_DISABLE_COMPONENT.equals(request.action) || ACTION_ENABLE_COMPONENT.equals(request.action)) {
             return new BatchComponentOptions(new String[]{
                     AutomationIntents.normalizeComponentName(request.packages.get(0),
@@ -231,7 +362,7 @@ public class AutomationUriActivity extends BaseActivity {
             });
         }
         if (ACTION_BACKUP.equals(request.action) || ACTION_RESTORE.equals(request.action)) {
-            int flags = request.hasBackupFlags ? request.backupFlags : BackupFlags.fromPref().getFlags();
+            int flags = getEffectiveBackupFlags(request);
             String[] backupNames = request.backupName != null ? new String[]{request.backupName} : null;
             return new BatchBackupOptions(flags, backupNames, null);
         }

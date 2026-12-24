@@ -96,9 +96,9 @@ final class AutomationRequest {
         this.component = trimToNull(component);
         this.profileId = trimToNull(profileId);
         this.profileState = trimToNull(profileState);
-        this.profileOverrides = profileOverrides;
+        this.profileOverrides = sanitizeProfileOverrides(profileOverrides);
         this.backupName = trimToNull(backupName);
-        this.backupFlags = backupFlags;
+        this.backupFlags = sanitizeBackupFlags(backupFlags);
         this.hasBackupFlags = hasBackupFlags;
         this.uri = trimToNull(uri);
         this.dryRun = dryRun;
@@ -373,6 +373,40 @@ final class AutomationRequest {
             }
             packages.set(i, packageName);
         }
+    }
+
+    static int sanitizeBackupFlags(int flags) {
+        return flags & ~BackupFlags.BACKUP_NO_SIGNATURE_CHECK;
+    }
+
+    @Nullable
+    private static JSONObject sanitizeProfileOverrides(@Nullable JSONObject overrides) {
+        if (overrides == null) {
+            return null;
+        }
+        JSONObject backupData = overrides.optJSONObject("backup_data");
+        if (backupData != null && backupData.has("flags")) {
+            Object rawFlags = backupData.opt("flags");
+            int parsed = 0;
+            boolean hasInt = false;
+            if (rawFlags instanceof Number) {
+                parsed = ((Number) rawFlags).intValue();
+                hasInt = true;
+            } else if (rawFlags != null) {
+                try {
+                    parsed = Integer.parseInt(String.valueOf(rawFlags).trim());
+                    hasInt = true;
+                } catch (NumberFormatException ignore) {
+                }
+            }
+            if (hasInt) {
+                try {
+                    backupData.put("flags", sanitizeBackupFlags(parsed));
+                } catch (JSONException ignore) {
+                }
+            }
+        }
+        return overrides;
     }
 
     @Nullable

@@ -15,6 +15,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 
+import io.github.muntashirakon.AppManager.backup.BackupFlags;
 import io.github.muntashirakon.AppManager.profiles.ProfileApplierReceiver;
 
 @RunWith(RobolectricTestRunner.class)
@@ -43,8 +44,31 @@ public class AutomationRequestTest {
         assertEquals("off", request.profileState);
         assertNotNull(request.profileOverrides);
         assertEquals("com.example.app", request.profileOverrides.getJSONArray("packages").getString(0));
-        assertEquals(123, request.profileOverrides.getJSONObject("backup_data").getInt("flags"));
+        // 123 includes bit 5 (32 = BACKUP_NO_SIGNATURE_CHECK), which must always be stripped.
+        assertEquals(123 & ~BackupFlags.BACKUP_NO_SIGNATURE_CHECK,
+                request.profileOverrides.getJSONObject("backup_data").getInt("flags"));
         assertEquals("tasker", request.profileOverrides.getJSONObject("backup_data").getString("name"));
+    }
+
+    @Test
+    public void dropsNoSignatureCheckFlagFromDirectUriAndProfileOverrideJson() throws Exception {
+        int requested = BackupFlags.BACKUP_APK_FILES | BackupFlags.BACKUP_INT_DATA
+                | BackupFlags.BACKUP_NO_SIGNATURE_CHECK;
+
+        AutomationRequest direct = AutomationRequest.fromUri(Uri.parse(
+                "am://restore/com.example.app?backup_flags=" + requested + "&backup_name=snap"));
+        assertNotNull(direct);
+        assertEquals(requested & ~BackupFlags.BACKUP_NO_SIGNATURE_CHECK, direct.backupFlags);
+        assertFalse(new BackupFlags(direct.backupFlags).skipSignatureCheck());
+
+        AutomationRequest viaJsonOverride = AutomationRequest.fromUri(Uri.parse(
+                "am://profile/nightly/run?profile_overrides="
+                        + Uri.encode("{\"backup_data\":{\"flags\":" + requested + ",\"name\":\"snap\"}}")));
+        assertNotNull(viaJsonOverride);
+        assertNotNull(viaJsonOverride.profileOverrides);
+        int overrideFlags = viaJsonOverride.profileOverrides.getJSONObject("backup_data").getInt("flags");
+        assertEquals(requested & ~BackupFlags.BACKUP_NO_SIGNATURE_CHECK, overrideFlags);
+        assertFalse(new BackupFlags(overrideFlags).skipSignatureCheck());
     }
 
     @Test

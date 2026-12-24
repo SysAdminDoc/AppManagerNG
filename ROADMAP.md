@@ -1187,13 +1187,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
 
 ### P1
 
-- [ ] P1 — Say what an `am://` link will do, and never let it turn off backup checks
-  Why: any web page or app can open these links, and the confirm box is the only guard. It titles a restore "Backup/restore", shows only "N packages" for more than one app, and says nothing about backup options. A link can set the flag that skips signature and checksum checks.
-  Evidence: verified in code. `automation/AutomationUriActivity.java:117-130` takes its title from `BatchOpsService.getDesiredOpTitle` (`batchops/BatchOpsService.java:460-463`). `automation/AutomationRequest.java:183-184` reads `backup_flags`, and flag 32 is `BACKUP_NO_SIGNATURE_CHECK` (`backup/BackupFlags.java:59`, used at `backup/RestoreOp.java:206-210`). Obtainium had a published flaw of the same kind, CVE-2026-136409 (2026-11-24).
-  Touches: `automation/AutomationUriActivity.java`, `automation/AutomationRequest.java`, strings, `AutomationRequestTest`, a new `AutomationUriActivityTest`.
-  Acceptance: WHEN a link asks for a batch action, the app SHALL name the exact action, list every target's label and package name, the user, the backup name and each backup option in words, and say when current data will be replaced or erased. WHEN a link's flags include `BACKUP_NO_SIGNATURE_CHECK`, directly or through a profile override, the app SHALL drop that flag. WHEN a link replaces a profile's packages, the app SHALL list the replacements.
-  Complexity: M
-
 - [ ] P1 — Start scheduled backups after a settings snapshot import
   Why: after moving to a new phone, Settings shows scheduled backups on with a "Next run" time, and no backup ever runs.
   Evidence: verified in code. `snapshot/SnapshotBundle.java:1035-1088` writes the preferences and `settings/PrivacyPreferences.java:944-980` shows a toast. `AutoBackupScheduler.scheduleOrCancel` is only called from the switches in `settings/BackupRestorePreferences.java:463-503`, and the "Next run" text (`:655-668`) is worked out from preferences, not from WorkManager.

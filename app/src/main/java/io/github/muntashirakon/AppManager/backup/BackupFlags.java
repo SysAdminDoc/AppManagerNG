@@ -173,6 +173,19 @@ public final class BackupFlags {
     }
 
     @NonNull
+    public static List<String> getFlagTitleList(@NonNull Context context, @BackupFlag int flags) {
+        List<Integer> enabled = getBackupFlagsAsArray(flags);
+        List<String> titles = new ArrayList<>(enabled.size());
+        for (int flag : enabled) {
+            Pair<Integer, Integer> pair = sBackupFlagsMap.get(flag);
+            if (pair != null) {
+                titles.add(context.getString(pair.first));
+            }
+        }
+        return titles;
+    }
+
+    @NonNull
     public static CharSequence[] getFormattedFlagNames(@NonNull Context context, List<Integer> backupFlags) {
         // Reset backup flags
         CharSequence[] flagNames = new CharSequence[backupFlags.size()];

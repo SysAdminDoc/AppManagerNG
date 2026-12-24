@@ -1506,6 +1506,20 @@
     <string name="automation_request_install_target">Source: %1$s</string>
     <string name="automation_request_component_target">%1$s / %2$s</string>
     <string name="automation_request_user_current">Current user</string>
+    <string name="automation_action_run_profile">Run profile</string>
+    <string name="automation_action_disable_component">Disable component</string>
+    <string name="automation_action_enable_component">Enable component</string>
+    <string name="automation_request_profile_state">State: %1$s</string>
+    <string name="automation_request_profile_replacement_packages">Replacement packages:</string>
+    <string name="automation_request_backup_name">Backup name: %1$s</string>
+    <string name="automation_request_backup_name_default">Default backup</string>
+    <string name="automation_request_backup_options">Backup options: %1$s</string>
+    <string name="automation_request_warning_restore_replaces_data">Warning: current app data for the listed apps will be replaced by the backup.</string>
+    <string name="automation_request_warning_restore_reinstalls_apk">Warning: the listed apps will be reinstalled from the backup.</string>
+    <string name="automation_request_warning_clear_data_erases">Warning: current app data for the listed apps will be permanently erased.</string>
+    <string name="automation_request_warning_uninstall_erases">Warning: the listed apps and their current data will be uninstalled and erased.</string>
+    <string name="automation_request_warning_profile_may_replace_data">Warning: this profile override may replace current app data.</string>
+    <string name="automation_request_target_with_user">%1$s (User %2$d)</string>
     <string name="tasker_plugin_label">AppManagerNG automation</string>
     <string name="tasker_plugin_uri_label">Automation URI</string>
     <string name="tasker_plugin_uri_helper">Example: am://profile/nightly/run?state=on</string>
