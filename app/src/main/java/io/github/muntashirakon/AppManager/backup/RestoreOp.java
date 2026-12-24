@@ -733,10 +733,12 @@ class RestoreOp implements Closeable {
         StagedDataDirectoryRestore[] stagedDataRestores = null;
         if (!hasSystemData) {
             stagedDataRestores = stageRegularDataRestores();
-            // Force-stop and clear app data only after regular tar-backed
-            // restore payloads have been extracted into sibling staging dirs.
-            // Global system-data restores must never clear the framework package.
-            if (!PackageManagerCompat.clearApplicationUserData(mPackageName, mUserId)) {
+            // Force-stop and clear app data only after regular tar-backed internal data
+            // restore payloads have been extracted into sibling staging dirs. External-only,
+            // OBB/media-only, and ADB-data restores must not wipe private internal data up front,
+            // and global system-data restores must never clear the framework package.
+            if (hasStagedInternalDataRestore(stagedDataRestores)
+                    && !PackageManagerCompat.clearApplicationUserData(mPackageName, mUserId)) {
                 throw new BackupException("Could not clear app data before committing staged restore for "
                         + mPackageName + ".");
             }
@@ -789,6 +791,18 @@ class RestoreOp implements Closeable {
             cleanupStagedDataRestores(stagedDataRestores);
             throw e;
         }
+    }
+
+    private static boolean hasStagedInternalDataRestore(@Nullable StagedDataDirectoryRestore[] stagedDataRestores) {
+        if (stagedDataRestores == null) {
+            return false;
+        }
+        for (StagedDataDirectoryRestore stagedDataRestore : stagedDataRestores) {
+            if (stagedDataRestore != null && !stagedDataRestore.mRestoreTarget.dataDirectoryInfo.isExternal()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void cleanupStagedDataRestores(@Nullable StagedDataDirectoryRestore[] stagedDataRestores) {

@@ -20,6 +20,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - AppManagerNG now records which apps it suspended per user so Unfreeze and batch Unfreeze-all leave pauses set by other tools untouched; externally paused apps show as "Paused by another app" with a separate "Lift external pause" action in App Info.
 
 ### Fixed
+- Restoring only external files, OBB, or media (or restoring an external-only backup with default options) no longer clears the app's private internal data.
 - Applying a profile with both Clear data and Backup enabled (state On) now completes each app's backup before clearing its data and skips clearing any app whose backup failed.
 - The backup dialog no longer crashes on wide screens (900 dp and up) when a backup tag policy exists.
 - On those wide screens the backup and restore sheet now opens wide enough for its two columns. The options column used to be squeezed so narrow that labels wrapped mid-word.

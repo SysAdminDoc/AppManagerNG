@@ -1187,13 +1187,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
 
 ### P0
 
-- [ ] P0 — Leave private data alone when only external files, OBB or media are restored
-  Why: a restore of external files alone clears the app's private data first and never puts it back, so the app comes back signed out and empty. A backup that only ever held external files does this with the default ticks.
-  Evidence: verified in code. `backup/RestoreOp.java:725-742` clears whenever any data part is requested, and `isRequestedDataDirectory` (`:859-872`) then skips the private folders. `backup/dialog/RestoreSingleFragment.java:177-196` shows no warning.
-  Touches: `backup/RestoreOp.java`, tests in `app/src/test/java/io/github/muntashirakon/AppManager/backup/`.
-  Acceptance: WHEN internal data isn't among the restored parts, the app SHALL NOT call the clear-data API and SHALL leave the app's internal data as it was. WHEN internal data is requested and present in the backup, the restore SHALL behave as it does today.
-  Complexity: S
-
 - [ ] P0 — Fail an ADB-data backup that holds nothing, and keep the previous one
   Why: a refused, timed-out or empty Android full backup is reported as finished, and saving it deletes the older backup it replaces. On Android 12 and later this happens with no refusal for most apps that target API 31 or higher.
   Evidence: verified in code. `backup/BackupOp.java:510-541` never looks at the result, `utils/ParcelFileDescriptorUtil.java` logs a broken copy and carries on, and `backup/VerifyOp.java:206-238` skips the readability check for a single `.ab` file. `BackupItems.commit()` (`backup/BackupItems.java:772-822`) then drops the old backup. AOSP 14 `UserBackupManagerService.acknowledgeAdbBackupOrRestore` returns normally on refusal, and `BackupEligibilityRules` leaves non-debuggable apps out of ADB backup from API 31.
