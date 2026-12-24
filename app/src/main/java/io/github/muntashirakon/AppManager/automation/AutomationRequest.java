@@ -390,12 +390,18 @@ final class AutomationRequest {
             int parsed = 0;
             boolean hasInt = false;
             if (rawFlags instanceof Number) {
-                parsed = ((Number) rawFlags).intValue();
-                hasInt = true;
-            } else if (rawFlags != null) {
-                try {
-                    parsed = Integer.parseInt(String.valueOf(rawFlags).trim());
+                double d = ((Number) rawFlags).doubleValue();
+                if (!Double.isNaN(d) && !Double.isInfinite(d)) {
+                    parsed = (int) d;
                     hasInt = true;
+                }
+            } else if (rawFlags instanceof String) {
+                try {
+                    double d = Double.parseDouble(((String) rawFlags).trim());
+                    if (!Double.isNaN(d) && !Double.isInfinite(d)) {
+                        parsed = (int) d;
+                        hasInt = true;
+                    }
                 } catch (NumberFormatException ignore) {
                 }
             }
@@ -404,6 +410,10 @@ final class AutomationRequest {
                     backupData.put("flags", sanitizeBackupFlags(parsed));
                 } catch (JSONException ignore) {
                 }
+            } else {
+                // Fail closed: never leave an unsanitized non-numeric flags field that
+                // downstream JSONObject.getInt could coerce unexpectedly.
+                backupData.remove("flags");
             }
         }
         return overrides;

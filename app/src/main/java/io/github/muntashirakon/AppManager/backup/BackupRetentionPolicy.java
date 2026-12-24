@@ -322,7 +322,14 @@ public final class BackupRetentionPolicy {
                         : R.plurals.backup_retention_preview_header,
                 count, count, formattedSize);
         StringBuilder sb = new StringBuilder(header).append("\n");
-        for (PruneEntry entry : plan.entries) {
+        appendPruneEntryList(context, sb, plan.entries);
+        return sb.toString();
+    }
+
+    public static void appendPruneEntryList(@NonNull Context context,
+                                            @NonNull StringBuilder sb,
+                                            @NonNull List<PruneEntry> entries) {
+        for (PruneEntry entry : entries) {
             Backup b = entry.backup;
             String title = !TextUtils.isEmpty(b.label) ? b.label : b.packageName;
             sb.append("\n• ").append(title);
@@ -339,7 +346,6 @@ public final class BackupRetentionPolicy {
                 sb.append(" · ").append(Formatter.formatShortFileSize(context, entry.sizeBytes));
             }
         }
-        return sb.toString();
     }
 
     @NonNull
@@ -506,44 +512,22 @@ public final class BackupRetentionPolicy {
             bucket.add(b);
         }
         Comparator<Backup> keeperFirst = comparatorFor(strategy, sizeResolver);
-        Set<Backup> newestDataFloor = buildNewestDataFloor(all);
+        Set<Backup> protectedFloor = buildProtectedFloor(all);
         List<Backup> duplicates = new ArrayList<>();
         for (List<Backup> bucket : groups.values()) {
             if (bucket.size() < 2) continue;
             Collections.sort(bucket, keeperFirst);
-            // The first entry survives; everything after is a duplicate unless it is
-            // the app+user's newest data-holding backup and the chosen keeper has no data.
-            boolean keeperHasData = hasBackupData(bucket.get(0));
+            // The first entry survives; everything after is a duplicate unless it belongs to the
+            // per-(package, user) safety floor (newest backup overall and newest data-holding backup).
             for (int i = 1; i < bucket.size(); ++i) {
                 Backup candidate = bucket.get(i);
-                if (!keeperHasData && newestDataFloor.contains(candidate)) {
+                if (protectedFloor.contains(candidate)) {
                     continue;
                 }
                 duplicates.add(candidate);
             }
         }
         return duplicates;
-    }
-
-    @NonNull
-    private static Set<Backup> buildNewestDataFloor(@NonNull List<Backup> all) {
-        Map<String, List<Backup>> byAppUser = new LinkedHashMap<>();
-        for (Backup b : all) {
-            if (b == null || b.packageName == null || !hasBackupData(b)) continue;
-            String key = b.packageName + "\0" + b.userId;
-            List<Backup> list = byAppUser.get(key);
-            if (list == null) {
-                list = new ArrayList<>();
-                byAppUser.put(key, list);
-            }
-            list.add(b);
-        }
-        Set<Backup> newestData = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (List<Backup> list : byAppUser.values()) {
-            Collections.sort(list, NEWEST_FIRST_DETERMINISTIC);
-            newestData.add(list.get(0));
-        }
-        return newestData;
     }
 
     /**

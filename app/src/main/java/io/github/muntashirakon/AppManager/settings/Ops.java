@@ -783,6 +783,7 @@ public class Ops {
             if (uid == SHELL_UID) {
                 sIsRoot = sIsSystem = false;
                 sIsAdb = true;
+                ServerStatusChangeReceiver.allowPendingServerStart();
                 ModeAnnouncer.announce(R.string.working_on_adb_mode, false);
                 return;
             }
@@ -945,8 +946,12 @@ public class Ops {
                 tearDownToNoRoot();
             }
             recordAdbFailure(context, e, true);
+            if (wasRoot) {
+                // Keep the pending root->ADB switch across pairing, chooser, or retry flows
+                // so the follow-up connectAdb() call still enforces a UID 2000 binding.
+                sPendingSwitchFromRoot = true;
+            }
             if (e instanceof AdbPairingRequiredException) {
-                sPendingSwitchFromRoot = wasRoot;
                 // Only pairing is required
                 return STATUS_ADB_PAIRING_REQUIRED;
             }
@@ -995,6 +1000,10 @@ public class Ops {
             return status;
         } catch (RemoteException | IOException | AdbPairingRequiredException | RuntimeException e) {
             Log.e(TAG, "Could not connect to adbd using port " + port, e);
+            if (wasRoot) {
+                io.github.muntashirakon.AppManager.ipc.RootService.terminateLingeringPrivProcessAsRoot(true);
+                sPendingSwitchFromRoot = true;
+            }
             if (hadShizuku) {
                 restoreShizukuOrTearDown(lastAdb, lastRoot, lastSystem);
             } else {
@@ -1374,7 +1383,11 @@ public class Ops {
             }
             if (sIsAdb && uid == SHELL_UID) {
                 // AM service is running as ADB shell
-                return checkRootOrIncompleteUsbDebuggingInAdb() == STATUS_SUCCESS;
+                if (checkRootOrIncompleteUsbDebuggingInAdb() == STATUS_SUCCESS) {
+                    ServerStatusChangeReceiver.allowPendingServerStart();
+                    return true;
+                }
+                return false;
             }
             // All checks are failed, stop services
             LocalServices.stopServices();

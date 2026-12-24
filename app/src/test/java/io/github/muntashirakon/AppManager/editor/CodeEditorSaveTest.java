@@ -177,6 +177,27 @@ public class CodeEditorSaveTest {
         assertArrayEquals(original, Files.readAllBytes(file.toPath()));
     }
 
+    @Test(timeout = 30_000)
+    public void saveAsPreservesCharsetAndBomForSubsequentSaves() throws Exception {
+        byte[] bom = new byte[]{(byte) 0xFF, (byte) 0xFE};
+        File originalFile = mTemp.newFile("orig.txt");
+        Files.write(originalFile.toPath(), concat(bom, "hello".getBytes(StandardCharsets.UTF_16LE)));
+        File copyFile = mTemp.newFile("copy.txt");
+
+        CodeEditorViewModel model = modelFor(originalFile);
+        load(model);
+        assertEquals(StandardCharsets.UTF_16LE, model.getCharset());
+
+        // Simulate Save As targeting a new URI while preserving the active encoding and BOM.
+        model.setOptions(new CodeEditorFragment.Options.Builder().setUri(Uri.fromFile(copyFile)).build(), true);
+        CodeEditorViewModel.SaveResult result = save(model, "world");
+
+        assertTrue(result.success);
+        assertEquals(StandardCharsets.UTF_16LE, model.getCharset());
+        assertArrayEquals(concat(bom, "world".getBytes(StandardCharsets.UTF_16LE)),
+                Files.readAllBytes(copyFile.toPath()));
+    }
+
     @NonNull
     private static byte[] concat(@NonNull byte[] a, @NonNull byte[] b) {
         byte[] out = Arrays.copyOf(a, a.length + b.length);

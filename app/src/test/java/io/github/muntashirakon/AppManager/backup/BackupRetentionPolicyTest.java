@@ -163,10 +163,12 @@ public class BackupRetentionPolicyTest {
 
     @Test
     public void duplicateSelectorOldestStrategyKeepsTheOldest() {
+        // A newer version exists so the version-100 duplicates are not com.foo's newest backup.
         List<Backup> backups = Arrays.asList(
                 versionedBackup("com.foo", 0, "preinstall", 100L, NOW - 30 * DAY),
                 versionedBackup("com.foo", 0, "manual", 100L, NOW - 10 * DAY),
-                versionedBackup("com.foo", 0, "auto", 100L, NOW));
+                versionedBackup("com.foo", 0, "auto", 100L, NOW - DAY),
+                versionedBackup("com.foo", 0, "latest-v2", 200L, NOW));
         List<Backup> dupes = BackupRetentionPolicy.selectVersionDuplicates(
                 backups, BackupRetentionPolicy.DuplicateKeepStrategy.OLDEST);
         assertEquals(2, dupes.size());
@@ -222,22 +224,24 @@ public class BackupRetentionPolicyTest {
 
     @Test
     public void duplicateSelectorLargestKeepsTheBiggestPayload() {
-        // Three copies of the same (pkg, user, versionCode). LARGEST wins on
-        // size; the smaller two are dropped regardless of backup name.
-        Backup small = versionedBackup("com.foo", 0, "small", 100L, NOW);
-        Backup medium = versionedBackup("com.foo", 0, "medium", 100L, NOW - DAY);
-        Backup huge = versionedBackup("com.foo", 0, "huge", 100L, NOW - 2 * DAY);
+        // Three copies of version 100 plus a newer version 200 so version-100's newest copy is
+        // not the app's overall newest backup. LARGEST keeps "huge" and marks "small" + "medium".
+        Backup small = versionedBackup("com.foo", 0, "small", 100L, NOW - DAY);
+        Backup medium = versionedBackup("com.foo", 0, "medium", 100L, NOW - 2 * DAY);
+        Backup huge = versionedBackup("com.foo", 0, "huge", 100L, NOW - 3 * DAY);
+        Backup newerVersion = versionedBackup("com.foo", 0, "latest-v2", 200L, NOW);
         java.util.Map<Backup, Long> sizes = new java.util.HashMap<>();
         sizes.put(small, 100L);
         sizes.put(medium, 1_000L);
         sizes.put(huge, 50_000L);
+        sizes.put(newerVersion, 5_000L);
         BackupRetentionPolicy.BackupSizeResolver resolver = backup -> {
             Long s = sizes.get(backup);
             return s == null ? -1L : s;
         };
 
         List<Backup> dupes = BackupRetentionPolicy.selectVersionDuplicates(
-                Arrays.asList(small, medium, huge),
+                Arrays.asList(small, medium, huge, newerVersion),
                 BackupRetentionPolicy.DuplicateKeepStrategy.LARGEST, resolver);
         assertEquals(2, dupes.size());
         Set<String> dupeNames = new HashSet<>();
@@ -276,19 +280,20 @@ public class BackupRetentionPolicyTest {
 
     @Test
     public void duplicateSelectorLargestTreatsUnknownSizesAsLastResort() {
-        // Two rows in the same bucket; resolver returns -1 ("unknown") for one
-        // and a real size for the other. Known size must win regardless of
-        // which row appears first in the input.
-        Backup known = versionedBackup("com.foo", 0, "known", 100L, NOW - DAY);
-        Backup unknown = versionedBackup("com.foo", 0, "unknown", 100L, NOW);
+        // Two rows in the same older-version bucket (plus a newer version so neither is the
+        // overall newest backup); resolver returns -1 ("unknown") for one and a real size for
+        // the other. Known size must win regardless of input order.
+        Backup known = versionedBackup("com.foo", 0, "known", 100L, NOW - 2 * DAY);
+        Backup unknown = versionedBackup("com.foo", 0, "unknown", 100L, NOW - DAY);
+        Backup newerVersion = versionedBackup("com.foo", 0, "latest-v2", 200L, NOW);
         BackupRetentionPolicy.BackupSizeResolver resolver = b -> b == known ? 4_096L : -1L;
 
         // Same input ordering both ways: keeper must always be `known`.
         List<Backup> a = BackupRetentionPolicy.selectVersionDuplicates(
-                Arrays.asList(known, unknown),
+                Arrays.asList(known, unknown, newerVersion),
                 BackupRetentionPolicy.DuplicateKeepStrategy.LARGEST, resolver);
         List<Backup> b = BackupRetentionPolicy.selectVersionDuplicates(
-                Arrays.asList(unknown, known),
+                Arrays.asList(unknown, known, newerVersion),
                 BackupRetentionPolicy.DuplicateKeepStrategy.LARGEST, resolver);
         assertEquals(1, a.size());
         assertEquals(1, b.size());
@@ -421,6 +426,26 @@ public class BackupRetentionPolicyTest {
                 Arrays.asList(apkOnlyNewer, dataOlder), BackupRetentionPolicy.DuplicateKeepStrategy.NEWEST);
 
         assertTrue("Must not drop the only data-holding backup in favor of an APK-only duplicate", dupes.isEmpty());
+    }
+
+    @Test
+    public void duplicateSelectorProtectsNewestAndNewestDataUnderLargestAndOldestStrategies() {
+        Backup olderLarger = versionedBackup("com.foo", 0, "older-large", 100L, NOW - 10 * DAY);
+        olderLarger.flags = BackupFlags.BACKUP_APK_FILES | BackupFlags.BACKUP_INT_DATA;
+        Backup newestSmaller = versionedBackup("com.foo", 0, "newest-small", 100L, NOW);
+        newestSmaller.flags = BackupFlags.BACKUP_APK_FILES | BackupFlags.BACKUP_INT_DATA;
+
+        BackupRetentionPolicy.BackupSizeResolver resolver = b -> b == olderLarger ? 10_000_000L : 8_000_000L;
+
+        assertTrue("LARGEST_THEN_NEWEST must never delete the app's newest backup",
+                BackupRetentionPolicy.selectVersionDuplicates(
+                        Arrays.asList(olderLarger, newestSmaller),
+                        BackupRetentionPolicy.DuplicateKeepStrategy.LARGEST_THEN_NEWEST,
+                        resolver).isEmpty());
+        assertTrue("OLDEST must never delete the app's newest backup",
+                BackupRetentionPolicy.selectVersionDuplicates(
+                        Arrays.asList(olderLarger, newestSmaller),
+                        BackupRetentionPolicy.DuplicateKeepStrategy.OLDEST).isEmpty());
     }
 
     @Test

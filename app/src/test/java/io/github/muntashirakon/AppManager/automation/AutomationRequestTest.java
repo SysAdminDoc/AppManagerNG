@@ -156,4 +156,29 @@ public class AutomationRequestTest {
 
         assertThrows(IllegalArgumentException.class, () -> AutomationRequest.fromIntent(intent));
     }
+
+    @Test
+    public void stripsNoSignatureCheckFromFloatAndScientificStringProfileOverrides() throws Exception {
+        // 98.0 = 66 | 32 (BACKUP_NO_SIGNATURE_CHECK); 1e2 = 100 = 68 | 32.
+        Uri floatUri = Uri.parse("am://profile/nightly/run?state=off&profile_overrides="
+                + Uri.encode("{\"backup_data\":{\"flags\":\"98.0\"}}"));
+        AutomationRequest floatReq = AutomationRequest.fromUri(floatUri);
+        assertNotNull(floatReq);
+        assertNotNull(floatReq.profileOverrides);
+        assertEquals(66, floatReq.profileOverrides.getJSONObject("backup_data").getInt("flags"));
+
+        Uri sciUri = Uri.parse("am://profile/nightly/run?state=off&profile_overrides="
+                + Uri.encode("{\"backup_data\":{\"flags\":\"1e2\"}}"));
+        AutomationRequest sciReq = AutomationRequest.fromUri(sciUri);
+        assertNotNull(sciReq);
+        assertNotNull(sciReq.profileOverrides);
+        assertEquals(68, sciReq.profileOverrides.getJSONObject("backup_data").getInt("flags"));
+
+        Uri junkUri = Uri.parse("am://profile/nightly/run?state=off&profile_overrides="
+                + Uri.encode("{\"backup_data\":{\"flags\":\"not-a-number\"}}"));
+        AutomationRequest junkReq = AutomationRequest.fromUri(junkUri);
+        assertNotNull(junkReq);
+        assertNotNull(junkReq.profileOverrides);
+        assertFalse(junkReq.profileOverrides.getJSONObject("backup_data").has("flags"));
+    }
 }

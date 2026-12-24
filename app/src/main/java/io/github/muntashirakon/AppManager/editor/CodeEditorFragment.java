@@ -292,7 +292,7 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
                     .setSubtitle(Paths.get(uri).getName())
                     .build();
             String languageBefore = mViewModel.getLanguage();
-            mViewModel.setOptions(mOptions);
+            mViewModel.setOptions(mOptions, true);
             requireArguments().putParcelable(ARG_OPTIONS, mOptions);
             if (!Objects.equals(languageBefore, mViewModel.getLanguage())) {
                 // The new file's extension picked another language

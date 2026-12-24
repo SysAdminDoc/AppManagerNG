@@ -276,8 +276,13 @@ public class CodeEditorViewModel extends AndroidViewModel {
     }
 
     public void setOptions(@NonNull CodeEditorFragment.Options options) {
+        setOptions(options, false);
+    }
+
+    public void setOptions(@NonNull CodeEditorFragment.Options options, boolean preserveEncoding) {
         // A view made again for the same file (a rotation, back from the Java view) keeps a
-        // language picked by hand
+        // language picked by hand. Save As switches to a new URI that was just written with the
+        // active charset/BOM, so it preserves encoding state.
         boolean sameFile = mOptions != null && Objects.equals(mOptions.uri, options.uri);
         mOptions = options;
         mSourceFile = options.uri != null ? Paths.get(options.uri) : null;
@@ -287,7 +292,7 @@ public class CodeEditorViewModel extends AndroidViewModel {
             mLanguage = extensionLanguage;
             mLanguagePicked = false;
         }
-        if (!sameFile) {
+        if (!sameFile && !preserveEncoding) {
             mPickedCharset = null;
             mCharset = StandardCharsets.UTF_8;
             mOriginalBom = EMPTY_BOM;

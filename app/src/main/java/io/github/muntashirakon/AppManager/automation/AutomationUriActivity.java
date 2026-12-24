@@ -177,14 +177,31 @@ public class AutomationUriActivity extends BaseActivity {
                         formatBackupOptions(flags)));
             }
         }
+        boolean clearDataOverride = overrides.optBoolean("clear_data", false);
+        JSONArray miscOverrides = overrides.optJSONArray("misc");
+        if (miscOverrides != null) {
+            for (int i = 0; i < miscOverrides.length(); ++i) {
+                if ("clear_data".equals(miscOverrides.optString(i, ""))) {
+                    clearDataOverride = true;
+                    break;
+                }
+            }
+        }
+        String effectiveState = request.profileState;
+        if (effectiveState == null && overrides.has("state")) {
+            String overrideState = overrides.optString("state", "").trim();
+            if (!overrideState.isEmpty()) {
+                effectiveState = overrideState;
+            }
+        }
         if (!detailed) {
             sb.append('\n').append(getString(R.string.automation_request_profile_overrides_present));
         }
-        if (overrides.optBoolean("clear_data", false)) {
+        if (clearDataOverride) {
             sb.append("\n\n").append(getString(R.string.automation_request_warning_clear_data_erases));
         } else if (overrides.optBoolean("uninstall", false)) {
             sb.append("\n\n").append(getString(R.string.automation_request_warning_uninstall_erases));
-        } else if (backupData != null && BaseProfile.STATE_OFF.equals(request.profileState)) {
+        } else if (backupData != null && BaseProfile.STATE_OFF.equals(effectiveState)) {
             sb.append("\n\n").append(getString(R.string.automation_request_warning_profile_may_replace_data));
         }
     }

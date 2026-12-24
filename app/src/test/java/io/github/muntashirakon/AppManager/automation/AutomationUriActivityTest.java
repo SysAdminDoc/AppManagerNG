@@ -153,4 +153,41 @@ public class AutomationUriActivityTest {
             controller.destroy();
         }
     }
+
+    @Test
+    public void profileLinkWithMiscClearDataAndOverrideOffStateShowsWarnings() throws Exception {
+        Uri clearDataUri = Uri.parse("am://profile/nightly/run?state=on&profile_overrides="
+                + Uri.encode("{\"misc\":[\"clear_data\"]}"));
+        Intent clearIntent = new Intent(Intent.ACTION_VIEW, clearDataUri);
+        ActivityController<AutomationUriActivity> clearController =
+                Robolectric.buildActivity(AutomationUriActivity.class, clearIntent).create();
+        try {
+            AutomationUriActivity activity = clearController.get();
+            AutomationRequest request = AutomationRequest.fromUri(clearDataUri);
+            assertNotNull(request);
+            String message = activity.getConfirmationMessage(request);
+            assertTrue("misc: [\"clear_data\"] must show data-erasure warning: " + message,
+                    message.contains(activity.getString(R.string.automation_request_warning_clear_data_erases)));
+        } finally {
+            shadowOf(Looper.getMainLooper()).idle();
+            clearController.destroy();
+        }
+
+        Uri offRestoreUri = Uri.parse("am://profile/nightly/run?profile_overrides="
+                + Uri.encode("{\"state\":\"off\",\"backup_data\":{\"flags\":66}}"));
+        Intent offIntent = new Intent(Intent.ACTION_VIEW, offRestoreUri);
+        ActivityController<AutomationUriActivity> offController =
+                Robolectric.buildActivity(AutomationUriActivity.class, offIntent).create();
+        try {
+            AutomationUriActivity activity = offController.get();
+            AutomationRequest request = AutomationRequest.fromUri(offRestoreUri);
+            assertNotNull(request);
+            String message = activity.getConfirmationMessage(request);
+            assertTrue("Override state=off with backup_data must show data-replacement warning: " + message,
+                    message.contains(activity.getString(R.string.automation_request_warning_profile_may_replace_data)));
+        } finally {
+            shadowOf(Looper.getMainLooper()).idle();
+            offController.destroy();
+        }
+    }
 }

@@ -757,11 +757,18 @@ public class OneClickOpsActivity extends BaseActivity {
             return;
         }
         String reclaimable = Formatter.formatShortFileSize(this, plan.reclaimableBytes);
+        String header = getResources().getQuantityString(
+                R.plurals.delete_duplicate_backups_confirm_with_reclaim,
+                plan.entries.size(), plan.entries.size(), reclaimable);
+        List<BackupRetentionPolicy.PruneEntry> previewEntries = new ArrayList<>(plan.entries.size());
+        for (OneClickOpsViewModel.DuplicateBackupEntry entry : plan.entries) {
+            previewEntries.add(new BackupRetentionPolicy.PruneEntry(entry.backup, entry.size));
+        }
+        StringBuilder message = new StringBuilder(header).append('\n');
+        BackupRetentionPolicy.appendPruneEntryList(this, message, previewEntries);
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.delete_duplicate_backups)
-                .setMessage(getResources().getQuantityString(
-                        R.plurals.delete_duplicate_backups_confirm_with_reclaim,
-                        plan.entries.size(), plan.entries.size(), reclaimable))
+                .setMessage(message.toString())
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.delete, (dialog, which) ->
                         ActionAuthGate.authenticate(this, R.string.authenticate_to_delete_backups, () -> {
