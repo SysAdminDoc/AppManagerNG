@@ -631,6 +631,11 @@ public final class ComponentsBlocker extends RulesStorageManager {
         try (InputStream rulesStream = mRulesFile.openRead()) {
             HashMap<String, RuleType> components = ComponentUtils.readIFWRules(rulesStream, packageName);
             for (Map.Entry<String, RuleType> component : components.entrySet()) {
+                ComponentRule existing = getComponent(component.getKey());
+                if (existing != null && component.getValue() != RuleType.RECEIVER
+                        && ComponentRule.COMPONENT_BLOCKED_IFW.equals(existing.getComponentStatus())) {
+                    continue;
+                }
                 // Override existing rule for the component if it exists
                 setComponent(component.getKey(), component.getValue(), ComponentRule.COMPONENT_BLOCKED_IFW_DISABLE);
             }

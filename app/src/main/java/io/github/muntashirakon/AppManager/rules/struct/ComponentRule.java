@@ -197,21 +197,44 @@ public class ComponentRule extends RuleEntry {
     @NonNull
     @ComponentStatus
     private String fixComponentStatus(@ComponentStatus String componentStatus) {
-        if (type != RuleType.PROVIDER) {
-            return componentStatus;
+        return normalizeStatusForType(type, componentStatus);
+    }
+
+    /**
+     * Adjusts a component status for component types that cannot use Intent Firewall alone:
+     * <ul>
+     *   <li>Providers do not support Intent Firewall and fall back to package-manager state.</li>
+     *   <li>Broadcast receivers are upgraded from IFW-only to IFW + Disable because Android's
+     *       {@code IntentFirewall.checkBroadcast} only matches explicit intents that name a
+     *       component, leaving implicit broadcasts such as {@code BOOT_COMPLETED} unblocked.</li>
+     *   <li>Activities and services keep the exact method the user chose.</li>
+     * </ul>
+     */
+    @NonNull
+    @ComponentStatus
+    public static String normalizeStatusForType(@NonNull RuleType type,
+                                                @NonNull @ComponentStatus String componentStatus) {
+        if (type == RuleType.PROVIDER) {
+            // Providers do not support IFW
+            switch (componentStatus) {
+                case COMPONENT_BLOCKED_IFW_DISABLE:
+                    return COMPONENT_DISABLED;
+                case COMPONENT_BLOCKED_IFW:
+                    return COMPONENT_ENABLED;
+                case COMPONENT_TO_BE_BLOCKED_IFW:
+                case COMPONENT_TO_BE_BLOCKED_IFW_DISABLE:
+                    return COMPONENT_TO_BE_DISABLED;
+                default:
+                    return componentStatus;
+            }
         }
-        // Providers do not support IFW
-        switch (componentStatus) {
-            case COMPONENT_BLOCKED_IFW_DISABLE:
-                return COMPONENT_DISABLED;
-            case COMPONENT_BLOCKED_IFW:
-                return COMPONENT_ENABLED;
-            case COMPONENT_TO_BE_BLOCKED_IFW:
-            case COMPONENT_TO_BE_BLOCKED_IFW_DISABLE:
-                return COMPONENT_TO_BE_DISABLED;
-            default:
-                return componentStatus;
+        if (type == RuleType.RECEIVER) {
+            if (COMPONENT_BLOCKED_IFW.equals(componentStatus)
+                    || COMPONENT_TO_BE_BLOCKED_IFW.equals(componentStatus)) {
+                return COMPONENT_TO_BE_BLOCKED_IFW_DISABLE;
+            }
         }
+        return componentStatus;
     }
 
     @NonNull

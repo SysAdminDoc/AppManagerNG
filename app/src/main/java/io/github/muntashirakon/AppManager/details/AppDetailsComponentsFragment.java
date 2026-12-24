@@ -999,10 +999,11 @@ public class AppDetailsComponentsFragment extends AppDetailsFragment {
                 PopupMenu popupMenu = new PopupMenu(activity, holder.toggleSwitch);
                 Menu menu = popupMenu.getMenu();
                 boolean canBlockByIfw = !(item.item instanceof ProviderInfo) && SelfPermissions.canBlockByIFW();
+                boolean canBlockByIfwOnly = canBlockByIfw && ruleType != RuleType.RECEIVER;
                 popupMenu.inflate(R.menu.fragment_app_details_components_selection_actions);
                 LanguagePackCompat.translateMenu(activity, R.menu.fragment_app_details_components_selection_actions, menu);
                 menu.findItem(R.id.action_ifw_and_disable).setEnabled(canBlockByIfw);
-                menu.findItem(R.id.action_ifw).setEnabled(canBlockByIfw);
+                menu.findItem(R.id.action_ifw).setEnabled(canBlockByIfwOnly);
                 popupMenu.setOnMenuItemClickListener(item1 -> {
                     int id = item1.getItemId();
                     String componentStatus;

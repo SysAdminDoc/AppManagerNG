@@ -1105,8 +1105,9 @@ public class AppDetailsViewModel extends AndroidViewModel {
                         // Simply delete it
                         mBlocker.deleteComponent(componentName);
                     }
+                    String effectiveStatus = ComponentRule.normalizeStatusForType(type, componentStatus);
                     // Add to the list
-                    mBlocker.addComponent(componentName, type, componentStatus);
+                    mBlocker.addComponent(componentName, type, effectiveStatus);
                     // Direct edits should take effect immediately. The saved rule
                     // list and the actual component state should not drift apart.
                     boolean applied = applyComponentRules(true);
@@ -1114,7 +1115,7 @@ public class AppDetailsViewModel extends AndroidViewModel {
                     setRuleApplicationStatus();
                     // Commit changes
                     mBlocker.commit();
-                    recordComponentRuleHistory(componentName, type, componentStatus, applied, null);
+                    recordComponentRuleHistory(componentName, type, effectiveStatus, applied, null);
                     mBlocker.setReadOnly();
                 } finally {
                     // Always resume the watcher and wake waiters, even if applyRules/commit

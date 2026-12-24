@@ -1187,13 +1187,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
 
 ### P1
 
-- [ ] P1 — Really stop receivers blocked with Intent Firewall alone
-  Why: Android's Intent Firewall matches a component rule against the component an intent names. A broadcast such as BOOT_COMPLETED names none, so a receiver blocked this way still starts. The default (firewall plus disable) isn't affected.
-  Evidence: verified in code and in AOSP, where `IntentFirewall.checkBroadcast` passes `intent.getComponent()`. `rules/compontents/ComponentsBlocker.java:343-364`, `details/AppDetailsComponentsFragment.java:1003-1016`, `settings/RulesPreferences.java:36-52`. Blocker reproduced it on Android 14 (lihenggui/blocker #1654, 2026-11-25; first reported in #1050, 2024-10-13).
-  Touches: those three files, `settings/Prefs.java`, strings, stored-rule loading, tests.
-  Acceptance: WHEN a receiver is blocked with the firewall-only method, the app SHALL also disable it through the package manager, or not offer that method for receivers, and SHALL say so in the picker. WHEN an old firewall-only receiver rule is loaded, the next apply SHALL upgrade it. Activities and services SHALL keep the method the user chose.
-  Complexity: M
-
 - [ ] P1 — Make "Auto-freeze on screen lock" freeze something
   Why: the setting has never frozen an app. People who turned it on believe their apps are frozen.
   Evidence: verified in code, two faults. `apk/behavior/AutoFreezeOnLockWorker.java:53` passes the freeze method where `utils/FreezeUtils.java:168` expects a user number. The list comes from rule files (`rules/RulesStorageManager.java:76-87`), while the app saves freeze choices in the `freeze_type` table (`details/info/AppInfoPackageActions.java:51`).
