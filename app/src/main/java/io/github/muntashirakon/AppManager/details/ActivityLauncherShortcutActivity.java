@@ -147,7 +147,14 @@ public class ActivityLauncherShortcutActivity extends BaseActivity {
                     .setCancelable(false)
                     .setPositiveButton(R.string.yes, (dialog, which) -> ThreadUtils.postOnBackgroundThread(() -> {
                         try {
-                            FreezeUtils.unfreeze(mPackageName, mUserId);
+                            boolean fullyUnfrozen = FreezeUtils.unfreezeRespectingExternalPause(mPackageName, mUserId);
+                            if (!fullyUnfrozen) {
+                                ThreadUtils.postOnMainThread(() -> {
+                                    UIUtils.displayShortToast(R.string.paused_by_another_app);
+                                    close();
+                                });
+                                return;
+                            }
                             ThreadUtils.postOnMainThread(() -> {
                                 Intent service = new Intent(FreezeUnfreeze.getShortcutIntent(this, mPackageName, mUserId, 0))
                                         .setClassName(this, FreezeUnfreezeService.class.getName());

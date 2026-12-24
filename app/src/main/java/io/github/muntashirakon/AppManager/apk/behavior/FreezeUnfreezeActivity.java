@@ -160,7 +160,13 @@ public class FreezeUnfreezeActivity extends BaseActivity {
                     shortcutInfo.setName(applicationInfo.loadLabel(getApplication().getPackageManager()));
                     boolean isFrozen = !forceFreeze && FreezeUtils.isFrozen(applicationInfo);
                     if (isFrozen) {
-                        FreezeUtils.unfreeze(shortcutInfo.packageName, shortcutInfo.userId);
+                        boolean fullyUnfrozen = FreezeUtils.unfreezeRespectingExternalPause(
+                                shortcutInfo.packageName, shortcutInfo.userId);
+                        if (!fullyUnfrozen) {
+                            mFailureLiveData.postValue(R.string.paused_by_another_app);
+                            mIsFrozenLiveData.postValue(null);
+                            return;
+                        }
                         shortcutInfo.setIcon(icon);
                     } else {
                         shortcutInfo.setIcon(getDimmedBitmap(icon));

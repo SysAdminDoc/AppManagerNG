@@ -148,6 +148,8 @@ public class SecurityAndOpsViewModel extends AndroidViewModel implements Ops.Adb
             Log.d(TAG, "Before Ops::init");
             int status = Ops.init(getApplication(), false);
             Log.d(TAG, "After Ops::init");
+            io.github.muntashirakon.AppManager.utils.OwnSuspensionStore
+                    .migratePreTrackingSuspensionsIfNeeded(getApplication());
             postStartupInitStatus(attemptId, status, null);
         });
     }

@@ -43,6 +43,20 @@ public final class OsRevertMonitor {
         return sRevertEvents;
     }
 
+    @VisibleForTesting
+    public static boolean hasScheduledFreezeWatch(@NonNull String packageName, int userId) {
+        synchronized (sLatestWatches) {
+            return sLatestWatches.containsKey("freeze/" + packageName + "/" + userId);
+        }
+    }
+
+    @VisibleForTesting
+    public static void clearWatchesForTesting() {
+        synchronized (sLatestWatches) {
+            sLatestWatches.clear();
+        }
+    }
+
     public static void watchBatteryOptimization(@NonNull Context context,
                                                 @NonNull String packageName,
                                                 boolean expectedExempt) {

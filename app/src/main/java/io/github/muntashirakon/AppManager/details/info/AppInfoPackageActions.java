@@ -74,7 +74,12 @@ final class AppInfoPackageActions {
         MutationRecorder.Pending image = recorder.begin(packageName, userId, MutationState.KIND_FREEZE, "",
                 MutationState.UNFROZEN);
         try {
-            FreezeUtils.unfreeze(packageName, userId);
+            boolean fullyUnfrozen = FreezeUtils.unfreezeRespectingExternalPause(packageName, userId);
+            if (!fullyUnfrozen) {
+                image.finish(false);
+                recordFreezeHistory(context, packageName, userId, false, false, null, recorder.getExecutionId());
+                return false;
+            }
             image.finish(true);
             recordFreezeHistory(context, packageName, userId, false, true, null, recorder.getExecutionId());
             return true;

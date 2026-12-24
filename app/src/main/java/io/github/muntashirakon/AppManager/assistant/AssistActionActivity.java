@@ -345,7 +345,11 @@ public class AssistActionActivity extends BaseActivity {
                         return R.string.only_works_in_root_or_adb_mode;
                     }
                     if (targetInfo.frozen) {
-                        FreezeUtils.unfreeze(targetInfo.target.packageName, targetInfo.target.userId);
+                        boolean fullyUnfrozen = FreezeUtils.unfreezeRespectingExternalPause(
+                                targetInfo.target.packageName, targetInfo.target.userId);
+                        if (!fullyUnfrozen) {
+                            return R.string.paused_by_another_app;
+                        }
                     } else {
                         int freezeType = Optional.ofNullable(FreezeUtils.loadFreezeMethod(targetInfo.target.packageName))
                                 .orElse(Prefs.Blocking.getDefaultFreezingMethod());

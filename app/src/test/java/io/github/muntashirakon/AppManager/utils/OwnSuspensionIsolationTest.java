@@ -4,14 +4,17 @@ package io.github.muntashirakon.AppManager.utils;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.RemoteException;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.test.core.app.ApplicationProvider;
 
 import org.junit.After;
@@ -26,9 +29,20 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import io.github.muntashirakon.AppManager.batchops.BatchOpsManager;
 import io.github.muntashirakon.AppManager.batchops.PackageStateVerifier;
+import io.github.muntashirakon.AppManager.db.AppsDb;
+import io.github.muntashirakon.AppManager.db.entity.FreezeType;
+import io.github.muntashirakon.AppManager.db.entity.OpHistory;
+import io.github.muntashirakon.AppManager.history.ops.OpHistoryManager;
+import io.github.muntashirakon.AppManager.history.ops.SingleAppActionHistoryItem;
+import io.github.muntashirakon.AppManager.revert.OsRevertMonitor;
+import io.github.muntashirakon.AppManager.types.PackageChangeReceiver;
 import io.github.muntashirakon.AppManager.types.UserPackagePair;
 
 @RunWith(RobolectricTestRunner.class)
@@ -74,6 +88,7 @@ public class OwnSuspensionIsolationTest {
     public void tearDown() {
         PackageStateVerifier.setStateReaderForTesting(null);
         FreezeUtils.setTestingBackend(null);
+        OsRevertMonitor.clearWatchesForTesting();
         OwnSuspensionStore.clearForTesting(mApp);
     }
 
@@ -156,9 +171,140 @@ public class OwnSuspensionIsolationTest {
                 mBackend.isSuspended("com.example.shared", 10));
     }
 
+    @Test
+    public void preTrackingSuspensionsMigrateOnUpgradeAndLiftOnUnfreeze() throws Exception {
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            // Simulate upgrading from a version before OwnSuspensionStore existed:
+            // com.example.legacy.ft has a saved FREEZE_SUSPEND method;
+            // com.example.legacy.hist was frozen in op_history;
+            // com.example.outside was paused by Digital Wellbeing (no NG record).
+            OwnSuspensionStore.clearForTesting(mApp, false);
+            mBackend.suspendExternally("com.example.legacy.ft", 0);
+            mBackend.suspendExternally("com.example.legacy.hist", 0);
+            mBackend.suspendExternally("com.example.outside", 0);
+
+            worker.submit(() -> {
+                AppsDb db = AppsDb.getInstance();
+                db.freezeTypeDao().insert(new FreezeType("com.example.legacy.ft", FreezeUtils.FREEZE_SUSPEND));
+                OpHistory hist = new OpHistory();
+                hist.type = OpHistoryManager.HISTORY_TYPE_SINGLE_APP_ACTION;
+                hist.execTime = 1_700_000_000_000L;
+                hist.status = OpHistoryManager.STATUS_SUCCESS;
+                try {
+                    hist.serializedData = new SingleAppActionHistoryItem(
+                            SingleAppActionHistoryItem.ACTION_FREEZE, "Freeze",
+                            "com.example.legacy.hist", 0, "Legacy Hist", null).serializeToJson().toString();
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+                db.opHistoryDao().insert(hist);
+            }).get(10, TimeUnit.SECONDS);
+
+            // Unfreeze runs migration lazily on worker thread and lifts both legacy NG suspensions.
+            boolean ftUnfrozen = worker.submit(() ->
+                    FreezeUtils.unfreezeRespectingExternalPause("com.example.legacy.ft", 0))
+                    .get(10, TimeUnit.SECONDS);
+            boolean histUnfrozen = worker.submit(() ->
+                    FreezeUtils.unfreezeRespectingExternalPause("com.example.legacy.hist", 0))
+                    .get(10, TimeUnit.SECONDS);
+            boolean outsideUnfrozen = worker.submit(() ->
+                    FreezeUtils.unfreezeRespectingExternalPause("com.example.outside", 0))
+                    .get(10, TimeUnit.SECONDS);
+
+            assertTrue("Pre-upgrade freeze_type suspension must lift on Unfreeze", ftUnfrozen);
+            assertFalse(mBackend.isSuspended("com.example.legacy.ft", 0));
+            assertTrue("Pre-upgrade op_history suspension must lift on Unfreeze", histUnfrozen);
+            assertFalse(mBackend.isSuspended("com.example.legacy.hist", 0));
+            assertFalse("External suspension without NG record must stay untouched", outsideUnfrozen);
+            assertTrue(mBackend.isSuspended("com.example.outside", 0));
+        } finally {
+            worker.submit(() -> {
+                AppsDb.getInstance().freezeTypeDao().delete("com.example.legacy.ft");
+                AppsDb.getInstance().opHistoryDao().deleteAll();
+            }).get(10, TimeUnit.SECONDS);
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    public void liftReadBackReportsFailureWhenPackageRemainsSuspended() throws RemoteException {
+        FreezeUtils.freeze("com.example.stuck", 0, FreezeUtils.FREEZE_SUSPEND);
+        mBackend.refuseUnsuspend("com.example.stuck", 0);
+
+        assertThrows(RemoteException.class, () ->
+                FreezeUtils.unfreezeRespectingExternalPause("com.example.stuck", 0));
+        assertThrows(RemoteException.class, () ->
+                FreezeUtils.liftExternalSuspension("com.example.stuck", 0));
+
+        BatchOpsManager.Result batchResult = new BatchOpsManager().performOp(
+                BatchOpsManager.BatchOpsInfo.fromUserPackagePair(
+                        BatchOpsManager.OP_UNFREEZE,
+                        Arrays.asList(new UserPackagePair("com.example.stuck", 0)),
+                        null),
+                null);
+        assertFalse("Batch unfreeze must report failed when package remains suspended",
+                batchResult.isSuccessful());
+        assertEquals(1, batchResult.getFailedPackages().size());
+    }
+
+    @Test
+    public void preservedExternalPauseDoesNotScheduleOsRevertWatch() throws RemoteException {
+        OsRevertMonitor.clearWatchesForTesting();
+        mBackend.suspendExternally("com.example.kept", 0);
+
+        assertFalse(FreezeUtils.unfreezeRespectingExternalPause("com.example.kept", 0));
+        assertFalse("Preserving an external pause on purpose must not arm OsRevertMonitor",
+                OsRevertMonitor.hasScheduledFreezeWatch("com.example.kept", 0));
+
+        FreezeUtils.freeze("com.example.normal", 0, FreezeUtils.FREEZE_SUSPEND);
+        assertTrue(FreezeUtils.unfreezeRespectingExternalPause("com.example.normal", 0));
+        assertTrue("Real unfreeze should still arm OsRevertMonitor",
+                OsRevertMonitor.hasScheduledFreezeWatch("com.example.normal", 0));
+    }
+
+    @Test
+    public void liftExternalSuspensionLeavesHiddenAndDisabledStatesUntouched() throws RemoteException {
+        mBackend.suspendExternally("com.example.combo", 0);
+        mBackend.disableExternally("com.example.combo", 0);
+        mBackend.setHidden("com.example.combo", 0, true);
+
+        FreezeUtils.liftExternalSuspension("com.example.combo", 0);
+
+        assertFalse("Suspension must be lifted", mBackend.isSuspended("com.example.combo", 0));
+        assertTrue("Hidden state must stay untouched by liftExternalSuspension",
+                mBackend.isHidden("com.example.combo", 0));
+        assertEquals("Disabled state must stay untouched by liftExternalSuspension",
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+                mBackend.getEnabledSetting("com.example.combo", 0));
+    }
+
+    @Test
+    public void externalUnsuspendBroadcastClearsOwnSuspensionRecord() throws Exception {
+        FreezeUtils.freeze("com.example.extunsuspend", 0, FreezeUtils.FREEZE_SUSPEND);
+        assertTrue(OwnSuspensionStore.isOwnedByAppManager(mApp, "com.example.extunsuspend", 0));
+
+        CountDownLatch delivered = new CountDownLatch(1);
+        try (PackageChangeReceiver receiver = new PackageChangeReceiver(mApp) {
+            @Override
+            protected void onPackageChanged(Intent intent, @Nullable Integer uid, @Nullable String[] packages) {
+                delivered.countDown();
+            }
+        }) {
+            Intent intent = new Intent(Intent.ACTION_PACKAGES_UNSUSPENDED)
+                    .putExtra(Intent.EXTRA_CHANGED_PACKAGE_LIST, new String[]{"com.example.extunsuspend"});
+            receiver.onReceive(mApp, intent);
+            assertTrue(delivered.await(5, TimeUnit.SECONDS));
+        }
+
+        assertFalse("External ACTION_PACKAGES_UNSUSPENDED must clear NG's ownership record",
+                OwnSuspensionStore.isOwnedByAppManager(mApp, "com.example.extunsuspend", 0));
+    }
+
     private static final class FakeFreezeBackend implements FreezeUtils.FreezeBackend {
         private final Set<String> mHidden = new HashSet<>();
         private final Set<String> mSuspended = new HashSet<>();
+        private final Set<String> mRefuseUnsuspend = new HashSet<>();
         private final Map<String, Integer> mEnabled = new HashMap<>();
 
         private static String k(String pkg, int userId) {
@@ -167,6 +313,10 @@ public class OwnSuspensionIsolationTest {
 
         void suspendExternally(String pkg, int userId) {
             mSuspended.add(k(pkg, userId));
+        }
+
+        void refuseUnsuspend(String pkg, int userId) {
+            mRefuseUnsuspend.add(k(pkg, userId));
         }
 
         void disableExternally(String pkg, int userId) {
@@ -196,7 +346,7 @@ public class OwnSuspensionIsolationTest {
         public void setSuspended(@NonNull String packageName, int userId, boolean suspend) {
             if (suspend) {
                 mSuspended.add(k(packageName, userId));
-            } else {
+            } else if (!mRefuseUnsuspend.contains(k(packageName, userId))) {
                 mSuspended.remove(k(packageName, userId));
             }
         }

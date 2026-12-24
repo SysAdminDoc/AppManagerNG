@@ -1271,13 +1271,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
   Acceptance: WHEN a notification arrives blanked and its rule would make a copy, the app SHALL leave the original in the shade and record it as hidden by Android. WHEN a privileged mode is active and the user turns on "Let rules read one-time codes" (off by default), the app SHALL allow the app op for itself, read it back, and reset it when the switch goes off. The switch SHALL say whether history stores those codes.
   Complexity: M
 
-- [ ] P1 — Recognize suspensions made before the app kept a record, and check that a lift worked
-  Why: `fd246aac6` started recording NG's own suspensions, so apps suspended by an older version now read as another tool's and Unfreeze leaves them paused. A lift is also never read back, and three shortcut paths ignore its result.
-  Evidence: verified in code. `utils/OwnSuspensionStore.java` has no migration. `utils/FreezeUtils.java:273-300`, `compat/PackageManagerCompat.java:699-731`, `apk/behavior/FreezeUnfreezeActivity.java:160`, `details/ActivityLauncherShortcutActivity.java:150`, `assistant/AssistActionActivity.java:347`.
-  Touches: those files, freeze tests.
-  Acceptance: WHEN the app is updated with apps it suspended earlier, Unfreeze SHALL lift them. WHEN a suspension is lifted, the app SHALL read the state back and report an app that is still suspended as failed, from every entry point. WHEN a pause was kept on purpose, the app SHALL NOT show the "Android reverted this" alert.
-  Complexity: M
-
 ### P2
 
 - [ ] P2 — Keep a routine on when Android refuses one start

@@ -698,19 +698,32 @@ public final class PackageManagerCompat {
     @RequiresPermission(allOf = {"android.permission.SUSPEND_APPS", ManifestCompat.permission.MANAGE_USERS})
     public static void suspendPackages(String[] packageNames, @UserIdInt int userId, boolean suspend) throws RemoteException {
         String callingPackage = SelfPermissions.getCallingPackage(Users.getSelfOrRemoteUid());
+        String[] failedPackages;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             try {
-                getPackageManager().setPackagesSuspendedAsUser(packageNames, suspend, null, null, null, 0, callingPackage, 0, userId);
+                failedPackages = getPackageManager().setPackagesSuspendedAsUser(
+                        packageNames, suspend, null, null, null, 0, callingPackage, 0, userId);
             } catch (NoSuchMethodError e) {
                 HiddenApiFallbacks.log(TAG, "setPackagesSuspendedAsUser", e);
-                getPackageManager().setPackagesSuspendedAsUser(packageNames, suspend, null, null, (SuspendDialogInfo) null, callingPackage, userId);
+                failedPackages = getPackageManager().setPackagesSuspendedAsUser(
+                        packageNames, suspend, null, null, (SuspendDialogInfo) null, callingPackage, userId);
             }
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            getPackageManager().setPackagesSuspendedAsUser(packageNames, suspend, null, null, (SuspendDialogInfo) null, callingPackage, userId);
+            failedPackages = getPackageManager().setPackagesSuspendedAsUser(
+                    packageNames, suspend, null, null, (SuspendDialogInfo) null, callingPackage, userId);
         } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P) {
-            getPackageManager().setPackagesSuspendedAsUser(packageNames, suspend, null, null, (String) null, callingPackage, userId);
+            failedPackages = getPackageManager().setPackagesSuspendedAsUser(
+                    packageNames, suspend, null, null, (String) null, callingPackage, userId);
         } else {
-            getPackageManager().setPackagesSuspendedAsUser(packageNames, suspend, userId);
+            failedPackages = getPackageManager().setPackagesSuspendedAsUser(packageNames, suspend, userId);
+        }
+        java.util.Set<String> failedSet = new java.util.HashSet<>();
+        if (failedPackages != null) {
+            for (String failed : failedPackages) {
+                if (failed != null) {
+                    failedSet.add(failed);
+                }
+            }
         }
         if (userId != UserHandleHidden.myUserId()) {
             BroadcastUtils.sendPackageAltered(ContextUtils.getContext(), packageNames);
@@ -718,7 +731,7 @@ public final class PackageManagerCompat {
         Context ctx = ContextUtils.getContext();
         if (ctx != null && packageNames != null) {
             for (String pkg : packageNames) {
-                if (pkg == null) {
+                if (pkg == null || failedSet.contains(pkg)) {
                     continue;
                 }
                 if (suspend) {
@@ -727,6 +740,10 @@ public final class PackageManagerCompat {
                     io.github.muntashirakon.AppManager.utils.OwnSuspensionStore.clearSuspended(ctx, pkg, userId);
                 }
             }
+        }
+        if (!failedSet.isEmpty()) {
+            throw new RemoteException((suspend ? "Could not suspend " : "Could not unsuspend ")
+                    + android.text.TextUtils.join(", ", failedSet) + " for user " + userId);
         }
     }
 

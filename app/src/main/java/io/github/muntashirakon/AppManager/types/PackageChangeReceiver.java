@@ -162,7 +162,20 @@ public abstract class PackageChangeReceiver extends BroadcastReceiver implements
         if (signal == null || mClosed.get()) {
             return;
         }
-        mExecutor.execute(() -> onPackageChanged(signal.intent, signal.uid, signal.packages));
+        mExecutor.execute(() -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    && Intent.ACTION_PACKAGES_UNSUSPENDED.equals(signal.intent.getAction())
+                    && signal.packages != null) {
+                int userId = android.os.UserHandleHidden.myUserId();
+                for (String pkg : signal.packages) {
+                    if (pkg != null) {
+                        io.github.muntashirakon.AppManager.utils.OwnSuspensionStore.clearSuspended(
+                                mContext, pkg, userId);
+                    }
+                }
+            }
+            onPackageChanged(signal.intent, signal.uid, signal.packages);
+        });
     }
 
     @Override
