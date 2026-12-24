@@ -1187,13 +1187,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
 
 ### P0
 
-- [ ] P0 — Back up before clearing when a profile does both
-  Why: a profile with Clear data and Backup set wipes each app first and then backs up the empty app. Without a backup name it also replaces the last good base backup.
-  Evidence: verified in code. `profiles/struct/AppsBaseProfile.java:279-284` clears, `:329-359` backs up afterwards, and a failed step doesn't stop the next one. Routines and automation skip the confirm screen (`profiles/ProfileApplierActivity.java:314-333`).
-  Touches: `profiles/struct/AppsBaseProfile.java`, a new test in `app/src/test/java/io/github/muntashirakon/AppManager/profiles/struct/`.
-  Acceptance: WHEN a profile with both Clear data and Backup is applied with state On, the app SHALL finish each app's backup before clearing its data, and SHALL NOT clear an app whose backup failed. A test with a recording batch manager SHALL cover both.
-  Complexity: S
-
 - [ ] P0 — Leave private data alone when only external files, OBB or media are restored
   Why: a restore of external files alone clears the app's private data first and never puts it back, so the app comes back signed out and empty. A backup that only ever held external files does this with the default ticks.
   Evidence: verified in code. `backup/RestoreOp.java:725-742` clears whenever any data part is requested, and `isRequestedDataDirectory` (`:859-872`) then skips the private folders. `backup/dialog/RestoreSingleFragment.java:177-196` shows no warning.

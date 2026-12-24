@@ -11,6 +11,7 @@ import androidx.annotation.CallSuper;
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -18,7 +19,9 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.backup.BackupFlags;
@@ -34,6 +37,7 @@ import io.github.muntashirakon.AppManager.profiles.ProfileLogger;
 import io.github.muntashirakon.AppManager.progress.ProgressHandler;
 import io.github.muntashirakon.AppManager.self.SelfPermissions;
 import io.github.muntashirakon.AppManager.settings.Prefs;
+import io.github.muntashirakon.AppManager.types.UserPackagePair;
 import io.github.muntashirakon.AppManager.utils.JSONUtils;
 
 
@@ -171,7 +175,15 @@ public abstract class AppsBaseProfile extends BaseProfile {
     }
 
     protected ProfileApplierResult apply(@NonNull List<String> packageList, List<Integer> assocUsers, @NonNull String state, @Nullable ProfileLogger logger, @Nullable ProgressHandler progressHandler) {
-        List<Integer> unsupportedOperations = getUnsupportedOperations(PrivilegeCapabilities.fromCurrentMode());
+        return apply(packageList, assocUsers, state, logger, progressHandler,
+                PrivilegeCapabilities.fromCurrentMode(), new BatchOpsManager(logger));
+    }
+
+    @VisibleForTesting
+    ProfileApplierResult apply(@NonNull List<String> packageList, List<Integer> assocUsers, @NonNull String state,
+                               @Nullable ProfileLogger logger, @Nullable ProgressHandler progressHandler,
+                               @NonNull PrivilegeCapabilities capabilities, @NonNull BatchOpsManager batchOpsManager) {
+        List<Integer> unsupportedOperations = getUnsupportedOperations(capabilities);
         // Send progress
         if (progressHandler != null) {
             progressHandler.postUpdate(calculateMaxProgress(packageList, unsupportedOperations), 0);
@@ -182,7 +194,6 @@ public abstract class AppsBaseProfile extends BaseProfile {
         for (@ProfileOperation int operation : unsupportedOperations) {
             log(logger, "====> Skipped unsupported profile operation: " + operation);
         }
-        BatchOpsManager batchOpsManager = new BatchOpsManager(logger);
         BatchOpsManager.Result result;
         // Apply component blocking
         String[] components = this.components;
@@ -275,13 +286,19 @@ public abstract class AppsBaseProfile extends BaseProfile {
             result = batchOpsManager.performOp(info, progressHandler);
             recordResult(profileApplierResult, result);
         } else Log.d(TAG, "Skipped clear cache.");
-        // Clear data
-        if (this.clearData && !unsupportedOperations.contains(PROFILE_OP_CLEAR_DATA)) {
+        boolean deferClearDataUntilAfterBackup = this.clearData
+                && !unsupportedOperations.contains(PROFILE_OP_CLEAR_DATA)
+                && this.backupData != null
+                && BaseProfile.STATE_ON.equals(state);
+        // Clear data (deferred after backup when STATE_ON also backs up the same apps)
+        if (this.clearData && !unsupportedOperations.contains(PROFILE_OP_CLEAR_DATA) && !deferClearDataUntilAfterBackup) {
             log(logger, "====> Started clear data.");
             BatchOpsManager.BatchOpsInfo info = BatchOpsManager.BatchOpsInfo.getInstance(BatchOpsManager.OP_CLEAR_DATA, packageList, assocUsers, null);
             result = batchOpsManager.performOp(info, progressHandler);
             recordResult(profileApplierResult, result);
-        } else Log.d(TAG, "Skipped clear data.");
+        } else if (!deferClearDataUntilAfterBackup) {
+            Log.d(TAG, "Skipped clear data.");
+        }
         // Block trackers
         if (this.blockTrackers && !unsupportedOperations.contains(PROFILE_OP_TRACKERS)) {
             log(logger, "====> Started block trackers. State: " + state);
@@ -326,6 +343,7 @@ public abstract class AppsBaseProfile extends BaseProfile {
             recordResult(profileApplierResult, result);
         } else Log.d(TAG, "Skipped backup apk.");
         // Backup/restore data
+        BatchOpsManager.Result backupResult = null;
         AppsBaseProfile.BackupInfo backupInfo = this.backupData;
         if (backupInfo != null) {
             log(logger, "====> Started backup/restore.");
@@ -351,11 +369,63 @@ public abstract class AppsBaseProfile extends BaseProfile {
             }
             BatchOpsManager.BatchOpsInfo info = BatchOpsManager.BatchOpsInfo.getInstance(op, packageList, assocUsers, options);
             result = batchOpsManager.performOp(info, progressHandler);
+            backupResult = result;
             profileApplierResult.setRequiresRestart(profileApplierResult.requiresRestart() | result.requiresRestart());
             recordResult(profileApplierResult, result);
         } else Log.d(TAG, "Skipped backup/restore.");
+        if (deferClearDataUntilAfterBackup) {
+            performClearDataAfterBackup(packageList, assocUsers, backupResult, batchOpsManager,
+                    profileApplierResult, logger, progressHandler);
+        }
         batchOpsManager.conclude();
         return profileApplierResult;
+    }
+
+    private void performClearDataAfterBackup(@NonNull List<String> packageList,
+                                             @NonNull List<Integer> assocUsers,
+                                             @Nullable BatchOpsManager.Result backupResult,
+                                             @NonNull BatchOpsManager batchOpsManager,
+                                             @NonNull ProfileApplierResult profileApplierResult,
+                                             @Nullable ProfileLogger logger,
+                                             @Nullable ProgressHandler progressHandler) {
+        if (backupResult == null) {
+            log(logger, "====> Skipped clear data because backup did not run.");
+            return;
+        }
+        List<String> clearPackages;
+        List<Integer> clearUsers;
+        if (backupResult.isSuccessful()) {
+            clearPackages = packageList;
+            clearUsers = assocUsers;
+        } else {
+            List<UserPackagePair> failedBackups = backupResult.getFailedUserPackagePairs();
+            if (failedBackups.isEmpty()) {
+                log(logger, "====> Skipped clear data because backup failed.");
+                return;
+            }
+            Set<UserPackagePair> failedSet = new HashSet<>(failedBackups);
+            clearPackages = new ArrayList<>(packageList.size());
+            clearUsers = new ArrayList<>(assocUsers.size());
+            for (int i = 0; i < packageList.size(); ++i) {
+                String pkg = packageList.get(i);
+                int userId = assocUsers.get(i);
+                if (!failedSet.contains(new UserPackagePair(pkg, userId))) {
+                    clearPackages.add(pkg);
+                    clearUsers.add(userId);
+                } else {
+                    log(logger, "====> Skipped clear data for " + pkg + " (user " + userId + ") because backup failed.");
+                }
+            }
+            if (clearPackages.isEmpty()) {
+                log(logger, "====> Skipped clear data because backup failed for all target apps.");
+                return;
+            }
+        }
+        log(logger, "====> Started clear data.");
+        BatchOpsManager.BatchOpsInfo info = BatchOpsManager.BatchOpsInfo.getInstance(
+                BatchOpsManager.OP_CLEAR_DATA, clearPackages, clearUsers, null);
+        BatchOpsManager.Result result = batchOpsManager.performOp(info, progressHandler);
+        recordResult(profileApplierResult, result);
     }
 
     private static void recordResult(@NonNull ProfileApplierResult aggregate,
