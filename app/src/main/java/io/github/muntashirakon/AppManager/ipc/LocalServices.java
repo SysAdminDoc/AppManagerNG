@@ -217,11 +217,8 @@ public class LocalServices {
         sState.postValue(false);
     }
 
+    @WorkerThread
     private static void dropRemoteProcessesSync() {
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-            RootService.dropAllRemoteProcesses();
-            return;
-        }
         CountDownLatch latch = new CountDownLatch(1);
         ThreadUtils.postOnMainThread(() -> {
             try {
