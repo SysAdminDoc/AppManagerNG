@@ -363,4 +363,55 @@ public class SupportInfoBundleTest {
         assertTrue(text, text.contains("Tested through: API " + PlatformSupport.TESTED_SDK + "\n"));
         assertFalse(text, text.contains("Untested Android"));
     }
+
+    @Test
+    public void filterOwnAndServerLogLines_dropsOtherAppsAndKeepsOwnUidAndServerLines() {
+        int ownUid = 10248; // u0_a248
+        String raw = "--------- beginning of main\n"
+                + "12-23 21:15:42.100 10248  4321  4350 I AppManager: Own numeric UID log\n"
+                + "12-23 21:15:42.101 u0_a248  4321  4350 D BackupOp: Own symbolic UID log\n"
+                + "12-23 21:15:42.102 10299  6001  6002 I ContactsApp: Calling Alice Smith on HomeWifi5G\n"
+                + "12-23 21:15:42.103 u0_a299  6010  6011 I SearchBox: User searched private medical query\n"
+                + "12-23 21:15:42.104 u0_a299  6010  6011 E am      : Flog --> spoofed from another app\n"
+                + "12-23 21:15:42.105  1000  1100  1101 I WifiService: Connected to SecretCorpSSID\n"
+                + "12-23 21:15:42.106  root  5100  5101 E am      : Flog --> Server started\n"
+                + "12-23 21:15:42.107  2000  5200  5201 D CustomTag: Active server PID log\n"
+                + "12-23 21:15:42.108  2000  9999  9999 I OtherShellTool: Unrelated shell command output\n"
+                + "12-23 21:15:42.109 shell  5100  5101 W IPC     : Error in IPCMain\n"
+                + "unparsed stray line with Alice Smith\n";
+
+        String filtered = SupportInfoBundle.filterOwnAndServerLogLines(
+                raw, ownUid, Collections.singleton(5200), 120);
+
+        assertTrue(filtered, filtered.contains("Own numeric UID log"));
+        assertTrue(filtered, filtered.contains("Own symbolic UID log"));
+        assertTrue(filtered, filtered.contains("Flog --> Server started"));
+        assertTrue(filtered, filtered.contains("Active server PID log"));
+        assertTrue(filtered, filtered.contains("Error in IPCMain"));
+
+        assertFalse("Must drop other app numeric UID", filtered.contains("Alice Smith"));
+        assertFalse("Must drop other app Wi-Fi SSID", filtered.contains("HomeWifi5G"));
+        assertFalse("Must drop other app symbolic UID", filtered.contains("private medical query"));
+        assertFalse("Must reject spoofed server tag from another app UID", filtered.contains("spoofed from another app"));
+        assertFalse("Must drop system UID lines", filtered.contains("SecretCorpSSID"));
+        assertFalse("Must drop unrelated shell PID/tag lines", filtered.contains("Unrelated shell command output"));
+        assertFalse("Must drop unparsed lines", filtered.contains("unparsed stray line"));
+    }
+
+    @Test
+    public void filterOwnAndServerLogLines_respectsMaxLinesWindowAndWorkProfileUid() {
+        int workProfileUid = 10 * 100_000 + 10_000 + 42; // u10_a42
+        String raw = "12-23 21:15:42.001 u10_a42 100 101 I NG: line 1\n"
+                + "12-23 21:15:42.002 u0_a42  100 101 I OtherUser: wrong user same appId\n"
+                + "12-23 21:15:42.003 u10_a42 100 101 I NG: line 2\n"
+                + "12-23 21:15:42.004 u10_a42 100 101 I NG: line 3\n";
+
+        String filtered = SupportInfoBundle.filterOwnAndServerLogLines(
+                raw, workProfileUid, Collections.emptySet(), 2);
+
+        assertFalse(filtered.contains("wrong user same appId"));
+        assertFalse(filtered.contains("line 1"));
+        assertTrue(filtered.contains("line 2"));
+        assertTrue(filtered.contains("line 3"));
+    }
 }

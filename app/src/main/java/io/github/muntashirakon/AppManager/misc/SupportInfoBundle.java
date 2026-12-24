@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Process;
 import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
@@ -20,10 +21,14 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -39,6 +44,7 @@ import io.github.muntashirakon.AppManager.runner.RootManagerInfo;
 import io.github.muntashirakon.AppManager.runner.Runner;
 import io.github.muntashirakon.AppManager.self.SelfBatteryOptimization;
 import io.github.muntashirakon.AppManager.self.filecache.FileCache;
+import io.github.muntashirakon.AppManager.server.common.Constants;
 import io.github.muntashirakon.AppManager.servermanager.AdbFailure;
 import io.github.muntashirakon.AppManager.servermanager.LocalServer;
 import io.github.muntashirakon.AppManager.settings.FeatureController;
@@ -52,8 +58,26 @@ import io.github.muntashirakon.io.Paths;
 
 public final class SupportInfoBundle {
     private static final int LOGCAT_TAIL_LINES = 120;
+    private static final int LOGCAT_FETCH_LINES = 2000;
     private static final String UNKNOWN = "unknown";
     private static final String REDACTED = "<redacted>";
+
+    /** Matches a {@code logcat -v threadtime -v uid} line: date time uid pid tid level tag: msg. */
+    private static final Pattern LOGCAT_THREADTIME_UID_LINE = Pattern.compile(
+            "^\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}:\\d{2}\\.\\d{3,6}\\s+(\\S+)\\s+(\\d+)\\s+\\d+\\s+[VDIWEFAS]\\s+([^:]*?):\\s?(.*)$");
+
+    /** Symbolic Android app UID as printed by {@code logcat -v uid}, e.g. {@code u0_a248}. */
+    private static final Pattern SYMBOLIC_APP_UID = Pattern.compile("^u(\\d+)_a(\\d+)$");
+    private static final int PER_USER_RANGE = 100_000;
+    private static final int FIRST_APPLICATION_UID = 10_000;
+
+    private static final Set<String> OWN_SERVER_TAGS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            Constants.SERVER_NAME,
+            "AMService",
+            "RootServiceServer",
+            "PermissionWatchRelay",
+            "FileSystemManager"
+    )));
 
     private static final Pattern DOTTED_IDENTIFIER = Pattern.compile(
             "\\b[a-zA-Z][a-zA-Z0-9_$]*(?:\\.[a-zA-Z_$][a-zA-Z0-9_$]*){1,}\\b");
@@ -296,17 +320,158 @@ public final class SupportInfoBundle {
     private static String readScrubbedLogcatTail() {
         try {
             Runner.Result result = Runner.runCommand(new String[]{
-                    "logcat", "-d", "-t", String.valueOf(LOGCAT_TAIL_LINES),
+                    "logcat", "-d", "-t", String.valueOf(LOGCAT_FETCH_LINES),
                     "-v", "threadtime", "-v", "uid", "-b", "default"
             });
             if (result.isSuccessful()) {
-                return scrubForPublicIssue(result.getOutput());
+                Set<Integer> serverPids = discoverOwnServerPids();
+                String filtered = filterOwnAndServerLogLines(
+                        result.getOutput(), Process.myUid(), serverPids, LOGCAT_TAIL_LINES);
+                if (filtered.isEmpty()) {
+                    return "(no AppManagerNG log entries)";
+                }
+                return scrubForPublicIssue(filtered);
             }
             String stderr = result.getStderr().isEmpty() ? "" : "\n" + TextUtils.join("\n", result.getStderr());
             return "logcat unavailable: exit " + result.getExitCode() + scrubForPublicIssue(stderr);
         } catch (Exception th) {
             return "logcat unavailable: " + th.getClass().getSimpleName();
         }
+    }
+
+    @WorkerThread
+    @NonNull
+    private static Set<Integer> discoverOwnServerPids() {
+        if (!Ops.isPrivileged()) {
+            return Collections.emptySet();
+        }
+        try {
+            Runner.Result result = Runner.runCommand(new String[]{"pidof", Constants.SERVER_NAME});
+            if (!result.isSuccessful()) {
+                return Collections.emptySet();
+            }
+            String out = result.getOutput().trim();
+            if (out.isEmpty()) {
+                return Collections.emptySet();
+            }
+            Set<Integer> pids = new HashSet<>();
+            for (String token : out.split("\\s+")) {
+                try {
+                    int pid = Integer.parseInt(token);
+                    if (pid > 0) {
+                        pids.add(pid);
+                    }
+                } catch (NumberFormatException ignore) {
+                }
+            }
+            return pids;
+        } catch (Exception ignore) {
+            return Collections.emptySet();
+        }
+    }
+
+    /**
+     * Retains only {@code logcat -v threadtime -v uid} lines written by AppManagerNG's own UID or
+     * AppManagerNG's own privileged server process/tags, dropping every other app's log lines and
+     * any unrecognized lines (fail closed) and keeping at most the last {@code maxLines} matches.
+     */
+    @VisibleForTesting
+    @NonNull
+    static String filterOwnAndServerLogLines(@Nullable String rawLogcat,
+                                             int ownUid,
+                                             @Nullable Set<Integer> serverPids,
+                                             int maxLines) {
+        if (rawLogcat == null || rawLogcat.isEmpty() || maxLines <= 0) {
+            return "";
+        }
+        ArrayDeque<String> kept = new ArrayDeque<>(Math.min(maxLines, 256));
+        String[] lines = rawLogcat.split("\\r?\\n");
+        for (String line : lines) {
+            Matcher m = LOGCAT_THREADTIME_UID_LINE.matcher(line);
+            if (!m.matches()) {
+                continue;
+            }
+            String uidToken = m.group(1);
+            String pidToken = m.group(2);
+            String tag = m.group(3) != null ? m.group(3).trim() : "";
+            String message = m.group(4) != null ? m.group(4) : "";
+            if (uidToken == null || pidToken == null) {
+                continue;
+            }
+            int pid;
+            try {
+                pid = Integer.parseInt(pidToken);
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            if (!matchesOwnUid(uidToken, ownUid)
+                    && !isOwnServerLine(uidToken, pid, tag, message, serverPids)) {
+                continue;
+            }
+            if (kept.size() == maxLines) {
+                kept.removeFirst();
+            }
+            kept.addLast(line);
+        }
+        if (kept.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String line : kept) {
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(line);
+        }
+        return sb.toString();
+    }
+
+    private static boolean matchesOwnUid(@NonNull String uidToken, int ownUid) {
+        if (uidToken.equals(String.valueOf(ownUid))) {
+            return true;
+        }
+        if (ownUid == 0 && "root".equals(uidToken)) {
+            return true;
+        }
+        if (ownUid == 2000 && "shell".equals(uidToken)) {
+            return true;
+        }
+        Matcher symbolic = SYMBOLIC_APP_UID.matcher(uidToken);
+        if (symbolic.matches()) {
+            try {
+                int userId = Integer.parseInt(symbolic.group(1));
+                int appId = Integer.parseInt(symbolic.group(2));
+                return userId * PER_USER_RANGE + FIRST_APPLICATION_UID + appId == ownUid;
+            } catch (NumberFormatException ignore) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isOwnServerLine(@NonNull String uidToken,
+                                           int pid,
+                                           @NonNull String tag,
+                                           @NonNull String message,
+                                           @Nullable Set<Integer> serverPids) {
+        boolean isPrivilegedUid = "0".equals(uidToken) || "root".equals(uidToken)
+                || "2000".equals(uidToken) || "shell".equals(uidToken);
+        if (!isPrivilegedUid) {
+            return false;
+        }
+        if (serverPids != null && serverPids.contains(pid)) {
+            return true;
+        }
+        if (OWN_SERVER_TAGS.contains(tag)) {
+            return true;
+        }
+        if ("am".equals(tag) && (message.startsWith("Flog --> ") || message.startsWith("FLog "))) {
+            return true;
+        }
+        return "IPC".equals(tag)
+                && (message.contains("IPCMain")
+                || message.contains("RootService")
+                || message.contains("Failed to create package context as user:"));
     }
 
     @NonNull

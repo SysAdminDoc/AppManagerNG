@@ -1201,13 +1201,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
   Acceptance: WHEN runtime permissions can be changed in the active mode, the card SHALL offer Revoke, and its message SHALL offer Undo. In No-root mode the card SHALL keep its "needs" line.
   Complexity: S
 
-- [ ] P1 — Keep other apps' log lines out of support info
-  Why: in root, ADB and Shizuku mode "Share support info" attaches the last 120 log lines of the whole phone. The scrubber can't recognize a contact, a Wi-Fi name or a search phrase, and people attach this file to public issues.
-  Evidence: verified in code. `misc/SupportInfoBundle.java:54` and `:296-311` run `logcat -d -t 120` through the privileged shell with no filter. The setting text doesn't say it covers other apps (`strings.xml:3710`).
-  Touches: `misc/SupportInfoBundle.java`, `SupportInfoBundleTest`.
-  Acceptance: WHEN support info is created in any mode, the app SHALL include only log lines written by AppManagerNG and its own server, shown by a test that passes mixed UIDs.
-  Complexity: S
-
 - [ ] P1 — Leave one-time codes readable when a notification rule makes a quiet copy
   Why: since Android 15, a listener that isn't trusted gets a blanked version of a notification with a one-time code. NG's Silent, Vibrate, Keep icon and Pin rules post their own copy and remove the original, so the code is gone from the shade.
   Evidence: verified in code and AOSP (`NotificationManagerService.redactSbnForOtp`, Android 15 and 17). `notificationfilter/NotificationFilterEngine.java` (`repost`), `notificationfilter/NotificationFilterRule.java:60-63`. BuzzKill documents the same symptom and fixes it with `cmd appops set ... RECEIVE_SENSITIVE_NOTIFICATIONS allow`, which NG can run itself. What the user sees needs live validation on Android 15 or later.

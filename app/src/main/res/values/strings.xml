@@ -3728,7 +3728,7 @@
     <string name="pref_replay_tour_msg">Show the main-list quick tour the next time you open the app list.</string>
     <string name="replay_tour_armed">Quick tour will appear next time you open the app list.</string>
     <string name="pref_support_info_bundle">Share support info</string>
-    <string name="pref_support_info_bundle_msg">Create a scrubbed support-info text file with device, privilege, feature, LocalServer, and recent logcat context.</string>
+    <string name="pref_support_info_bundle_msg">Create a scrubbed support-info text file with device, privilege, feature, LocalServer, and AppManagerNG\'s recent logcat entries.</string>
     <string name="support_info_bundle_subject">AppManagerNG support info</string>
     <string name="support_info_bundle_share_title">Share support info</string>
     <string name="pref_local_crash_sink">Local crash sink</string>
