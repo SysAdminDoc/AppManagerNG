@@ -152,6 +152,126 @@ public final class BackupCompat {
         joinTransferAndCheck(t);
     }
 
+    /**
+     * Streams an {@code .ab} archive into {@code adbRestore} and verifies that Android actually
+     * consumed the stream. Android's {@code UserBackupManagerService} returns normally when the
+     * user refuses or times out the restore confirmation dialog without reading a single byte.
+     */
+    public static void adbRestoreFromStream(@UserIdInt int userId, @NonNull InputStream inputStream)
+            throws IOException, RemoteException {
+        TestBackend backend = sTestBackend;
+        if (backend != null) {
+            PipedInputStream pipedIn = new PipedInputStream(65536);
+            PipedOutputStream pipedOut = new PipedOutputStream(pipedIn);
+            ParcelFileDescriptorUtil.TransferThread t = ParcelFileDescriptorUtil.startTransfer(inputStream, pipedOut);
+            boolean readEndClosed = false;
+            try {
+                backend.adbRestore(userId, pipedIn);
+                readEndClosed = verifyAdbRestoreConsumed(t, pipedIn, pipedIn);
+            } finally {
+                if (!readEndClosed) {
+                    try {
+                        pipedIn.close();
+                    } catch (IOException ignored) {
+                    }
+                }
+                joinQuietly(t, 2000);
+            }
+            return;
+        }
+        ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+        ParcelFileDescriptor readSide = pipe[0];
+        ParcelFileDescriptor writeSide = pipe[1];
+        // The transfer thread feeds inputStream into writeSide; adbRestore reads readSide.
+        // Inspect whether Android consumed the stream before closing readSide.
+        ParcelFileDescriptorUtil.TransferThread t = ParcelFileDescriptorUtil.pipeFrom(inputStream, writeSide);
+        boolean readEndClosed = false;
+        try {
+            adbRestore(userId, readSide);
+            readEndClosed = verifyAdbRestoreConsumed(t, readSide, null);
+        } finally {
+            if (!readEndClosed) {
+                try {
+                    readSide.close();
+                } catch (IOException ignored) {
+                }
+            }
+            joinQuietly(t, 2000);
+        }
+    }
+
+    /**
+     * Verifies that {@code t} finished transferring all bytes and no unread bytes remain on the
+     * read end of the pipe. Returns {@code true} if this method closed {@code readEndCloseable}.
+     */
+    private static boolean verifyAdbRestoreConsumed(@NonNull ParcelFileDescriptorUtil.TransferThread t,
+                                                    @NonNull java.io.Closeable readEndCloseable,
+                                                    @Nullable InputStream directReadStream) throws IOException {
+        try {
+            // Brief grace window for TransferThread to observe EOF/close right as adbRestore returns.
+            t.join(250);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while finishing ADB restore transfer.", e);
+        }
+        if (t.isAlive()) {
+            // Transfer thread is still blocked writing into the pipe, meaning Android did not
+            // drain the stream (prompt refused, timed out, or aborted). Close the read end so
+            // TransferThread unblocks with EPIPE instead of hanging.
+            try {
+                readEndCloseable.close();
+            } catch (IOException ignored) {
+            }
+            joinQuietly(t, 2000);
+            throw new IOException(
+                    "ADB restore was refused, timed out, or aborted before Android read the backup data.");
+        }
+        IOException transferError = t.getError();
+        if (transferError != null) {
+            throw new IOException(
+                    "ADB restore stopped before Android finished reading the backup data.", transferError);
+        }
+        if (!t.isCompleted() || t.getBytesTransferred() <= 0) {
+            throw new IOException("ADB restore did not transfer any backup data to Android.");
+        }
+        // TransferThread has exited and closed writeSide, so reading from the read end will not
+        // block: any unread byte means Android returned without consuming the backup (e.g. a small
+        // .ab that fit inside the kernel pipe buffer while the prompt was denied or timed out).
+        if (directReadStream != null) {
+            try {
+                if (directReadStream.read() != -1) {
+                    throw new IOException(
+                            "ADB restore was refused or timed out (Android did not read the backup data).");
+                }
+            } finally {
+                try {
+                    directReadStream.close();
+                } catch (IOException ignored) {
+                }
+            }
+            return true;
+        }
+        ParcelFileDescriptor readPfd = (ParcelFileDescriptor) readEndCloseable;
+        try (InputStream probe = new ParcelFileDescriptor.AutoCloseInputStream(readPfd)) {
+            if (probe.read() != -1) {
+                throw new IOException(
+                        "ADB restore was refused or timed out (Android did not read the backup data).");
+            }
+        }
+        return true;
+    }
+
+    private static void joinQuietly(@NonNull Thread thread, long timeoutMs) {
+        if (!thread.isAlive()) {
+            return;
+        }
+        try {
+            thread.join(timeoutMs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private static void joinTransferAndCheck(@NonNull ParcelFileDescriptorUtil.TransferThread t) throws IOException {
         try {
             t.join();

@@ -1185,15 +1185,6 @@ Sources and reasoning: RESEARCH.md (2026-12-21).
 
 Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the whole path was read at `aae7ccebe`. Nothing here was reproduced on a phone unless it says so.
 
-### P0
-
-- [ ] P0 — Don't wipe an app before an ADB-data restore that may be refused
-  Why: the restore clears the app's data and then shows Android's restore prompt. Deny or a timeout leaves an empty app and a "Restore finished" message.
-  Evidence: verified in code. `backup/RestoreOp.java:739` clears, `:750` calls `restoreAdb` (`:960-986`), and `adbRestore` returns normally on refusal for the reason in the item above. Other archives are unpacked to staging before the clear, this one isn't.
-  Touches: `backup/RestoreOp.java`, `compat/BackupCompat.java`, tests.
-  Acceptance: WHEN Android's restore prompt is refused or times out, the app SHALL report the restore as failed, say why, and SHALL NOT have cleared the app's data first. A test SHALL stub `adbRestore` to return without reading and expect the failure.
-  Complexity: M
-
 ### P1
 
 - [ ] P1 — Save a text file in the encoding it was opened in (#144)

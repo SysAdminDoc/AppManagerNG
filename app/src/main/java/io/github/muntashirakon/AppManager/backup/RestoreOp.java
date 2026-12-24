@@ -13,7 +13,6 @@ import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
-import android.os.ParcelFileDescriptor;
 import android.system.ErrnoException;
 import android.text.TextUtils;
 
@@ -77,7 +76,6 @@ import io.github.muntashirakon.AppManager.utils.DigestUtils;
 import io.github.muntashirakon.AppManager.utils.FreezeUtils;
 import io.github.muntashirakon.AppManager.utils.KeyStoreUtils;
 import io.github.muntashirakon.AppManager.utils.PackageUtils;
-import io.github.muntashirakon.AppManager.utils.ParcelFileDescriptorUtil;
 import io.github.muntashirakon.AppManager.utils.TarUtils;
 import io.github.muntashirakon.AppManager.utils.Utils;
 import io.github.muntashirakon.io.Path;
@@ -729,27 +727,38 @@ class RestoreOp implements Closeable {
             throw new BackupException("Data restore is requested but the app isn't installed.");
         }
         boolean hasSystemData = SystemDataBackup.hasSystemDataToken(mBackupMetadata.dataDirs);
+        boolean hasAdbData = hasAdbDataToken(mBackupMetadata.dataDirs);
         // The archives were checked when stageInputs() copied them
         StagedDataDirectoryRestore[] stagedDataRestores = null;
         if (!hasSystemData) {
             stagedDataRestores = stageRegularDataRestores();
             // Force-stop and clear app data only after regular tar-backed internal data
             // restore payloads have been extracted into sibling staging dirs. External-only,
-            // OBB/media-only, and ADB-data restores must not wipe private internal data up front,
-            // and global system-data restores must never clear the framework package.
-            if (hasStagedInternalDataRestore(stagedDataRestores)
+            // OBB/media-only, and ADB-data restores must not wipe private internal data up front
+            // (Android's ADB restore confirmation can be refused or time out), and global
+            // system-data restores must never clear the framework package.
+            if (!hasAdbData
+                    && hasStagedInternalDataRestore(stagedDataRestores)
                     && !PackageManagerCompat.clearApplicationUserData(mPackageName, mUserId)) {
                 throw new BackupException("Could not clear app data before committing staged restore for "
                         + mPackageName + ".");
             }
         }
         try {
-            // Restore backups
+            // Run ADB restore before committing any companion staged directories (such as OBB or
+            // media) so a refused or timed-out Android restore prompt leaves the app untouched.
+            if (hasAdbData) {
+                for (int i = 0; i < mBackupMetadata.dataDirs.length; ++i) {
+                    if (mBackupMetadata.dataDirs[i].equals(BackupManager.DATA_BACKUP_SPECIAL_ADB)) {
+                        restoreAdb(i);
+                    }
+                }
+            }
+            // Restore remaining data directories
             for (int i = 0; i < mBackupMetadata.dataDirs.length; ++i) {
                 String backupDataDir = mBackupMetadata.dataDirs[i];
                 if (backupDataDir.equals(BackupManager.DATA_BACKUP_SPECIAL_ADB)) {
-                    // Adb backup restore
-                    restoreAdb(i);
+                    continue;
                 } else if (SystemDataBackup.isSystemDataToken(backupDataDir)) {
                     restoreSystemData(backupDataDir, i);
                 } else if (stagedDataRestores != null) {
@@ -765,6 +774,15 @@ class RestoreOp implements Closeable {
         } finally {
             cleanupStagedDataRestores(stagedDataRestores);
         }
+    }
+
+    private static boolean hasAdbDataToken(@NonNull String[] dataDirs) {
+        for (String dataDir : dataDirs) {
+            if (BackupManager.DATA_BACKUP_SPECIAL_ADB.equals(dataDir)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @NonNull
@@ -976,23 +994,17 @@ class RestoreOp implements Closeable {
         if (dataFiles.length != 1) {
             throw new BackupException("ADB restore is requested but there are no .ab files.");
         }
+        if (dataFiles[0].length() <= 0) {
+            throw new BackupException("Failed to restore ADB data: archive is empty.");
+        }
         // Restore data
         try (InputStream is = dataFiles[0].openInputStream()) {
-            ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
-            ParcelFileDescriptor readSide = pipe[0];
-            ParcelFileDescriptor writeSide = pipe[1];
-            // The transfer thread feeds the .ab stream into writeSide; adbRestore reads readSide.
-            // Close our copy of readSide after adbRestore returns and join the transfer thread so
-            // the read descriptor is not leaked on every ADB restore.
-            ParcelFileDescriptorUtil.TransferThread t = ParcelFileDescriptorUtil.pipeFrom(is, writeSide);
-            try {
-                BackupCompat.adbRestore(mUserId, readSide);
-            } finally {
-                readSide.close();
-            }
-            t.join();
+            BackupCompat.adbRestoreFromStream(mUserId, is);
         } catch (Exception th) {
-            throw new BackupException("Failed to restore ADB data", th);
+            String detail = th.getMessage();
+            throw new BackupException(detail != null && !detail.isEmpty()
+                    ? "Failed to restore ADB data: " + detail
+                    : "Failed to restore ADB data.", th);
         }
     }
 
