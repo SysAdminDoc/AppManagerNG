@@ -1194,13 +1194,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
   Acceptance: WHEN a Windows-1251 file is opened with that encoding, one ASCII letter is changed and it's saved, the app SHALL change only that byte. WHEN a file isn't valid UTF-8 and no encoding was picked, the app SHALL NOT overwrite it. An Encoding menu item SHALL reopen the file in the picked charset, and a byte order mark SHALL survive a save.
   Complexity: M
 
-- [ ] P1 — Stop the shared preferences editor from overwriting a file it couldn't read
-  Why: a file that fails to parse opens as "No preferences yet" with Save enabled, and Save writes the empty map over the original. A bad number isn't caught at all, so the progress bar never ends.
-  Evidence: verified in code. `sharedpref/SharedPrefsViewModel.java:195-199` posts an empty map on error, `sharedpref/SharedPrefsActivity.java:215-216` always enables Save, `sharedpref/SharedPrefsUtil.java:57-70` lets `NumberFormatException` out and skips entries with no value.
-  Touches: those three classes, strings, a new view model test beside `SharedPrefsAtomicWriteTest`.
-  Acceptance: WHEN the file can't be read or parsed, the app SHALL show the reason, disable Save and Add, and leave the file's bytes unchanged. WHEN one entry can't be understood, Save SHALL keep it or refuse, never drop it silently.
-  Complexity: S
-
 - [ ] P1 — Keep each app's last good backup through every cleanup, and list what goes
   Why: retention and "Delete old backups" can remove an app's only backup, or the last one that holds data while a newer APK-only one stays. The one-click version shows no list, count or size, and ignores "Require authentication for app changes".
   Evidence: verified in code. `backup/BackupRetentionPolicy.java:178-213` has no floor and doesn't look at contents. `oneclickops/OneClickOpsActivity.java:299-333` deletes without `ActionAuthGate`, which the other backup deletes call (`:736`), and `strings.xml:885` promises a review list. Neo Backup #792 (3 upvotes) reports the same loss there, and VD-Backup #54 keeps at least one backup.

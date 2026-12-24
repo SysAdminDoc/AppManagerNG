@@ -33,12 +33,15 @@ public class SharedPrefsViewModel extends AndroidViewModel {
 
     private final MultithreadedExecutor mExecutor = MultithreadedExecutor.getNewInstance();
     private final MutableLiveData<Map<String, Object>> mSharedPrefsMapLiveData = new MutableLiveData<>();
+    private final MutableLiveData<String> mLoadErrorLiveData = new MutableLiveData<>();
     private final MutableLiveData<Boolean> mSharedPrefsSavedLiveData = new MutableLiveData<>();
     private final MutableLiveData<Boolean> mSharedPrefsDeletedLiveData = new MutableLiveData<>();
     private final MutableLiveData<Boolean> mSharedPrefsModifiedLiveData = new MutableLiveData<>();
 
     private Path mSharedPrefsFile;
-    private Map<String, Object> mSharedPrefsMap;
+    @Nullable
+    private volatile Map<String, Object> mSharedPrefsMap;
+    private volatile boolean mLoadedSuccessfully;
     private boolean mModified;
 
     public SharedPrefsViewModel(@NonNull Application application) {
@@ -59,6 +62,10 @@ public class SharedPrefsViewModel extends AndroidViewModel {
         return mModified;
     }
 
+    public boolean canEditAndSave() {
+        return mLoadedSuccessfully && mSharedPrefsMap != null;
+    }
+
     @Nullable
     public String getSharedPrefFilename() {
         if (mSharedPrefsFile != null) {
@@ -69,23 +76,34 @@ public class SharedPrefsViewModel extends AndroidViewModel {
 
     @Nullable
     public Object getValue(@NonNull String key) {
-        return mSharedPrefsMap.get(key);
+        Map<String, Object> map = mSharedPrefsMap;
+        return map != null ? map.get(key) : null;
     }
 
     public void remove(@NonNull String key) {
+        if (!canEditAndSave()) {
+            return;
+        }
         mSharedPrefsModifiedLiveData.postValue(mModified = true);
-        mSharedPrefsMap.remove(key);
+        Objects.requireNonNull(mSharedPrefsMap).remove(key);
         mSharedPrefsMapLiveData.postValue(mSharedPrefsMap);
     }
 
     public void add(@NonNull String key, @NonNull Object value) {
+        if (!canEditAndSave()) {
+            return;
+        }
         mSharedPrefsModifiedLiveData.postValue(mModified = true);
-        mSharedPrefsMap.put(key, value);
+        Objects.requireNonNull(mSharedPrefsMap).put(key, value);
         mSharedPrefsMapLiveData.postValue(mSharedPrefsMap);
     }
 
     public LiveData<Map<String, Object>> getSharedPrefsMapLiveData() {
         return mSharedPrefsMapLiveData;
+    }
+
+    public LiveData<String> getLoadErrorLiveData() {
+        return mLoadErrorLiveData;
     }
 
     public LiveData<Boolean> getSharedPrefsSavedLiveData() {
@@ -107,16 +125,25 @@ public class SharedPrefsViewModel extends AndroidViewModel {
 
     @AnyThread
     public void writeSharedPrefs() {
-        mExecutor.submit(() -> {
-            try {
-                writeSharedPrefsAtomically(mSharedPrefsFile, mSharedPrefsMap);
-                mSharedPrefsSavedLiveData.postValue(true);
-                mSharedPrefsModifiedLiveData.postValue(mModified = false);
-            } catch (IOException e) {
-                Log.w(TAG, e);
-                mSharedPrefsSavedLiveData.postValue(false);
-            }
-        });
+        mExecutor.submit(this::writeSharedPrefsSync);
+    }
+
+    @VisibleForTesting
+    boolean writeSharedPrefsSync() {
+        if (!canEditAndSave() || mSharedPrefsFile == null) {
+            mSharedPrefsSavedLiveData.postValue(false);
+            return false;
+        }
+        try {
+            writeSharedPrefsAtomically(mSharedPrefsFile, Objects.requireNonNull(mSharedPrefsMap));
+            mSharedPrefsSavedLiveData.postValue(true);
+            mSharedPrefsModifiedLiveData.postValue(mModified = false);
+            return true;
+        } catch (IOException e) {
+            Log.w(TAG, e);
+            mSharedPrefsSavedLiveData.postValue(false);
+            return false;
+        }
     }
 
     @VisibleForTesting
@@ -187,16 +214,33 @@ public class SharedPrefsViewModel extends AndroidViewModel {
 
     @AnyThread
     public void loadSharedPrefs() {
-        mExecutor.submit(() -> {
-            try (InputStream rulesStream = mSharedPrefsFile.openInputStream()) {
-                mSharedPrefsModifiedLiveData.postValue(mModified = false);
-                mSharedPrefsMap = SharedPrefsUtil.readSharedPref(rulesStream);
-                mSharedPrefsMapLiveData.postValue(mSharedPrefsMap);
-            } catch (IOException | XmlPullParserException e) {
-                Log.w(TAG, e);
-                mSharedPrefsMap = new HashMap<>();
-                mSharedPrefsMapLiveData.postValue(mSharedPrefsMap);
+        mExecutor.submit(this::loadSharedPrefsSync);
+    }
+
+    @VisibleForTesting
+    void loadSharedPrefsSync() {
+        mLoadedSuccessfully = false;
+        mSharedPrefsMap = null;
+        mSharedPrefsModifiedLiveData.postValue(mModified = false);
+        if (mSharedPrefsFile == null) {
+            mLoadErrorLiveData.postValue("No preferences file specified.");
+            return;
+        }
+        try (InputStream rulesStream = mSharedPrefsFile.openInputStream()) {
+            Map<String, Object> loaded = SharedPrefsUtil.readSharedPref(rulesStream);
+            mSharedPrefsMap = loaded;
+            mLoadedSuccessfully = true;
+            mLoadErrorLiveData.postValue(null);
+            mSharedPrefsMapLiveData.postValue(loaded);
+        } catch (IOException | XmlPullParserException | RuntimeException e) {
+            Log.w(TAG, e);
+            mSharedPrefsMap = null;
+            mLoadedSuccessfully = false;
+            String reason = e.getMessage();
+            if (reason == null || reason.trim().isEmpty()) {
+                reason = e.getClass().getSimpleName();
             }
-        });
+            mLoadErrorLiveData.postValue(reason);
+        }
     }
 }

@@ -52,21 +52,40 @@ public final class SharedPrefsUtil {
                 String attrValue = parser.getAttributeValue(null, "value");
                 switch (tagName) {
                     case TAG_BOOLEAN:
-                        prefs.put(attrName, Objects.equals(attrValue, "true"));
+                        if (attrValue == null
+                                || (!"true".equalsIgnoreCase(attrValue) && !"false".equalsIgnoreCase(attrValue))) {
+                            throw new XmlPullParserException("Invalid boolean value for " + attrName + ": " + attrValue);
+                        }
+                        prefs.put(attrName, Boolean.valueOf(attrValue));
                         break;
                     case TAG_FLOAT:
-                        if (attrValue != null) {
+                        if (attrValue == null) {
+                            throw new XmlPullParserException("Missing value attribute for <float> " + attrName);
+                        }
+                        try {
                             prefs.put(attrName, Float.valueOf(attrValue));
+                        } catch (NumberFormatException e) {
+                            throw new XmlPullParserException("Invalid float value for " + attrName + ": " + attrValue);
                         }
                         break;
                     case TAG_INTEGER:
-                        if (attrValue != null) {
+                        if (attrValue == null) {
+                            throw new XmlPullParserException("Missing value attribute for <int> " + attrName);
+                        }
+                        try {
                             prefs.put(attrName, Integer.valueOf(attrValue));
+                        } catch (NumberFormatException e) {
+                            throw new XmlPullParserException("Invalid int value for " + attrName + ": " + attrValue);
                         }
                         break;
                     case TAG_LONG:
-                        if (attrValue != null) {
+                        if (attrValue == null) {
+                            throw new XmlPullParserException("Missing value attribute for <long> " + attrName);
+                        }
+                        try {
                             prefs.put(attrName, Long.valueOf(attrValue));
+                        } catch (NumberFormatException e) {
+                            throw new XmlPullParserException("Invalid long value for " + attrName + ": " + attrValue);
                         }
                         break;
                     case TAG_STRING:
@@ -79,6 +98,9 @@ public final class SharedPrefsUtil {
                         event = parser.next();
                         tagName = parser.getName();
                         while (event != XmlPullParser.END_TAG || !Objects.equals(tagName, TAG_SET)) {
+                            if (event == XmlPullParser.END_DOCUMENT) {
+                                throw new XmlPullParserException("Unexpected end of document inside <set> " + attrName);
+                            }
                             if (event == XmlPullParser.START_TAG) {
                                 if (!Objects.equals(tagName, TAG_STRING)) {
                                     throw new XmlPullParserException("Invalid tag inside <set>: " + tagName);

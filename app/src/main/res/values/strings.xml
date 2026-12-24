@@ -5259,6 +5259,8 @@ Components removed: %8$s</string>
     </plurals>
     <string name="shared_prefs_empty_title">No preferences yet</string>
     <string name="shared_prefs_empty_message">Add the first key-value entry to make this shared preferences file easier to inspect.</string>
+    <string name="shared_prefs_load_failed_title">Could not open preferences file</string>
+    <string name="shared_prefs_load_failed_message">The file could not be read or parsed (%1$s). Editing and saving are disabled to keep the original file intact.</string>
     <string name="shared_prefs_delete_confirmation">This shared preferences file will be permanently deleted. This action cannot be undone.</string>
     <string name="title_confirm_execution">Confirm execution</string>
     <string name="clear_history">Clear history</string>

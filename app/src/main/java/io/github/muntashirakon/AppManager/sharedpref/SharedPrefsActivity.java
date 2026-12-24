@@ -53,6 +53,10 @@ public class SharedPrefsActivity extends BaseActivity implements
     private SharedPrefsListingAdapter mAdapter;
     private LinearProgressIndicator mProgressIndicator;
     private SharedPrefsViewModel mViewModel;
+    private FloatingActionButton mFab;
+    private TextView mEmptyTitle;
+    private TextView mEmptySummary;
+    private MaterialButton mEmptyAction;
     private boolean mWriteAndExit = false;
     private final OnBackPressedCallback mOnBackPressedCallback = new OnBackPressedCallback(false) {
         @Override
@@ -110,12 +114,29 @@ public class SharedPrefsActivity extends BaseActivity implements
         recyclerView.setEmptyView(emptyView);
         mAdapter = new SharedPrefsListingAdapter(this);
         recyclerView.setAdapter(mAdapter);
-        FloatingActionButton fab = findViewById(R.id.floatingActionButton);
-        UiUtils.applyWindowInsetsAsMargin(fab);
-        fab.setOnClickListener(v -> showCreatePrefDialog());
+        mFab = findViewById(R.id.floatingActionButton);
+        UiUtils.applyWindowInsetsAsMargin(mFab);
+        mFab.hide();
+        mFab.setEnabled(false);
+        mFab.setOnClickListener(v -> showCreatePrefDialog());
         mViewModel.getSharedPrefsMapLiveData().observe(this, sharedPrefsMap -> {
             mProgressIndicator.hide();
+            applyEmptyNormalState();
+            mFab.setEnabled(true);
+            mFab.show();
             mAdapter.setDefaultList(sharedPrefsMap);
+            invalidateOptionsMenu();
+        });
+        mViewModel.getLoadErrorLiveData().observe(this, error -> {
+            if (error == null) {
+                return;
+            }
+            mProgressIndicator.hide();
+            mFab.setEnabled(false);
+            mFab.hide();
+            applyEmptyErrorState(error);
+            mAdapter.setDefaultList(java.util.Collections.emptyMap());
+            invalidateOptionsMenu();
         });
         mViewModel.getSharedPrefsSavedLiveData().observe(this, saved -> {
             if (saved) {
@@ -153,16 +174,37 @@ public class SharedPrefsActivity extends BaseActivity implements
 
     private void setupEmptyState(@NonNull View emptyView) {
         ((ImageView) emptyView.findViewById(R.id.empty_state_icon)).setImageResource(R.drawable.ic_database);
-        ((TextView) emptyView.findViewById(R.id.empty_state_title)).setText(R.string.shared_prefs_empty_title);
-        ((TextView) emptyView.findViewById(R.id.empty_state_summary)).setText(R.string.shared_prefs_empty_message);
-        MaterialButton action = emptyView.findViewById(R.id.empty_state_action);
-        action.setText(R.string.add_item);
-        action.setIconResource(R.drawable.ic_add);
-        action.setVisibility(View.VISIBLE);
-        action.setOnClickListener(v -> showCreatePrefDialog());
+        mEmptyTitle = emptyView.findViewById(R.id.empty_state_title);
+        mEmptySummary = emptyView.findViewById(R.id.empty_state_summary);
+        mEmptyAction = emptyView.findViewById(R.id.empty_state_action);
+        mEmptyAction.setText(R.string.add_item);
+        mEmptyAction.setIconResource(R.drawable.ic_add);
+        mEmptyAction.setOnClickListener(v -> showCreatePrefDialog());
+        applyEmptyNormalState();
+    }
+
+    private void applyEmptyNormalState() {
+        if (mEmptyTitle == null || mEmptySummary == null || mEmptyAction == null) {
+            return;
+        }
+        mEmptyTitle.setText(R.string.shared_prefs_empty_title);
+        mEmptySummary.setText(R.string.shared_prefs_empty_message);
+        mEmptyAction.setVisibility(mViewModel != null && mViewModel.canEditAndSave() ? View.VISIBLE : View.GONE);
+    }
+
+    private void applyEmptyErrorState(@NonNull String reason) {
+        if (mEmptyTitle == null || mEmptySummary == null || mEmptyAction == null) {
+            return;
+        }
+        mEmptyTitle.setText(R.string.shared_prefs_load_failed_title);
+        mEmptySummary.setText(getString(R.string.shared_prefs_load_failed_message, reason));
+        mEmptyAction.setVisibility(View.GONE);
     }
 
     private void showCreatePrefDialog() {
+        if (mViewModel == null || !mViewModel.canEditAndSave()) {
+            return;
+        }
         DialogFragment dialogFragment = new EditPrefItemFragment();
         Bundle args = new Bundle();
         args.putInt(EditPrefItemFragment.ARG_MODE, EditPrefItemFragment.MODE_CREATE);
@@ -193,9 +235,13 @@ public class SharedPrefsActivity extends BaseActivity implements
 
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
+        MenuItem saveItem = menu.findItem(R.id.action_save);
+        if (saveItem != null) {
+            saveItem.setEnabled(mViewModel != null && mViewModel.canEditAndSave());
+        }
         MenuItem newWindow = menu.findItem(R.id.action_separate_window);
         if (newWindow != null) {
-            newWindow.setEnabled(!mViewModel.isModified());
+            newWindow.setEnabled(mViewModel != null && !mViewModel.isModified());
         }
         return super.onPrepareOptionsMenu(menu);
     }
@@ -215,7 +261,9 @@ public class SharedPrefsActivity extends BaseActivity implements
                     .setPositiveButton(R.string.delete, (dialog, which) -> mViewModel.deleteSharedPrefFile())
                     .show();
         } else if (id == R.id.action_save) {
-            mViewModel.writeSharedPrefs();
+            if (mViewModel.canEditAndSave()) {
+                mViewModel.writeSharedPrefs();
+            }
         } else if (id == R.id.action_separate_window) {
             if (!mViewModel.isModified()) {
                 Intent intent = new Intent(getIntent());
