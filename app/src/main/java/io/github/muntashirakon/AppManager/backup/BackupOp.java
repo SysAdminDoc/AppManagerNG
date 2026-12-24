@@ -20,7 +20,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.PermissionInfo;
 import android.graphics.Bitmap;
 import android.os.Build;
-import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
 
 import androidx.annotation.NonNull;
@@ -45,6 +44,7 @@ import java.util.regex.Pattern;
 
 import io.github.muntashirakon.AppManager.apk.ApkFile;
 import io.github.muntashirakon.AppManager.apk.ApkSource;
+import io.github.muntashirakon.AppManager.backup.adb.AndroidBackupExtractor;
 import io.github.muntashirakon.AppManager.backup.struct.BackupMetadataV5;
 import io.github.muntashirakon.AppManager.compat.AppOpsManagerCompat;
 import io.github.muntashirakon.AppManager.compat.BackupCompat;
@@ -77,7 +77,6 @@ import io.github.muntashirakon.AppManager.utils.ExUtils;
 import io.github.muntashirakon.AppManager.utils.FreezeUtils;
 import io.github.muntashirakon.AppManager.utils.KeyStoreUtils;
 import io.github.muntashirakon.AppManager.utils.PackageUtils;
-import io.github.muntashirakon.AppManager.utils.ParcelFileDescriptorUtil;
 import io.github.muntashirakon.AppManager.utils.TarUtils;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 import io.github.muntashirakon.AppManager.utils.Utils;
@@ -94,8 +93,16 @@ class BackupOp implements Closeable {
         void onBackupWritten(@NonNull BackupItems.BackupItem backupItem) throws BackupException, IOException;
     }
 
+    @VisibleForTesting
+    interface AdbOutputStreamHook {
+        @NonNull
+        OutputStream wrap(@NonNull OutputStream outputStream);
+    }
+
     @Nullable
     private static PostWriteBackupHook sPostWriteBackupHook;
+    @Nullable
+    private static AdbOutputStreamHook sAdbOutputStreamHook;
 
     @NonNull
     private final String mPackageName;
@@ -200,6 +207,11 @@ class BackupOp implements Closeable {
     @VisibleForTesting
     static void setPostWriteBackupHook(@Nullable PostWriteBackupHook hook) {
         sPostWriteBackupHook = hook;
+    }
+
+    @VisibleForTesting
+    static void setAdbOutputStreamHook(@Nullable AdbOutputStreamHook hook) {
+        sAdbOutputStreamHook = hook;
     }
 
     @NonNull
@@ -356,7 +368,7 @@ class BackupOp implements Closeable {
                 throw new CryptoException("No supported system data paths were found.");
             }
         } else if (mBackupFlags.backupAdbData()) {
-            if (BackupCompat.isAppEligibleForBackupForUser(mUserId, mPackageName)) {
+            if (BackupCompat.isAppEligibleForAdbBackup(mUserId, mApplicationInfo)) {
                 mBackupFlags.removeFlag(BackupFlags.BACKUP_INT_DATA);
                 mBackupFlags.removeFlag(BackupFlags.BACKUP_EXT_DATA);
                 List<String> defaultDirs = BackupUtils.getDataDirectories(mApplicationInfo, false,
@@ -511,30 +523,14 @@ class BackupOp implements Closeable {
         try {
             String filePrefix = BackupUtils.getDataFilePrefix(index, ".ab");
             Path abFile = mBackupItem.getUnencryptedBackupPath().createNewFile(filePrefix, null);
-            try (OutputStream os = abFile.openOutputStream()) {
-                ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
-                ParcelFileDescriptor readSide = pipe[0];
-                ParcelFileDescriptor writeSide = pipe[1];
-                // The transfer thread drains readSide into os. We must close our copy of
-                // writeSide after handing it to adbBackup so the reader sees EOF, then join
-                // the transfer thread before closing os — otherwise the tail of the .ab
-                // stream is lost (truncated backup with a self-consistent checksum) and the
-                // thread + descriptors leak.
-                ParcelFileDescriptorUtil.TransferThread t = ParcelFileDescriptorUtil.pipeTo(os, readSide);
-                try {
-                    BackupCompat.adbBackup(mUserId, writeSide, false, false, false,
-                            false, false, false, false, true,
-                            new String[]{mPackageName});
-                } finally {
-                    writeSide.close();
-                }
-                try {
-                    t.join();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new IOException("Interrupted while finishing ADB backup transfer", e);
-                }
+            AdbOutputStreamHook outputHook = sAdbOutputStreamHook;
+            try (OutputStream rawOs = abFile.openOutputStream();
+                 OutputStream os = outputHook != null ? outputHook.wrap(rawOs) : rawOs) {
+                BackupCompat.adbBackupToStream(mUserId, os, false, false, false,
+                        false, false, false, false, true,
+                        new String[]{mPackageName});
             }
+            AndroidBackupExtractor.verifyReadable(abFile, mPackageName);
             return new Path[]{abFile};
         } catch (Exception th) {
             throw new BackupException("Failed to backup ADB data.", th);

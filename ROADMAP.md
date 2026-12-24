@@ -1187,13 +1187,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
 
 ### P0
 
-- [ ] P0 — Fail an ADB-data backup that holds nothing, and keep the previous one
-  Why: a refused, timed-out or empty Android full backup is reported as finished, and saving it deletes the older backup it replaces. On Android 12 and later this happens with no refusal for most apps that target API 31 or higher.
-  Evidence: verified in code. `backup/BackupOp.java:510-541` never looks at the result, `utils/ParcelFileDescriptorUtil.java` logs a broken copy and carries on, and `backup/VerifyOp.java:206-238` skips the readability check for a single `.ab` file. `BackupItems.commit()` (`backup/BackupItems.java:772-822`) then drops the old backup. AOSP 14 `UserBackupManagerService.acknowledgeAdbBackupOrRestore` returns normally on refusal, and `BackupEligibilityRules` leaves non-debuggable apps out of ADB backup from API 31.
-  Touches: `backup/BackupOp.java`, `backup/VerifyOp.java`, `utils/ParcelFileDescriptorUtil.java`, `compat/BackupCompat.java`, backup tests.
-  Acceptance: WHEN an ADB-data backup yields no entry for the app, the app SHALL report the backup as failed and SHALL keep the previous backup. Tests SHALL cover an empty file, a header-only file, a cut-off file and a copy that throws. WHEN an app isn't eligible for ADB backup, the app SHALL use the normal data path it already falls back to.
-  Complexity: M
-
 - [ ] P0 — Don't wipe an app before an ADB-data restore that may be refused
   Why: the restore clears the app's data and then shows Android's restore prompt. Deny or a timeout leaves an empty app and a "Restore finished" message.
   Evidence: verified in code. `backup/RestoreOp.java:739` clears, `:750` calls `restoreAdb` (`:960-986`), and `adbRestore` returns normally on refusal for the reason in the item above. Other archives are unpacked to staging before the clear, this one isn't.

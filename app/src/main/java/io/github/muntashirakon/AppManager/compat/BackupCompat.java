@@ -4,13 +4,21 @@ package io.github.muntashirakon.AppManager.compat;
 
 import android.annotation.UserIdInt;
 import android.app.backup.IBackupManager;
+import android.content.pm.ApplicationInfo;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
 import android.os.UserHandleHidden;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,6 +26,7 @@ import aosp.libcore.util.EmptyArray;
 import io.github.muntashirakon.AppManager.ipc.ProxyBinder;
 import io.github.muntashirakon.AppManager.utils.ArrayUtils;
 import io.github.muntashirakon.AppManager.utils.ExUtils;
+import io.github.muntashirakon.AppManager.utils.ParcelFileDescriptorUtil;
 
 /**
  * A complete recreation of the `bu` command (i.e. com.android.commands.bu.Backup class) with support for setting a
@@ -25,6 +34,26 @@ import io.github.muntashirakon.AppManager.utils.ExUtils;
  * the command and only intended for ADB itself.
  */
 public final class BackupCompat {
+
+    @VisibleForTesting
+    public interface TestBackend {
+        boolean isAppEligibleForBackupForUser(@UserIdInt int userId, @NonNull String packageName);
+
+        void adbBackup(@UserIdInt int userId, @NonNull OutputStream outputStream, boolean includeApks,
+                       boolean includeObbs, boolean includeShared, boolean doWidgets, boolean allApps,
+                       boolean allIncludesSystem, boolean doCompress, boolean doKeyValue,
+                       @NonNull String[] packageNames) throws RemoteException, IOException;
+
+        void adbRestore(@UserIdInt int userId, @NonNull InputStream inputStream) throws RemoteException, IOException;
+    }
+
+    @Nullable
+    private static volatile TestBackend sTestBackend;
+
+    @VisibleForTesting
+    public static void setTestBackend(@Nullable TestBackend backend) {
+        sTestBackend = backend;
+    }
 
     private BackupCompat() {
     }
@@ -78,6 +107,64 @@ public final class BackupCompat {
         }
     }
 
+    /**
+     * Runs {@code adbBackup} and copies its pipe stream into {@code outputStream}, propagating any
+     * transfer error before returning.
+     */
+    public static void adbBackupToStream(@UserIdInt int userId, @NonNull OutputStream outputStream,
+                                         boolean includeApks, boolean includeObbs, boolean includeShared,
+                                         boolean doWidgets, boolean allApps, boolean allIncludesSystem,
+                                         boolean doCompress, boolean doKeyValue,
+                                         @NonNull String[] packageNames) throws IOException, RemoteException {
+        TestBackend backend = sTestBackend;
+        if (backend != null) {
+            PipedInputStream pipedIn = new PipedInputStream(65536);
+            PipedOutputStream pipedOut = new PipedOutputStream(pipedIn);
+            ParcelFileDescriptorUtil.TransferThread t = ParcelFileDescriptorUtil.startTransfer(pipedIn, outputStream);
+            try {
+                backend.adbBackup(userId, pipedOut, includeApks, includeObbs, includeShared, doWidgets,
+                        allApps, allIncludesSystem, doCompress, doKeyValue, packageNames);
+            } finally {
+                try {
+                    pipedOut.close();
+                } catch (IOException ignored) {
+                }
+            }
+            joinTransferAndCheck(t);
+            return;
+        }
+        ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+        ParcelFileDescriptor readSide = pipe[0];
+        ParcelFileDescriptor writeSide = pipe[1];
+        // The transfer thread drains readSide into outputStream. We must close our copy of
+        // writeSide after handing it to adbBackup so the reader sees EOF, then join the transfer
+        // thread before returning — otherwise the tail of the .ab stream is lost and descriptors leak.
+        ParcelFileDescriptorUtil.TransferThread t = ParcelFileDescriptorUtil.pipeTo(outputStream, readSide);
+        try {
+            adbBackup(userId, writeSide, includeApks, includeObbs, includeShared, doWidgets,
+                    allApps, allIncludesSystem, doCompress, doKeyValue, packageNames);
+        } finally {
+            try {
+                writeSide.close();
+            } catch (IOException ignored) {
+            }
+        }
+        joinTransferAndCheck(t);
+    }
+
+    private static void joinTransferAndCheck(@NonNull ParcelFileDescriptorUtil.TransferThread t) throws IOException {
+        try {
+            t.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while finishing ADB backup transfer", e);
+        }
+        t.rethrowError();
+        if (!t.isCompleted()) {
+            throw new IOException("ADB backup transfer did not complete cleanly.");
+        }
+    }
+
     @SuppressWarnings("deprecation")
     public static void adbBackup(@UserIdInt int userId, ParcelFileDescriptor fd, boolean includeApks, boolean includeObbs,
                                  boolean includeShared, boolean doWidgets, boolean allApps, boolean allIncludesSystem,
@@ -110,8 +197,30 @@ public final class BackupCompat {
         }
     }
 
+    /**
+     * Checks whether {@code appInfo} is eligible for {@code adbBackup} under Android's
+     * {@code BackupEligibilityRules}. On Android 12 (API 31) and later, non-debuggable apps
+     * targeting API 31+ are excluded from ADB full backup even when {@code allowBackup=true}
+     * makes them eligible for cloud backup.
+     */
+    public static boolean isAppEligibleForAdbBackup(@UserIdInt int userId, @NonNull ApplicationInfo appInfo) {
+        if ((appInfo.flags & ApplicationInfo.FLAG_ALLOW_BACKUP) == 0) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && appInfo.targetSdkVersion >= Build.VERSION_CODES.S
+                && (appInfo.flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+            return false;
+        }
+        return isAppEligibleForBackupForUser(userId, appInfo.packageName);
+    }
+
     @SuppressWarnings("deprecation")
     public static boolean isAppEligibleForBackupForUser(@UserIdInt int userId, String packageName) {
+        TestBackend backend = sTestBackend;
+        if (backend != null) {
+            return backend.isAppEligibleForBackupForUser(userId, packageName);
+        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 return getBackupManager().isAppEligibleForBackupForUser(userId, packageName);

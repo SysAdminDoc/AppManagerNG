@@ -9,6 +9,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.util.Arrays;
 
+import io.github.muntashirakon.AppManager.backup.adb.AndroidBackupExtractor;
 import io.github.muntashirakon.AppManager.backup.struct.BackupMetadataV5;
 import io.github.muntashirakon.AppManager.crypto.CryptoException;
 import io.github.muntashirakon.AppManager.logs.Log;
@@ -206,6 +207,11 @@ class VerifyOp implements Closeable {
     private void verifyDataArchiveReadable(int index, @NonNull Path[] dataFiles) throws BackupException {
         Path[] readableFiles = decryptForArchiveRead("data files at index " + index, dataFiles);
         if (isAdbBackup(readableFiles)) {
+            try {
+                AndroidBackupExtractor.verifyReadable(readableFiles[0], mBackupMetadata.packageName);
+            } catch (IOException | RuntimeException th) {
+                throw new BackupException("Could not read ADB data archive at index " + index + ".", th);
+            }
             return;
         }
         verifyTarReadable("data files at index " + index, readableFiles, false);

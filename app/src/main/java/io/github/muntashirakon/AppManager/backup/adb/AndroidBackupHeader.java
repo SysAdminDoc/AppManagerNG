@@ -85,7 +85,7 @@ final class AndroidBackupHeader {
             // okay, header looks good.  now parse out the rest of the fields.
             String s = readHeaderLine(backupStream);
             mBackupFileVersion = parseHeaderInt(s, "backup file version");
-            if (mBackupFileVersion <= BACKUP_FILE_VERSION) {
+            if (mBackupFileVersion >= 1 && mBackupFileVersion <= BACKUP_FILE_VERSION) {
                 // okay, it's a version we recognize.  if it's version 1, we may need
                 // to try two different PBKDF2 regimes to compare checksums.
                 final boolean pbkdf2Fallback = (mBackupFileVersion == 1);
@@ -109,6 +109,66 @@ final class AndroidBackupHeader {
 
         // okay, use the right stream layer based on compression
         return mCompress ? new InflaterInputStream(preCompressStream) : preCompressStream;
+    }
+
+    /**
+     * Parses and validates an {@code .ab} header for archive verification without requiring the
+     * Android desktop backup password.
+     *
+     * @return the uncompressed TAR stream for unencrypted archives, or {@code null} for
+     * {@code AES-256} encrypted archives after validating all 9 header lines and verifying that
+     * the remaining ciphertext is non-empty and AES-block aligned.
+     */
+    @Nullable
+    InputStream openPayloadForVerification(@NonNull InputStream backupStream) throws IOException {
+        final int headerLen = BACKUP_FILE_HEADER_MAGIC.length();
+        byte[] streamHeader = new byte[headerLen];
+        readFullyOrThrow(backupStream, streamHeader);
+        byte[] magicBytes = BACKUP_FILE_HEADER_MAGIC.getBytes(StandardCharsets.UTF_8);
+        if (!Arrays.equals(magicBytes, streamHeader)) {
+            throw new IOException("Didn't read the right header magic");
+        }
+        String versionLine = readHeaderLine(backupStream);
+        int version = parseHeaderInt(versionLine, "backup file version");
+        if (version < 1 || version > BACKUP_FILE_VERSION) {
+            throw new IOException("Wrong header version: " + versionLine);
+        }
+        boolean compress = parseCompressionFlag(readHeaderLine(backupStream));
+        String encryption = readHeaderLine(backupStream);
+        if ("none".equals(encryption)) {
+            return compress ? new InflaterInputStream(backupStream) : backupStream;
+        }
+        if (!ENCRYPTION_ALGORITHM_NAME.equals(encryption)) {
+            throw new IOException("Unsupported encryption method: " + encryption);
+        }
+        // Validate the 5 AES-256 header lines and check non-empty AES-CBC block-aligned ciphertext
+        validateAesHeaderLines(backupStream);
+        long ciphertextBytes = 0;
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = backupStream.read(buf)) != -1) {
+            ciphertextBytes += n;
+        }
+        if (ciphertextBytes <= 0 || (ciphertextBytes % 16) != 0) {
+            throw new IOException("Encrypted ADB backup archive is empty or truncated.");
+        }
+        return null;
+    }
+
+    private static void validateAesHeaderLines(@NonNull InputStream rawInStream) throws IOException {
+        try {
+            byte[] userSalt = hexToByteArray(readHeaderLine(rawInStream));
+            byte[] ckSalt = hexToByteArray(readHeaderLine(rawInStream));
+            int rounds = parseHeaderInt(readHeaderLine(rawInStream), "PBKDF2 rounds");
+            byte[] userIv = hexToByteArray(readHeaderLine(rawInStream));
+            byte[] encryptedKeyBlob = hexToByteArray(readHeaderLine(rawInStream));
+            if (userSalt.length == 0 || ckSalt.length == 0 || userIv.length == 0 || encryptedKeyBlob.length == 0
+                    || rounds <= 0 || rounds > MAX_PBKDF2_ROUNDS) {
+                throw new IOException("Invalid encrypted ADB backup header.");
+            }
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Malformed encrypted ADB backup header.", e);
+        }
     }
 
     @NonNull
@@ -374,8 +434,10 @@ final class AndroidBackupHeader {
     private static String readHeaderLine(@NonNull InputStream in) throws IOException {
         int c;
         StringBuilder buffer = new StringBuilder(80);
+        boolean sawNewline = false;
         while ((c = in.read()) >= 0) {
             if (c == '\n') {
+                sawNewline = true;
                 break;
             }
             buffer.append((char) c);
@@ -383,6 +445,9 @@ final class AndroidBackupHeader {
                 throw new IOException("Backup header line exceeds maximum length ("
                         + MAX_HEADER_LINE_LENGTH + " bytes)");
             }
+        }
+        if (!sawNewline) {
+            throw new IOException("Unexpected end of stream while reading backup header");
         }
         return buffer.toString();
     }

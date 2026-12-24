@@ -54,6 +54,57 @@ public class AndroidBackupExtractor implements AutoCloseable {
         }
     }
 
+    /**
+     * Verifies that an {@code .ab} file has a valid Android Backup header, is not truncated, and
+     * (for unencrypted archives) contains at least one readable TAR entry belonging to
+     * {@code expectedPackageName} (or any entry when {@code expectedPackageName} is {@code null}).
+     */
+    public static void verifyReadable(@NonNull Path abFile, @Nullable String expectedPackageName)
+            throws IOException {
+        String expectedPrefix = expectedPackageName != null
+                ? Constants.APPS_PREFIX + expectedPackageName + Paths.PATH_SEPARATOR
+                : null;
+        AndroidBackupHeader header = new AndroidBackupHeader(null);
+        try (InputStream rawIn = abFile.openInputStream()) {
+            InputStream payload = header.openPayloadForVerification(rawIn);
+            if (payload == null) {
+                // Encrypted AES-256 archive: header and non-empty block-aligned payload verified.
+                return;
+            }
+            byte[] buf = new byte[IoUtils.DEFAULT_BUFFER_SIZE];
+            int matchingEntries = 0;
+            try (TarArchiveInputStream tis = new TarArchiveInputStream(payload)) {
+                TarArchiveEntry entry;
+                while ((entry = tis.getNextTarEntry()) != null) {
+                    long entryRead = 0;
+                    int n;
+                    while ((n = tis.read(buf)) != -1) {
+                        entryRead += n;
+                    }
+                    if (entryRead != entry.getSize()) {
+                        throw new IOException("Truncated entry in ADB backup archive: " + entry.getName());
+                    }
+                    String normalized = Paths.normalize(entry.getName());
+                    if (expectedPrefix == null) {
+                        ++matchingEntries;
+                    } else if (normalized != null && normalized.startsWith(expectedPrefix)) {
+                        ++matchingEntries;
+                    }
+                }
+                // Drain any trailing deflate/stream bytes so truncated zlib trailers fail here.
+                while (payload.read(buf) != -1) {
+                    // Drain
+                }
+            }
+            if (matchingEntries == 0) {
+                if (expectedPackageName != null) {
+                    throw new IOException("ADB backup archive contains no entries for " + expectedPackageName + ".");
+                }
+                throw new IOException("ADB backup archive contains no entries.");
+            }
+        }
+    }
+
     private final Path mWorkingDir;
     private final Map<Integer, List<TargetTarEntry>> mCategoryTargetEntriesMap = new HashMap<>();
     private final List<Path> mFilesToBeDeleted = new ArrayList<>();
