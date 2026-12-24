@@ -96,6 +96,7 @@ public class BackupRestorePreferences extends PreferenceFragment {
     private int mImportType;
     private boolean mDeleteBackupsAfterImport;
     private MainPreferencesViewModel mModel;
+    private long mScheduledNextRunMillis = AutoBackupScheduler.NEXT_RUN_UNKNOWN;
 
     private final ActivityResultLauncher<Intent> mSafSelectBackupVolume = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -489,6 +490,7 @@ public class BackupRestorePreferences extends PreferenceFragment {
             boolean enabled = (Boolean) newValue;
             Prefs.BackupRestore.setScheduledAutoBackupEnabled(enabled);
             AutoBackupScheduler.scheduleOrCancel(requireContext());
+            mScheduledNextRunMillis = AutoBackupScheduler.NEXT_RUN_UNKNOWN;
             updateScheduledBackupSummaries(scheduleTime, scheduleNetwork, scheduleMinimumAge, scheduleStatus);
             refreshScheduledBackupDiagnostics();
             if (enabled) {
@@ -503,6 +505,7 @@ public class BackupRestorePreferences extends PreferenceFragment {
                 Prefs.BackupRestore.setScheduledBackupHour(selectedHour);
                 Prefs.BackupRestore.setScheduledBackupMinute(selectedMinute);
                 AutoBackupScheduler.scheduleOrCancel(requireContext());
+                mScheduledNextRunMillis = AutoBackupScheduler.NEXT_RUN_UNKNOWN;
                 updateScheduledBackupSummaries(scheduleTime, scheduleNetwork, scheduleMinimumAge, scheduleStatus);
                 refreshScheduledBackupDiagnostics();
             }, hour, minute, android.text.format.DateFormat.is24HourFormat(requireContext())).show();
@@ -511,6 +514,7 @@ public class BackupRestorePreferences extends PreferenceFragment {
         scheduleRequireCharging.setOnPreferenceChangeListener((preference, newValue) -> {
             Prefs.BackupRestore.setScheduledBackupChargingRequired((Boolean) newValue);
             AutoBackupScheduler.scheduleOrCancel(requireContext());
+            mScheduledNextRunMillis = AutoBackupScheduler.NEXT_RUN_UNKNOWN;
             updateScheduledBackupSummaries(scheduleTime, scheduleNetwork, scheduleMinimumAge, scheduleStatus);
             refreshScheduledBackupDiagnostics();
             return true;
@@ -529,6 +533,7 @@ public class BackupRestorePreferences extends PreferenceFragment {
                     .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                         Prefs.BackupRestore.setScheduledBackupNetworkType(values[which]);
                         AutoBackupScheduler.scheduleOrCancel(requireContext());
+                        mScheduledNextRunMillis = AutoBackupScheduler.NEXT_RUN_UNKNOWN;
                         updateScheduledBackupSummaries(scheduleTime, scheduleNetwork, scheduleMinimumAge, scheduleStatus);
                         refreshScheduledBackupDiagnostics();
                         dialog.dismiss();
@@ -683,10 +688,15 @@ public class BackupRestorePreferences extends PreferenceFragment {
         if (!Prefs.BackupRestore.isScheduledAutoBackupEnabled()) {
             return getString(R.string.pref_backup_schedule_next_run_disabled);
         }
-        long nextRunMillis = AutoBackupScheduler.computeNextRunTimeMillis(
-                Prefs.BackupRestore.getScheduledBackupHour(),
-                Prefs.BackupRestore.getScheduledBackupMinute(),
-                System.currentTimeMillis());
+        if (mScheduledNextRunMillis == AutoBackupScheduler.NEXT_RUN_NOT_SCHEDULED) {
+            return getString(R.string.auto_backup_diagnostics_no_work);
+        }
+        long nextRunMillis = mScheduledNextRunMillis > 0
+                ? mScheduledNextRunMillis
+                : AutoBackupScheduler.computeNextRunTimeMillis(
+                        Prefs.BackupRestore.getScheduledBackupHour(),
+                        Prefs.BackupRestore.getScheduledBackupMinute(),
+                        System.currentTimeMillis());
         return getString(R.string.pref_backup_schedule_next_run,
                 DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                         .format(new java.util.Date(nextRunMillis)));
@@ -760,7 +770,9 @@ public class BackupRestorePreferences extends PreferenceFragment {
         Context appContext = context.getApplicationContext();
         ThreadUtils.postOnBackgroundThread(() -> {
             AutoBackupScheduler.refreshDiagnostics(appContext);
+            long nextRunMillis = AutoBackupScheduler.queryNextScheduledRunTimeMillis(appContext);
             ThreadUtils.postOnMainThread(() -> {
+                mScheduledNextRunMillis = nextRunMillis;
                 if (isAdded()) {
                     refreshScheduledBackupSummaries();
                 }

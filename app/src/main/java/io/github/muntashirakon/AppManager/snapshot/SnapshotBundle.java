@@ -69,7 +69,10 @@ import javax.xml.transform.stream.StreamResult;
 
 import aosp.libcore.util.HexEncoding;
 import io.github.muntashirakon.AppManager.BuildConfig;
+import io.github.muntashirakon.AppManager.backup.schedule.AutoBackupScheduler;
 import io.github.muntashirakon.AppManager.db.AppsDb;
+import io.github.muntashirakon.AppManager.history.ops.OpHistoryPruneScheduler;
+import io.github.muntashirakon.AppManager.profiles.trigger.RoutineScheduler;
 import io.github.muntashirakon.AppManager.utils.DurableFile;
 import io.github.muntashirakon.io.IoUtils;
 import io.github.muntashirakon.AppManager.utils.ContextUtils;
@@ -886,9 +889,20 @@ public final class SnapshotBundle {
                     new String(bundle.signerPinsBytes, StandardCharsets.UTF_8));
         }
 
+        if (options.restorePrefs && prefsRestored > 0) {
+            reconcileSchedulesAfterImport(appContext);
+        }
+
         return new ImportResult(manifest, sha256, prefsRestored, profilesRestored, tagsRestored,
                 rulesRestored, opHistoryRestored, logFiltersRestored, fmFavoritesRestored,
                 freezeTypesRestored, signerPinsRestored);
+    }
+
+    @WorkerThread
+    private static void reconcileSchedulesAfterImport(@NonNull Context appContext) {
+        AutoBackupScheduler.scheduleOrCancelSync(appContext);
+        RoutineScheduler.applyAllSync(appContext);
+        OpHistoryPruneScheduler.scheduleOrCancel(appContext);
     }
 
     @VisibleForTesting

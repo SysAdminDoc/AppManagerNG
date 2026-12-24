@@ -1187,13 +1187,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
 
 ### P1
 
-- [ ] P1 — Start scheduled backups after a settings snapshot import
-  Why: after moving to a new phone, Settings shows scheduled backups on with a "Next run" time, and no backup ever runs.
-  Evidence: verified in code. `snapshot/SnapshotBundle.java:1035-1088` writes the preferences and `settings/PrivacyPreferences.java:944-980` shows a toast. `AutoBackupScheduler.scheduleOrCancel` is only called from the switches in `settings/BackupRestorePreferences.java:463-503`, and the "Next run" text (`:655-668`) is worked out from preferences, not from WorkManager.
-  Touches: `settings/PrivacyPreferences.java` or `snapshot/SnapshotBundle.java`, `AppManager.java`, `settings/BackupRestorePreferences.java`, `SnapshotBundleTest`.
-  Acceptance: WHEN a snapshot with scheduled backups on is imported, the app SHALL have one backup job queued before it reports the import done, and imported timed routines SHALL be scheduled without a restart. WHEN the setting is on and no job is queued at app start, the app SHALL queue it.
-  Complexity: S
-
 - [ ] P1 — Really stop receivers blocked with Intent Firewall alone
   Why: Android's Intent Firewall matches a component rule against the component an intent names. A broadcast such as BOOT_COMPLETED names none, so a receiver blocked this way still starts. The default (firewall plus disable) isn't affected.
   Evidence: verified in code and in AOSP, where `IntentFirewall.checkBroadcast` passes `intent.getComponent()`. `rules/compontents/ComponentsBlocker.java:343-364`, `details/AppDetailsComponentsFragment.java:1003-1016`, `settings/RulesPreferences.java:36-52`. Blocker reproduced it on Android 14 (lihenggui/blocker #1654, 2026-11-25; first reported in #1050, 2024-10-13).

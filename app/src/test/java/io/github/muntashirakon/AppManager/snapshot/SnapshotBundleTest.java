@@ -15,7 +15,21 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import androidx.annotation.NonNull;
+import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
+import androidx.work.Configuration;
+import androidx.work.WorkInfo;
+import androidx.work.WorkManager;
+import androidx.work.impl.Processor;
+import androidx.work.impl.Scheduler;
+import androidx.work.impl.WorkDatabase;
+import androidx.work.impl.WorkManagerImpl;
+import androidx.work.impl.WorkManagerImplExtKt;
+import androidx.work.impl.constraints.trackers.Trackers;
+import androidx.work.impl.model.WorkSpec;
+import androidx.work.impl.utils.SerialExecutorImpl;
+import androidx.work.impl.utils.taskexecutor.SerialExecutor;
+import androidx.work.impl.utils.taskexecutor.TaskExecutor;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -35,21 +49,29 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.Executor;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import io.github.muntashirakon.AppManager.apk.signing.SignerPin;
 import io.github.muntashirakon.AppManager.apk.signing.SignerPinStore;
+import io.github.muntashirakon.AppManager.backup.schedule.AutoBackupScheduler;
 import io.github.muntashirakon.AppManager.db.AppsDb;
 import io.github.muntashirakon.AppManager.db.entity.FmFavorite;
 import io.github.muntashirakon.AppManager.db.entity.FreezeType;
 import io.github.muntashirakon.AppManager.db.entity.LogFilter;
 import io.github.muntashirakon.AppManager.db.entity.OpHistory;
 import io.github.muntashirakon.AppManager.history.ops.OpHistoryManager;
+import io.github.muntashirakon.AppManager.profiles.trigger.ProfileTrigger;
+import io.github.muntashirakon.AppManager.profiles.trigger.ProfileTriggerStore;
+import io.github.muntashirakon.AppManager.profiles.trigger.RoutineScheduler;
+import io.github.muntashirakon.AppManager.settings.Prefs;
 import io.github.muntashirakon.AppManager.tags.AppNoteStore;
 import io.github.muntashirakon.AppManager.utils.AppPref;
+import io.github.muntashirakon.test.CachedAppContext;
 
 @RunWith(RobolectricTestRunner.class)
 public class SnapshotBundleTest {
@@ -1081,5 +1103,156 @@ public class SnapshotBundleTest {
         assertEquals("com.example\tACTIVITY\t.a\tblocked\n"
                 + "com.example\tSERVICE\t.s\tblocked\n"
                 + "com.other\tRECEIVER\t.r\tblocked\n", merged);
+    }
+
+    @Test
+    public void snapshotImportWithScheduledBackupEnabledQueuesBackupJobImmediately() throws Exception {
+        CachedAppContext.forgetWithPrefs();
+        Context context = ApplicationProvider.getApplicationContext();
+        WorkDatabase db = installTestWorkManager(context);
+        try {
+            Prefs.BackupRestore.setScheduledAutoBackupEnabled(false);
+            byte[] bundle = bundleWithPrefEntry("preferences.xml",
+                    "<map>"
+                            + "<boolean name=\"backup_schedule_enabled\" value=\"true\" />"
+                            + "<int name=\"backup_schedule_hour\" value=\"3\" />"
+                            + "<int name=\"backup_schedule_minute\" value=\"15\" />"
+                            + "</map>");
+
+            SnapshotBundle.ImportResult result = SnapshotBundle.readFrom(context,
+                    new ByteArrayInputStream(bundle), prefsOnlyOptions(true));
+
+            assertEquals(1, result.prefsRestored);
+            assertTrue(Prefs.BackupRestore.isScheduledAutoBackupEnabled());
+            List<WorkInfo> infos = WorkManager.getInstance(context)
+                    .getWorkInfosForUniqueWork(AutoBackupScheduler.UNIQUE_WORK_NAME)
+                    .get(5, TimeUnit.SECONDS);
+            long enqueuedCount = infos.stream().filter(w -> w.getState() == WorkInfo.State.ENQUEUED).count();
+            assertEquals("Expected exactly one queued scheduled backup job after import", 1L, enqueuedCount);
+            assertTrue("WorkManager next run time should be positive when scheduled",
+                    AutoBackupScheduler.queryNextScheduledRunTimeMillis(context) > 0);
+        } finally {
+            Prefs.BackupRestore.setScheduledAutoBackupEnabled(false);
+            WorkManagerImpl.setDelegate(null);
+            db.close();
+            CachedAppContext.forgetWithPrefs();
+        }
+    }
+
+    @Test
+    public void snapshotImportWithTimedRoutineSchedulesAndReplacesWithoutRestart() throws Exception {
+        Context context = ApplicationProvider.getApplicationContext();
+        WorkDatabase db = installTestWorkManager(context);
+        try {
+            ProfileTrigger trigger = new ProfileTrigger.Builder("profile-1", ProfileTrigger.TYPE_TIME_OF_DAY)
+                    .id("routine-nightly")
+                    .timeOfDay(4, 30)
+                    .enabled(true)
+                    .createdAt(1_700_000_000_000L)
+                    .build();
+            String triggersJson = new JSONArray().put(trigger.toJson()).toString();
+            String escapedJson = triggersJson.replace("&", "&amp;")
+                    .replace("<", "&lt;")
+                    .replace(">", "&gt;")
+                    .replace("\"", "&quot;");
+            byte[] bundle = bundleWithPrefEntry("profile_triggers.xml",
+                    "<map><int name=\"_schema\" value=\"1\" />"
+                            + "<string name=\"triggers\">" + escapedJson + "</string></map>");
+
+            SnapshotBundle.readFrom(context, new ByteArrayInputStream(bundle), prefsOnlyOptions(false));
+
+            List<WorkInfo> infos = WorkManager.getInstance(context)
+                    .getWorkInfosByTag(RoutineScheduler.WORK_TAG)
+                    .get(5, TimeUnit.SECONDS);
+            long enqueuedCount = infos.stream().filter(w -> w.getState() == WorkInfo.State.ENQUEUED).count();
+            assertEquals("Expected imported timed routine to be enqueued immediately", 1L, enqueuedCount);
+
+            // Replace import with empty triggers cancels the previously scheduled routine.
+            byte[] emptyBundle = bundleWithPrefEntry("profile_triggers.xml",
+                    "<map><int name=\"_schema\" value=\"1\" /><string name=\"triggers\">[]</string></map>");
+            SnapshotBundle.readFrom(context, new ByteArrayInputStream(emptyBundle), prefsOnlyOptions(false));
+
+            List<WorkInfo> afterReplace = WorkManager.getInstance(context)
+                    .getWorkInfosByTag(RoutineScheduler.WORK_TAG)
+                    .get(5, TimeUnit.SECONDS);
+            assertTrue("Replace import removing a routine must cancel its stale job",
+                    afterReplace.stream().allMatch(w -> w.getState().isFinished()));
+        } finally {
+            new ProfileTriggerStore(context).remove("routine-nightly");
+            WorkManagerImpl.setDelegate(null);
+            db.close();
+        }
+    }
+
+    @Test
+    public void ensureScheduledIfEnabledQueuesMissingJobAtStartup() throws Exception {
+        CachedAppContext.forgetWithPrefs();
+        Context context = ApplicationProvider.getApplicationContext();
+        WorkDatabase db = installTestWorkManager(context);
+        try {
+            Prefs.BackupRestore.setScheduledAutoBackupEnabled(true);
+            assertEquals(AutoBackupScheduler.NEXT_RUN_NOT_SCHEDULED,
+                    AutoBackupScheduler.queryNextScheduledRunTimeMillis(context));
+
+            AutoBackupScheduler.ensureScheduledIfEnabled(context);
+
+            List<WorkInfo> infos = WorkManager.getInstance(context)
+                    .getWorkInfosForUniqueWork(AutoBackupScheduler.UNIQUE_WORK_NAME)
+                    .get(5, TimeUnit.SECONDS);
+            long enqueuedCount = infos.stream().filter(w -> w.getState() == WorkInfo.State.ENQUEUED).count();
+            assertEquals("Startup check must queue missing scheduled backup job", 1L, enqueuedCount);
+            assertTrue(AutoBackupScheduler.queryNextScheduledRunTimeMillis(context) > 0);
+        } finally {
+            Prefs.BackupRestore.setScheduledAutoBackupEnabled(false);
+            WorkManagerImpl.setDelegate(null);
+            db.close();
+            CachedAppContext.forgetWithPrefs();
+        }
+    }
+
+    @NonNull
+    private static WorkDatabase installTestWorkManager(@NonNull Context context) {
+        Executor direct = Runnable::run;
+        SerialExecutorImpl serial = new SerialExecutorImpl(direct);
+        TaskExecutor taskExecutor = new TaskExecutor() {
+            @NonNull
+            @Override
+            public Executor getMainThreadExecutor() {
+                return direct;
+            }
+
+            @NonNull
+            @Override
+            public SerialExecutor getSerialTaskExecutor() {
+                return serial;
+            }
+        };
+        Configuration configuration = new Configuration.Builder()
+                .setExecutor(direct)
+                .setTaskExecutor(direct)
+                .build();
+        WorkDatabase db = Room.inMemoryDatabaseBuilder(context, WorkDatabase.class)
+                .allowMainThreadQueries()
+                .build();
+        Scheduler noopScheduler = new Scheduler() {
+            @Override
+            public void schedule(@NonNull WorkSpec... workSpecs) {
+            }
+
+            @Override
+            public void cancel(@NonNull String workSpecId) {
+            }
+
+            @Override
+            public boolean hasLimitedSchedulingSlots() {
+                return false;
+            }
+        };
+        Trackers trackers = new Trackers(context, taskExecutor);
+        Processor processor = new Processor(context, configuration, taskExecutor, db);
+        WorkManagerImpl wm = WorkManagerImplExtKt.createWorkManager(context, configuration,
+                taskExecutor, db, trackers, processor, WorkManagerImplExtKt.schedulers(noopScheduler));
+        WorkManagerImpl.setDelegate(wm);
+        return db;
     }
 }

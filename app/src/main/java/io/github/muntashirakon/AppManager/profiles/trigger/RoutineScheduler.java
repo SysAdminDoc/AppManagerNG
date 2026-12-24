@@ -9,13 +9,16 @@ import android.text.format.DateUtils;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
+import androidx.annotation.WorkerThread;
 import androidx.work.Constraints;
 import androidx.work.Data;
 import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
+import androidx.work.Operation;
 import androidx.work.PeriodicWorkRequest;
+import androidx.work.WorkInfo;
 import androidx.work.WorkManager;
 
 import org.json.JSONArray;
@@ -25,13 +28,16 @@ import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.self.PackageEventSync;
 
 public final class RoutineScheduler {
@@ -39,6 +45,7 @@ public final class RoutineScheduler {
     public static final long DAILY_INTERVAL_MILLIS = TimeUnit.DAYS.toMillis(1);
     public static final long MIN_PERIODIC_INTERVAL_MILLIS = PeriodicWorkRequest.MIN_PERIODIC_INTERVAL_MILLIS;
 
+    private static final String TAG = RoutineScheduler.class.getSimpleName();
     private static final String UNIQUE_WORK_PREFIX = "routine_trigger_";
     private static final String PREFS_NAME = "profile_trigger_runs";
     private static final String KEY_LAST_RUN_PREFIX = "last_run_";
@@ -55,6 +62,98 @@ public final class RoutineScheduler {
         ProfileTriggerStore store = new ProfileTriggerStore(context);
         for (ProfileTrigger trigger : store.all()) {
             scheduleOrCancel(context, trigger);
+        }
+    }
+
+    /**
+     * Reconciles every stored routine with WorkManager and waits until all enqueue/cancel
+     * operations have persisted. Also cancels stale routine jobs removed by a replace import.
+     */
+    @WorkerThread
+    public static void applyAllSync(@NonNull Context context) {
+        WorkManager wm = getWorkManager(context);
+        if (wm == null) {
+            return;
+        }
+        ProfileTriggerStore store = new ProfileTriggerStore(context);
+        List<ProfileTrigger> triggers = store.all();
+        Set<String> enabledPeriodicTags = new HashSet<>();
+        boolean hasPackageEventTrigger = false;
+        for (ProfileTrigger trigger : triggers) {
+            if (isPackageEventTrigger(trigger.type)) {
+                hasPackageEventTrigger = true;
+            } else if (trigger.enabled && trigger.type != ProfileTrigger.TYPE_ON_BOOT) {
+                enabledPeriodicTags.add(workTagForTrigger(trigger.id));
+            }
+        }
+        try {
+            List<WorkInfo> existing = wm.getWorkInfosByTag(WORK_TAG).get();
+            for (WorkInfo info : existing) {
+                if (info.getState().isFinished()) {
+                    continue;
+                }
+                boolean keep = false;
+                for (String tag : info.getTags()) {
+                    if (enabledPeriodicTags.contains(tag)) {
+                        keep = true;
+                        break;
+                    }
+                }
+                if (!keep) {
+                    awaitOperation(wm.cancelWorkById(info.getId()));
+                }
+            }
+        } catch (ExecutionException e) {
+            Log.w(TAG, "Couldn't inspect routine work state during reconciliation", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        for (ProfileTrigger trigger : triggers) {
+            if (trigger.type == ProfileTrigger.TYPE_ON_BOOT || isPackageEventTrigger(trigger.type)) {
+                if (!trigger.enabled) {
+                    awaitOperation(wm.cancelUniqueWork(uniqueWorkName(trigger.id)));
+                }
+                continue;
+            }
+            if (trigger.enabled) {
+                ExistingPeriodicWorkPolicy policy = hasActiveWork(wm, uniqueWorkName(trigger.id))
+                        ? ExistingPeriodicWorkPolicy.UPDATE
+                        : ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE;
+                awaitOperation(enqueueInternal(wm, trigger, policy));
+            } else {
+                awaitOperation(wm.cancelUniqueWork(uniqueWorkName(trigger.id)));
+            }
+        }
+        if (hasPackageEventTrigger) {
+            PackageEventSync.scheduleOrCancel(context);
+        }
+    }
+
+    /**
+     * Queues any enabled timed/constraint routine whose periodic WorkManager job is missing.
+     */
+    @WorkerThread
+    public static void ensureScheduledIfEnabled(@NonNull Context context) {
+        ProfileTriggerStore store = new ProfileTriggerStore(context);
+        List<ProfileTrigger> triggers = store.all();
+        if (triggers.isEmpty()) {
+            return;
+        }
+        WorkManager wm = null;
+        for (ProfileTrigger trigger : triggers) {
+            if (!trigger.enabled || trigger.type == ProfileTrigger.TYPE_ON_BOOT
+                    || isPackageEventTrigger(trigger.type)) {
+                continue;
+            }
+            if (wm == null) {
+                wm = getWorkManager(context);
+                if (wm == null) {
+                    return;
+                }
+            }
+            if (!hasActiveWork(wm, uniqueWorkName(trigger.id))) {
+                awaitOperation(enqueueInternal(wm, trigger, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE));
+            }
         }
     }
 
@@ -100,6 +199,17 @@ public final class RoutineScheduler {
         if (trigger.type == ProfileTrigger.TYPE_ON_BOOT || isPackageEventTrigger(trigger.type)) {
             return;
         }
+        WorkManager wm = getWorkManager(context);
+        if (wm == null) {
+            return;
+        }
+        enqueueInternal(wm, trigger, policy);
+    }
+
+    @NonNull
+    private static Operation enqueueInternal(@NonNull WorkManager wm,
+                                             @NonNull ProfileTrigger trigger,
+                                             @NonNull ExistingPeriodicWorkPolicy policy) {
         PeriodicWorkRequest request = new PeriodicWorkRequest.Builder(
                 RoutineWorker.class, getRepeatIntervalMillis(trigger), TimeUnit.MILLISECONDS)
                 .setInitialDelay(getInitialDelayMillis(trigger, System.currentTimeMillis()), TimeUnit.MILLISECONDS)
@@ -108,8 +218,43 @@ public final class RoutineScheduler {
                 .addTag(WORK_TAG)
                 .addTag(workTagForTrigger(trigger.id))
                 .build();
-        WorkManager.getInstance(context.getApplicationContext()).enqueueUniquePeriodicWork(
-                uniqueWorkName(trigger.id), policy, request);
+        return wm.enqueueUniquePeriodicWork(uniqueWorkName(trigger.id), policy, request);
+    }
+
+    @Nullable
+    private static WorkManager getWorkManager(@NonNull Context context) {
+        try {
+            return WorkManager.getInstance(context.getApplicationContext());
+        } catch (IllegalStateException e) {
+            Log.w(TAG, "WorkManager is unavailable for routines.", e);
+            return null;
+        }
+    }
+
+    private static boolean hasActiveWork(@NonNull WorkManager wm, @NonNull String uniqueWorkName) {
+        try {
+            List<WorkInfo> infos = wm.getWorkInfosForUniqueWork(uniqueWorkName).get();
+            for (WorkInfo info : infos) {
+                if (!info.getState().isFinished()) {
+                    return true;
+                }
+            }
+        } catch (ExecutionException e) {
+            Log.w(TAG, "Couldn't inspect routine work state", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return false;
+    }
+
+    private static void awaitOperation(@NonNull Operation op) {
+        try {
+            op.getResult().get();
+        } catch (ExecutionException e) {
+            Log.w(TAG, "Routine WorkManager operation failed", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     public static void enqueueBootTriggers(@NonNull Context context) {

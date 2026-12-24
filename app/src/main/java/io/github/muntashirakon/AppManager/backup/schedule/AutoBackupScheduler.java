@@ -8,12 +8,14 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.annotation.VisibleForTesting;
+import androidx.annotation.WorkerThread;
 import androidx.work.BackoffPolicy;
 import androidx.work.Constraints;
 import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
+import androidx.work.Operation;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkInfo;
 import androidx.work.WorkManager;
@@ -60,6 +62,8 @@ public final class AutoBackupScheduler {
     public static final int NETWORK_NOT_REQUIRED = 0;
     public static final int NETWORK_CONNECTED = 1;
     public static final int NETWORK_UNMETERED = 2;
+    public static final long NEXT_RUN_NOT_SCHEDULED = -1L;
+    public static final long NEXT_RUN_UNKNOWN = Long.MIN_VALUE;
 
     @VisibleForTesting
     static final long CATCH_UP_BACKOFF_MINUTES = 15;
@@ -82,6 +86,88 @@ public final class AutoBackupScheduler {
         }
     }
 
+    /**
+     * Reconciles the periodic backup job with current preferences and waits until WorkManager
+     * has persisted the enqueue or cancel operation.
+     */
+    @WorkerThread
+    public static void scheduleOrCancelSync(@NonNull Context context) {
+        WorkManager wm = getWorkManager(context);
+        if (wm == null) {
+            return;
+        }
+        if (Prefs.BackupRestore.isScheduledAutoBackupEnabled()) {
+            ExistingPeriodicWorkPolicy policy = hasActiveScheduledWork(wm)
+                    ? ExistingPeriodicWorkPolicy.UPDATE
+                    : ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE;
+            awaitOperation(enqueueInternal(context, wm, policy));
+        } else {
+            for (Operation op : cancelInternal(context, wm)) {
+                awaitOperation(op);
+            }
+        }
+    }
+
+    /**
+     * Queues the periodic backup job when scheduled backups are enabled in preferences but
+     * WorkManager currently holds no active job for it (for example after restoring prefs or
+     * if WorkManager's database was reset).
+     */
+    @WorkerThread
+    public static void ensureScheduledIfEnabled(@NonNull Context context) {
+        if (!Prefs.BackupRestore.isScheduledAutoBackupEnabled()) {
+            return;
+        }
+        WorkManager wm = getWorkManager(context);
+        if (wm == null || hasActiveScheduledWork(wm)) {
+            return;
+        }
+        awaitOperation(enqueueInternal(context, wm, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE));
+    }
+
+    /**
+     * Returns the next scheduled run time from WorkManager when an active periodic job exists,
+     * {@link #NEXT_RUN_NOT_SCHEDULED} when scheduled backups are disabled or no active job is
+     * queued, or {@link #NEXT_RUN_UNKNOWN} when WorkManager cannot be queried.
+     */
+    @WorkerThread
+    public static long queryNextScheduledRunTimeMillis(@NonNull Context context) {
+        if (!Prefs.BackupRestore.isScheduledAutoBackupEnabled()) {
+            return NEXT_RUN_NOT_SCHEDULED;
+        }
+        WorkManager wm = getWorkManager(context);
+        if (wm == null) {
+            return NEXT_RUN_UNKNOWN;
+        }
+        try {
+            List<WorkInfo> infos = wm.getWorkInfosForUniqueWork(UNIQUE_WORK_NAME).get();
+            WorkInfo active = null;
+            for (WorkInfo info : infos) {
+                if (!info.getState().isFinished()) {
+                    active = info;
+                    break;
+                }
+            }
+            if (active == null) {
+                return NEXT_RUN_NOT_SCHEDULED;
+            }
+            long next = active.getNextScheduleTimeMillis();
+            if (next > 0 && next != Long.MAX_VALUE) {
+                return next;
+            }
+            return computeNextRunTimeMillis(
+                    Prefs.BackupRestore.getScheduledBackupHour(),
+                    Prefs.BackupRestore.getScheduledBackupMinute(),
+                    System.currentTimeMillis());
+        } catch (ExecutionException e) {
+            Log.w(TAG, "Couldn't query scheduled backup state", e);
+            return NEXT_RUN_UNKNOWN;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return NEXT_RUN_UNKNOWN;
+        }
+    }
+
     public static void schedule(@NonNull Context context) {
         enqueue(context, ExistingPeriodicWorkPolicy.UPDATE);
     }
@@ -97,6 +183,17 @@ public final class AutoBackupScheduler {
     }
 
     private static void enqueue(@NonNull Context context, @NonNull ExistingPeriodicWorkPolicy policy) {
+        WorkManager wm = getWorkManager(context);
+        if (wm == null) {
+            return;
+        }
+        enqueueInternal(context, wm, policy);
+    }
+
+    @NonNull
+    private static Operation enqueueInternal(@NonNull Context context,
+                                             @NonNull WorkManager wm,
+                                             @NonNull ExistingPeriodicWorkPolicy policy) {
         int hour = Prefs.BackupRestore.getScheduledBackupHour();
         int minute = Prefs.BackupRestore.getScheduledBackupMinute();
         PeriodicWorkRequest request = new PeriodicWorkRequest.Builder(
@@ -108,24 +205,70 @@ public final class AutoBackupScheduler {
                         Prefs.BackupRestore.getScheduledBackupNetworkType()))
                 .addTag(WORK_TAG)
                 .build();
-        WorkManager.getInstance(context.getApplicationContext())
-                .enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, policy, request);
+        Operation op = wm.enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, policy, request);
         refreshCatchUpRun(context);
+        return op;
     }
 
     public static void cancel(@NonNull Context context) {
+        WorkManager wm = getWorkManager(context);
+        if (wm == null) {
+            return;
+        }
+        cancelInternal(context, wm);
+    }
+
+    @NonNull
+    private static List<Operation> cancelInternal(@NonNull Context context, @NonNull WorkManager wm) {
         // Disabling the schedule should stop ALL scheduled-backup activity, including
         // a pending/queued "Run now" one-shot enqueued under a separate work name —
         // otherwise toggling the feature off leaves an in-flight manual run to back
         // up every due package after the user explicitly disabled it.
-        WorkManager wm = WorkManager.getInstance(context.getApplicationContext());
-        wm.cancelUniqueWork(UNIQUE_WORK_NAME);
-        wm.cancelUniqueWork(MANUAL_WORK_NAME);
-        wm.cancelUniqueWork(CATCH_UP_WORK_NAME);
+        ArrayList<Operation> ops = new ArrayList<>(3);
+        ops.add(wm.cancelUniqueWork(UNIQUE_WORK_NAME));
+        ops.add(wm.cancelUniqueWork(MANUAL_WORK_NAME));
+        ops.add(wm.cancelUniqueWork(CATCH_UP_WORK_NAME));
         if (context.getString(R.string.auto_backup_result_waiting_for_network)
                 .equals(Prefs.BackupRestore.getScheduledBackupLastResult())) {
             // Nothing waits any more
             Prefs.BackupRestore.setScheduledBackupLastResult(context.getString(R.string.auto_backup_result_disabled));
+        }
+        return ops;
+    }
+
+    @Nullable
+    private static WorkManager getWorkManager(@NonNull Context context) {
+        try {
+            return WorkManager.getInstance(context.getApplicationContext());
+        } catch (IllegalStateException e) {
+            Log.w(TAG, "WorkManager is unavailable for scheduled backups.", e);
+            return null;
+        }
+    }
+
+    private static boolean hasActiveScheduledWork(@NonNull WorkManager wm) {
+        try {
+            List<WorkInfo> infos = wm.getWorkInfosForUniqueWork(UNIQUE_WORK_NAME).get();
+            for (WorkInfo info : infos) {
+                if (!info.getState().isFinished()) {
+                    return true;
+                }
+            }
+        } catch (ExecutionException e) {
+            Log.w(TAG, "Couldn't inspect scheduled backup work state", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return false;
+    }
+
+    private static void awaitOperation(@NonNull Operation op) {
+        try {
+            op.getResult().get();
+        } catch (ExecutionException e) {
+            Log.w(TAG, "Scheduled backup WorkManager operation failed", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

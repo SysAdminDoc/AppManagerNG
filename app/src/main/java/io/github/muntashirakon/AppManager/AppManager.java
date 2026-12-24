@@ -2,6 +2,7 @@
 
 package io.github.muntashirakon.AppManager;
 
+import android.annotation.SuppressLint;
 import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
@@ -29,6 +30,7 @@ import dalvik.system.ZipPathValidator;
 import io.github.muntashirakon.AppManager.apk.behavior.AutoFreezeOnLockReceiver;
 import io.github.muntashirakon.AppManager.apk.installer.PackageInstallerService;
 import io.github.muntashirakon.AppManager.backup.BackupDestinationGrants;
+import io.github.muntashirakon.AppManager.backup.schedule.AutoBackupScheduler;
 import io.github.muntashirakon.AppManager.compat.ProcessCompat;
 import io.github.muntashirakon.AppManager.debloat.DebloatDefinitionsUpdater;
 import io.github.muntashirakon.AppManager.history.ops.OpHistoryPruneScheduler;
@@ -38,6 +40,7 @@ import io.github.muntashirakon.AppManager.logcat.helper.WidgetHelper;
 import io.github.muntashirakon.AppManager.misc.AMExceptionHandler;
 import io.github.muntashirakon.AppManager.misc.ProfilingTriggerHelper;
 import io.github.muntashirakon.AppManager.oneclickops.ClearCacheAppWidget;
+import io.github.muntashirakon.AppManager.profiles.trigger.RoutineScheduler;
 import io.github.muntashirakon.AppManager.scanner.TrackerDatabaseFreshnessChecker;
 import io.github.muntashirakon.AppManager.self.DeferredLogAccess;
 import io.github.muntashirakon.AppManager.self.FailedScheduleRevival;
@@ -100,14 +103,14 @@ public class AppManager extends Application {
         ProfilingTriggerHelper.registerTriggersIfSupported(this);
         if (mainProcess) {
             if (Utils.isRoboUnitTest()) {
-                DebloatDefinitionsUpdater.scheduleUpdateIfAllowed(this);
-                TrackerDatabaseFreshnessChecker.scheduleCheckIfAllowed(this);
-                OpHistoryPruneScheduler.scheduleOrCancel(this);
+                reconcileStartupSchedulesForTest();
             } else {
                 ThreadUtils.postOnBackgroundThread(() -> {
                     DebloatDefinitionsUpdater.scheduleUpdateIfAllowed(this);
                     TrackerDatabaseFreshnessChecker.scheduleCheckIfAllowed(this);
                     OpHistoryPruneScheduler.scheduleOrCancel(this);
+                    AutoBackupScheduler.ensureScheduledIfEnabled(this);
+                    RoutineScheduler.ensureScheduledIfEnabled(this);
                 });
             }
             ThreadUtils.postOnBackgroundThread(() -> PackageInstallerService.cleanupStaleInstallSessions(this));
@@ -120,6 +123,15 @@ public class AppManager extends Application {
                 ThreadUtils.postOnBackgroundThread(() -> FailedScheduleRevival.reviveFailedSchedules(this));
             }
         }
+    }
+
+    @SuppressLint("WrongThread")
+    private void reconcileStartupSchedulesForTest() {
+        DebloatDefinitionsUpdater.scheduleUpdateIfAllowed(this);
+        TrackerDatabaseFreshnessChecker.scheduleCheckIfAllowed(this);
+        OpHistoryPruneScheduler.scheduleOrCancel(this);
+        AutoBackupScheduler.ensureScheduledIfEnabled(this);
+        RoutineScheduler.ensureScheduledIfEnabled(this);
     }
 
     @VisibleForTesting
