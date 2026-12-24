@@ -38,6 +38,11 @@
         app:showAsAction="never" />
 
     <item
+        android:id="@+id/action_encoding"
+        android:title="@string/editor_encoding"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/action_diff"
         android:title="@string/editor_show_changes"
         app:showAsAction="never" />

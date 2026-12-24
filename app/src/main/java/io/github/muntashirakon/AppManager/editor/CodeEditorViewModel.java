@@ -43,6 +43,12 @@ import java.io.Reader;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CharsetEncoder;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -51,6 +57,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Future;
+
+import io.github.muntashirakon.AppManager.R;
 
 import io.github.muntashirakon.AppManager.apk.parser.AndroidBinXmlDecoder;
 import io.github.muntashirakon.AppManager.apk.parser.AndroidBinXmlEncoder;
@@ -69,7 +77,6 @@ import io.github.muntashirakon.io.Paths;
 import io.github.muntashirakon.io.fs.VirtualFileSystem;
 import io.github.muntashirakon.lifecycle.SingleLiveEvent;
 import io.github.rosemoe.sora.text.Content;
-import io.github.rosemoe.sora.text.ContentIO;
 
 public class CodeEditorViewModel extends AndroidViewModel {
     public static final String TAG = CodeEditorViewModel.class.getSimpleName();
@@ -109,6 +116,26 @@ public class CodeEditorViewModel extends AndroidViewModel {
     @VisibleForTesting
     static final int MAX_FILE_BYTES = 16 * 1024 * 1024;
 
+    private static final byte[] EMPTY_BOM = new byte[0];
+    private static final byte[] BOM_UTF_8 = new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
+    private static final byte[] BOM_UTF_16LE = new byte[]{(byte) 0xFF, (byte) 0xFE};
+    private static final byte[] BOM_UTF_16BE = new byte[]{(byte) 0xFE, (byte) 0xFF};
+    private static final byte[] BOM_UTF_32LE = new byte[]{(byte) 0xFF, (byte) 0xFE, 0x00, 0x00};
+    private static final byte[] BOM_UTF_32BE = new byte[]{0x00, 0x00, (byte) 0xFE, (byte) 0xFF};
+
+    private static final String[] SUPPORTED_CHARSET_NAMES = {
+            "UTF-8",
+            "UTF-16LE",
+            "UTF-16BE",
+            "windows-1251",
+            "windows-1252",
+            "ISO-8859-1",
+            "Shift_JIS",
+            "GB18030",
+            "EUC-KR",
+            "KOI8-R",
+    };
+
     @Nullable
     private volatile String mOriginalContent;
     @Nullable
@@ -117,6 +144,13 @@ public class CodeEditorViewModel extends AndroidViewModel {
     private boolean mCanGenerateJava;
     @XmlType
     private int mXmlType = XML_TYPE_NONE;
+    @NonNull
+    private volatile Charset mCharset = StandardCharsets.UTF_8;
+    @Nullable
+    private volatile Charset mPickedCharset;
+    @NonNull
+    private volatile byte[] mOriginalBom = EMPTY_BOM;
+    private volatile boolean mDecodedCleanly = true;
     @Nullable
     private Path mSourceFile;
     private CodeEditorFragment.Options mOptions;
@@ -127,6 +161,7 @@ public class CodeEditorViewModel extends AndroidViewModel {
 
     private final FileCache mFileCache = new FileCache();
     private final MutableLiveData<Content> mContentLiveData = new MutableLiveData<>();
+    private final SingleLiveEvent<String> mEncodingWarningLiveData = new SingleLiveEvent<>();
     // Only for smali
     private final SingleLiveEvent<Uri> mJavaFileLiveData = new SingleLiveEvent<>();
     // An event, not state: a view made again (rotation, back from the Java view) must not take an old
@@ -196,6 +231,42 @@ public class CodeEditorViewModel extends AndroidViewModel {
         return mContentLiveData;
     }
 
+    public LiveData<String> getEncodingWarningLiveData() {
+        return mEncodingWarningLiveData;
+    }
+
+    @NonNull
+    public Charset getCharset() {
+        return mCharset;
+    }
+
+    public boolean isDecodedCleanly() {
+        return mDecodedCleanly;
+    }
+
+    public boolean canChangeEncoding() {
+        return mSourceFile != null && mXmlType == XML_TYPE_NONE;
+    }
+
+    @NonNull
+    public static List<Charset> getSupportedCharsets() {
+        List<Charset> charsets = new ArrayList<>(SUPPORTED_CHARSET_NAMES.length);
+        for (String name : SUPPORTED_CHARSET_NAMES) {
+            if (Charset.isSupported(name)) {
+                Charset cs = Charset.forName(name);
+                if (!charsets.contains(cs)) {
+                    charsets.add(cs);
+                }
+            }
+        }
+        return Collections.unmodifiableList(charsets);
+    }
+
+    public void reopenWithCharset(@NonNull Charset charset) {
+        mPickedCharset = charset;
+        loadFileContentIfAvailable();
+    }
+
     public LiveData<Uri> getJavaFileLiveData() {
         return mJavaFileLiveData;
     }
@@ -215,6 +286,12 @@ public class CodeEditorViewModel extends AndroidViewModel {
         if (!sameFile || !mLanguagePicked) {
             mLanguage = extensionLanguage;
             mLanguagePicked = false;
+        }
+        if (!sameFile) {
+            mPickedCharset = null;
+            mCharset = StandardCharsets.UTF_8;
+            mOriginalBom = EMPTY_BOM;
+            mDecodedCleanly = true;
         }
         mCanGenerateJava = options.javaSmaliToggle || "smali".equals(extensionLanguage);
     }
@@ -250,6 +327,9 @@ public class CodeEditorViewModel extends AndroidViewModel {
         if (mSourceFile == null) {
             // A new document starts empty. The editor types into this text, so the view model holds
             // it for a view made again after a rotation, as it does a file's.
+            mCharset = StandardCharsets.UTF_8;
+            mOriginalBom = EMPTY_BOM;
+            mDecodedCleanly = true;
             mOriginalContent = "";
             mContentLiveData.postValue(new Content());
             return;
@@ -257,6 +337,7 @@ public class CodeEditorViewModel extends AndroidViewModel {
         if (mContentLoaderResult != null) {
             mContentLoaderResult.cancel(true);
         }
+        Charset requestedCharset = mPickedCharset;
         mContentLoaderResult = ThreadUtils.postOnBackgroundThread(() -> {
             mLastLoadError = null;
             Content content = null;
@@ -276,6 +357,9 @@ public class CodeEditorViewModel extends AndroidViewModel {
                         int compileSdk = resolveApkCompileSdk(mSourceFile);
                         content = new Content(AndroidBinXmlDecoder.decode(ByteBuffer.wrap(bytes), compileSdk));
                         mXmlType = XML_TYPE_AXML;
+                        mCharset = StandardCharsets.UTF_8;
+                        mOriginalBom = EMPTY_BOM;
+                        mDecodedCleanly = true;
                     } else if (Xml.isBinaryXml(buffer)) {
                         binaryXmlDetected = true;
                         // ABX (Android Binary XML) decoding is enabled for viewing.
@@ -283,6 +367,9 @@ public class CodeEditorViewModel extends AndroidViewModel {
                         // (typed attributes like int/boolean become strings). See copyXml().
                         content = new Content(getXmlFromAbx(bytes));
                         mXmlType = XML_TYPE_ABX;
+                        mCharset = StandardCharsets.UTF_8;
+                        mOriginalBom = EMPTY_BOM;
+                        mDecodedCleanly = true;
                     }
                 } catch (IOException | RuntimeException e) {
                     Log.e(TAG, "Unable to convert XML bytes to plain text.", e);
@@ -292,12 +379,14 @@ public class CodeEditorViewModel extends AndroidViewModel {
                 }
             }
             if (content == null && !binaryXmlDetected) {
-                try (InputStream is = new ByteArrayInputStream(bytes)) {
-                    content = ContentIO.createFrom(is);
-                    mXmlType = XML_TYPE_NONE;
-                } catch (IOException e) {
-                    Log.e(TAG, "Could not read file %s", e, mSourceFile);
-                    mLastLoadError = e.getMessage();
+                DecodedText decoded = decodeBytes(bytes, requestedCharset);
+                mXmlType = XML_TYPE_NONE;
+                mCharset = decoded.charset;
+                mOriginalBom = decoded.bom;
+                mDecodedCleanly = decoded.decodedCleanly;
+                content = new Content(decoded.text);
+                if (!decoded.decodedCleanly) {
+                    mEncodingWarningLiveData.postValue(decoded.charset.displayName());
                 }
             }
             if (content != null) {
@@ -325,27 +414,43 @@ public class CodeEditorViewModel extends AndroidViewModel {
         String text = content.toString();
         int xmlType = mXmlType;
         Path sourceFile = mSourceFile;
-        ThreadUtils.postOnBackgroundThread(() -> saveFileOnWorker(text, xmlType, sourceFile, alternativeFile));
+        Charset charset = mCharset;
+        byte[] bom = mOriginalBom;
+        boolean decodedCleanly = mDecodedCleanly;
+        ThreadUtils.postOnBackgroundThread(() -> saveFileOnWorker(
+                text, xmlType, sourceFile, alternativeFile, charset, bom, decodedCleanly));
     }
 
     public void saveFileToUri(@NonNull Content content, @Nullable Uri alternativeUri) {
         String text = content.toString();
         int xmlType = mXmlType;
         Path sourceFile = mSourceFile;
+        Charset charset = mCharset;
+        byte[] bom = mOriginalBom;
+        boolean decodedCleanly = mDecodedCleanly;
         ThreadUtils.postOnBackgroundThread(() -> saveFileOnWorker(
-                text, xmlType, sourceFile, alternativeUri == null ? null : Paths.get(alternativeUri)));
+                text, xmlType, sourceFile, alternativeUri == null ? null : Paths.get(alternativeUri),
+                charset, bom, decodedCleanly));
     }
 
     private void saveFileOnWorker(@NonNull String text, int xmlType, @Nullable Path sourceFile,
-                                  @Nullable Path alternativeFile) {
+                                  @Nullable Path alternativeFile, @NonNull Charset charset,
+                                  @NonNull byte[] bom, boolean decodedCleanly) {
         if (sourceFile == null && alternativeFile == null) {
             mSaveFileLiveData.postValue(SaveResult.failed("there is no file to save to", true));
             return;
         }
         // Important: Alternative file gets the top priority
         Path savingPath = alternativeFile != null ? alternativeFile : sourceFile;
+        boolean overwritingSource = sourceFile != null
+                && (alternativeFile == null || savingPath.getUri().equals(sourceFile.getUri()));
+        if (overwritingSource && xmlType == XML_TYPE_NONE && !decodedCleanly) {
+            mSaveFileLiveData.postValue(SaveResult.failed(
+                    getApplication().getString(R.string.editor_encoding_overwrite_blocked_reason), true));
+            return;
+        }
         try {
-            EditorSaver.save(() -> encode(text, xmlType), new EditorSaver.PathTarget(savingPath), MAX_FILE_BYTES);
+            EditorSaver.save(() -> encode(text, xmlType, charset, bom), new EditorSaver.PathTarget(savingPath), MAX_FILE_BYTES);
             mSaveFileLiveData.postValue(SaveResult.saved(text, savingPath.getUri()));
         } catch (EditorSaver.SaveException e) {
             Log.e(TAG, "Could not save %s (original intact: %b)", e, savingPath, e.originalIntact);
@@ -377,6 +482,13 @@ public class CodeEditorViewModel extends AndroidViewModel {
     @VisibleForTesting
     @NonNull
     static byte[] encode(@NonNull String text, @XmlType int xmlType) throws IOException {
+        return encode(text, xmlType, StandardCharsets.UTF_8, EMPTY_BOM);
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static byte[] encode(@NonNull String text, @XmlType int xmlType, @NonNull Charset charset,
+                         @Nullable byte[] bom) throws IOException {
         switch (xmlType) {
             case XML_TYPE_AXML:
                 // ABX attributes retain types that a generic serializer would lose.
@@ -389,9 +501,146 @@ public class CodeEditorViewModel extends AndroidViewModel {
                 return out.toByteArray();
             }
             default:
-            case XML_TYPE_NONE:
-                return text.getBytes(StandardCharsets.UTF_8);
+            case XML_TYPE_NONE: {
+                CharsetEncoder encoder = charset.newEncoder()
+                        .onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT);
+                ByteBuffer encoded = encoder.encode(CharBuffer.wrap(text));
+                byte[] body = new byte[encoded.remaining()];
+                encoded.get(body);
+                if (bom != null && bom.length > 0) {
+                    byte[] result = new byte[bom.length + body.length];
+                    System.arraycopy(bom, 0, result, 0, bom.length);
+                    System.arraycopy(body, 0, result, bom.length, body.length);
+                    return result;
+                }
+                return body;
+            }
         }
+    }
+
+    static final class DecodedText {
+        @NonNull
+        final String text;
+        @NonNull
+        final Charset charset;
+        @NonNull
+        final byte[] bom;
+        final boolean decodedCleanly;
+
+        DecodedText(@NonNull String text, @NonNull Charset charset, @NonNull byte[] bom, boolean decodedCleanly) {
+            this.text = text;
+            this.charset = charset;
+            this.bom = bom;
+            this.decodedCleanly = decodedCleanly;
+        }
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static DecodedText decodeBytes(@NonNull byte[] bytes, @Nullable Charset requestedCharset) {
+        Charset charset;
+        byte[] bom = EMPTY_BOM;
+        if (requestedCharset != null) {
+            charset = requestedCharset;
+            byte[] expectedBom = bomForCharset(requestedCharset);
+            if (expectedBom.length > 0 && startsWith(bytes, expectedBom)) {
+                bom = expectedBom;
+            }
+        } else {
+            BomMatch match = detectBom(bytes);
+            if (match != null) {
+                charset = match.charset;
+                bom = match.bom;
+            } else {
+                charset = StandardCharsets.UTF_8;
+            }
+        }
+        int offset = bom.length;
+        int length = bytes.length - offset;
+        CharsetDecoder strict = charset.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
+        try {
+            String text = strict.decode(ByteBuffer.wrap(bytes, offset, length)).toString();
+            return new DecodedText(text, charset, bom, true);
+        } catch (CharacterCodingException e) {
+            CharsetDecoder lenient = charset.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPLACE)
+                    .onUnmappableCharacter(CodingErrorAction.REPLACE);
+            String text;
+            try {
+                text = lenient.decode(ByteBuffer.wrap(bytes, offset, length)).toString();
+            } catch (CharacterCodingException impossible) {
+                text = new String(bytes, offset, length, charset);
+            }
+            return new DecodedText(text, charset, bom, false);
+        }
+    }
+
+    private static final class BomMatch {
+        @NonNull
+        final Charset charset;
+        @NonNull
+        final byte[] bom;
+
+        BomMatch(@NonNull Charset charset, @NonNull byte[] bom) {
+            this.charset = charset;
+            this.bom = bom;
+        }
+    }
+
+    @Nullable
+    private static BomMatch detectBom(@NonNull byte[] bytes) {
+        if (startsWith(bytes, BOM_UTF_32LE) && Charset.isSupported("UTF-32LE")) {
+            return new BomMatch(Charset.forName("UTF-32LE"), BOM_UTF_32LE);
+        }
+        if (startsWith(bytes, BOM_UTF_32BE) && Charset.isSupported("UTF-32BE")) {
+            return new BomMatch(Charset.forName("UTF-32BE"), BOM_UTF_32BE);
+        }
+        if (startsWith(bytes, BOM_UTF_8)) {
+            return new BomMatch(StandardCharsets.UTF_8, BOM_UTF_8);
+        }
+        if (startsWith(bytes, BOM_UTF_16LE)) {
+            return new BomMatch(StandardCharsets.UTF_16LE, BOM_UTF_16LE);
+        }
+        if (startsWith(bytes, BOM_UTF_16BE)) {
+            return new BomMatch(StandardCharsets.UTF_16BE, BOM_UTF_16BE);
+        }
+        return null;
+    }
+
+    @NonNull
+    private static byte[] bomForCharset(@NonNull Charset charset) {
+        if (StandardCharsets.UTF_8.equals(charset)) {
+            return BOM_UTF_8;
+        }
+        if (StandardCharsets.UTF_16LE.equals(charset)) {
+            return BOM_UTF_16LE;
+        }
+        if (StandardCharsets.UTF_16BE.equals(charset)) {
+            return BOM_UTF_16BE;
+        }
+        String name = charset.name();
+        if ("UTF-32LE".equalsIgnoreCase(name)) {
+            return BOM_UTF_32LE;
+        }
+        if ("UTF-32BE".equalsIgnoreCase(name)) {
+            return BOM_UTF_32BE;
+        }
+        return EMPTY_BOM;
+    }
+
+    private static boolean startsWith(@NonNull byte[] data, @NonNull byte[] prefix) {
+        if (data.length < prefix.length) {
+            return false;
+        }
+        for (int i = 0; i < prefix.length; ++i) {
+            if (data[i] != prefix[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public boolean isReadOnly() {
@@ -401,6 +650,7 @@ public class CodeEditorViewModel extends AndroidViewModel {
     public boolean canWrite() {
         // ABX files are view-only: text→ABX is lossy (typed attrs become strings).
         if (mXmlType == XML_TYPE_ABX) return false;
+        if (!mDecodedCleanly) return false;
         return !isReadOnly() && mSourceFile != null && mSourceFile.canWrite();
     }
 

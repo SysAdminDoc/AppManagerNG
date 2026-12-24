@@ -1187,13 +1187,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
 
 ### P1
 
-- [ ] P1 — Save a text file in the encoding it was opened in (#144)
-  Why: opening a Windows-1251, Latin-1 or UTF-16 file and saving it replaces every byte that isn't valid UTF-8. Changing one letter ruins the file.
-  Evidence: verified in code. `editor/CodeEditorViewModel.java:296` reads through Sora's `ContentIO`, which uses the default charset and replaces what it can't decode, and `:379-393` always writes UTF-8.
-  Touches: `editor/CodeEditorViewModel.java`, `editor/CodeEditorFragment.java`, `editor/EditorSaver.java`, `res/menu/activity_code_editor_actions.xml`, strings, `CodeEditorSaveTest`.
-  Acceptance: WHEN a Windows-1251 file is opened with that encoding, one ASCII letter is changed and it's saved, the app SHALL change only that byte. WHEN a file isn't valid UTF-8 and no encoding was picked, the app SHALL NOT overwrite it. An Encoding menu item SHALL reopen the file in the picked charset, and a byte order mark SHALL survive a save.
-  Complexity: M
-
 - [ ] P1 — Keep each app's last good backup through every cleanup, and list what goes
   Why: retention and "Delete old backups" can remove an app's only backup, or the last one that holds data while a newer APK-only one stays. The one-click version shows no list, count or size, and ignores "Require authentication for app changes".
   Evidence: verified in code. `backup/BackupRetentionPolicy.java:178-213` has no floor and doesn't look at contents. `oneclickops/OneClickOpsActivity.java:299-333` deletes without `ActionAuthGate`, which the other backup deletes call (`:736`), and `strings.xml:885` promises a review list. Neo Backup #792 (3 upvotes) reports the same loss there, and VD-Backup #54 keeps at least one backup.

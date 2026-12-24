@@ -52,6 +52,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -234,6 +235,7 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
     private MenuItem mRedoMenu;
     private MenuItem mJavaSmaliToggleMenu;
     private MenuItem mShareMenu;
+    private MenuItem mEncodingMenu;
     private CodeEditorViewModel mViewModel;
     @Nullable
     private Future<?> mDiffResult;
@@ -581,6 +583,13 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
                 mPendingSaveAs = null;
                 saveAs(pending);
             }
+            updateLiveButtons();
+            updateStartupMenu();
+        });
+        mViewModel.getEncodingWarningLiveData().observe(getViewLifecycleOwner(), charsetName -> {
+            if (charsetName != null) {
+                UIUtils.displayLongToast(R.string.editor_encoding_decode_warning, charsetName);
+            }
         });
         mViewModel.getSaveFileLiveData().observe(getViewLifecycleOwner(), result -> {
             if (result.success) {
@@ -709,6 +718,7 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
         mRedoMenu = null;
         mJavaSmaliToggleMenu = null;
         mShareMenu = null;
+        mEncodingMenu = null;
         super.onDestroyView();
     }
 
@@ -741,6 +751,7 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
         mRedoMenu = menu.findItem(R.id.action_redo);
         mJavaSmaliToggleMenu = menu.findItem(R.id.action_java_smali_toggle);
         mShareMenu = menu.findItem(R.id.action_share);
+        mEncodingMenu = menu.findItem(R.id.action_encoding);
         MenuItem invisibleCharsMenu = menu.findItem(R.id.action_show_invisible_chars);
         if (invisibleCharsMenu != null) {
             invisibleCharsMenu.setChecked(Prefs.Editor.isShowInvisibleCharsEnabled());
@@ -761,6 +772,9 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
                 mEditor.redo();
                 return true;
             }
+        } else if (id == R.id.action_encoding) {
+            showEncodingPicker();
+            return true;
         } else if (id == R.id.action_diff) {
             showDiffDialog();
             return true;
@@ -937,7 +951,7 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
     private void updateLiveButtons() {
         boolean readOnly = mViewModel.isReadOnly();
         if (mSaveMenu != null) {
-            mSaveMenu.setEnabled(mTextModified && !readOnly);
+            mSaveMenu.setEnabled(mTextModified && !readOnly && mViewModel.isDecodedCleanly());
         }
         if (mUndoMenu != null) {
             mUndoMenu.setEnabled(mEditor != null && mEditor.canUndo() && !readOnly);
@@ -976,6 +990,10 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
         }
         if (mShareMenu != null) {
             mShareMenu.setEnabled(mViewModel.isBackedByAFile());
+        }
+        if (mEncodingMenu != null) {
+            mEncodingMenu.setVisible(mViewModel.canChangeEncoding());
+            mEncodingMenu.setEnabled(mViewModel.canChangeEncoding());
         }
         updateJavaDecompileCaveat();
     }
@@ -1164,9 +1182,68 @@ public class CodeEditorFragment extends AndroidFragment implements MenuProvider 
         mSearchResultCount.setText(getResources().getQuantityString(R.plurals.search_results, count, count));
     }
 
+    private void showEncodingPicker() {
+        if (mViewModel == null || !mViewModel.canChangeEncoding()) {
+            return;
+        }
+        List<Charset> charsets = CodeEditorViewModel.getSupportedCharsets();
+        if (charsets.isEmpty()) {
+            return;
+        }
+        Charset current = mViewModel.getCharset();
+        CharSequence[] labels = new CharSequence[charsets.size()];
+        int checkedItem = -1;
+        for (int i = 0; i < charsets.size(); ++i) {
+            Charset cs = charsets.get(i);
+            labels[i] = cs.displayName();
+            if (cs.equals(current)) {
+                checkedItem = i;
+            }
+        }
+        showDialog(new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.editor_encoding_picker_title)
+                .setSingleChoiceItems(labels, checkedItem, (dialog, which) -> {
+                    dialog.dismiss();
+                    Charset picked = charsets.get(which);
+                    if (mTextModified) {
+                        showDialog(new MaterialAlertDialogBuilder(requireContext())
+                                .setTitle(R.string.editor_encoding_picker_title)
+                                .setMessage(getString(R.string.editor_encoding_discard_unsaved_message,
+                                        picked.displayName()))
+                                .setPositiveButton(R.string.discard, (d, w) -> reopenWithCharset(picked))
+                                .setNegativeButton(R.string.cancel, null)
+                                .create());
+                    } else {
+                        reopenWithCharset(picked);
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .create());
+    }
+
+    private void reopenWithCharset(@NonNull Charset charset) {
+        if (mViewModel == null) {
+            return;
+        }
+        mTextModified = false;
+        mTextModifiedBackPressedCallback.setEnabled(false);
+        getActionBar().ifPresent(actionBar -> actionBar.setSubtitle(mOptions.subtitle));
+        showProgressIndicator(true);
+        mViewModel.reopenWithCharset(charset);
+    }
+
     private void saveFile() {
         if (!mViewModel.isBackedByAFile()) {
             launchIntentSaver();
+        } else if (!mViewModel.isDecodedCleanly()) {
+            mViewModel.setExitAfterSave(false);
+            showDialog(new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.editor_encoding_overwrite_blocked_title)
+                    .setMessage(getString(R.string.editor_encoding_overwrite_blocked_message,
+                            mViewModel.getCharset().displayName()))
+                    .setPositiveButton(R.string.editor_encoding, (dialog, which) -> showEncodingPicker())
+                    .setNegativeButton(R.string.cancel, null)
+                    .create());
         } else if (mViewModel.canWrite()) {
             saveFile(mEditor.getText(), null);
         } else {

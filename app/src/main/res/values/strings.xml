@@ -435,6 +435,13 @@
     <string name="saving_failed">Saving failed, try again.</string>
     <string name="editor_save_failed_unchanged">Couldn\'t save the file: <xliff:g id="reason" example="the saved file did not read back as written">%1$s</xliff:g>. The file wasn\'t changed.</string>
     <string name="editor_save_failed_damaged">Couldn\'t save the file: <xliff:g id="reason" example="the saved file did not read back as written">%1$s</xliff:g>. Putting the original back failed too, so the file may be incomplete. Your text is still in the editor.</string>
+    <string name="editor_encoding">Encoding</string>
+    <string name="editor_encoding_picker_title">Reopen with encoding</string>
+    <string name="editor_encoding_discard_unsaved_message">Reopening this file with <xliff:g id="charset" example="Windows-1251">%1$s</xliff:g> will discard your unsaved changes.</string>
+    <string name="editor_encoding_decode_warning">This file is not valid <xliff:g id="charset" example="UTF-8">%1$s</xliff:g>. Overwriting is disabled until you reopen it with the right encoding.</string>
+    <string name="editor_encoding_overwrite_blocked_title">Encoding does not match file</string>
+    <string name="editor_encoding_overwrite_blocked_message">Some bytes could not be decoded as <xliff:g id="charset" example="UTF-8">%1$s</xliff:g>. Saving over the original file would corrupt those bytes. Pick the file\'s encoding to reopen it first.</string>
+    <string name="editor_encoding_overwrite_blocked_reason">the file could not be decoded cleanly in the current encoding</string>
     <string name="string_value">String value</string>
     <string name="long_integer_value">Long integer value</string>
     <string name="integer_value">Integer value</string>
