@@ -327,7 +327,7 @@ class RestoreOp implements Closeable {
 
     void runRestore(@Nullable ProgressHandler progressHandler) throws BackupException {
         try {
-            if (mRequestedFlags.backupData() && mBackupMetadata.keyStore && !mRequestedFlags.skipSignatureCheck()) {
+            if (mRequestedFlags.backupInternalData() && mBackupMetadata.keyStore && !mRequestedFlags.skipSignatureCheck()) {
                 // Check checksum of master key first
                 checkMasterKey();
             }
@@ -340,7 +340,7 @@ class RestoreOp implements Closeable {
             }
             if (mRequestedFlags.backupData()) {
                 restoreData();
-                if (mBackupMetadata.keyStore) {
+                if (mRequestedFlags.backupInternalData() && mBackupMetadata.keyStore) {
                     restoreKeyStore();
                 }
                 incrementProgress(progressHandler);
@@ -442,7 +442,9 @@ class RestoreOp implements Closeable {
         }
         if (mRequestedFlags.backupData()) {
             stageDataFiles(mStaging, skipChecks);
-            if (mBackupMetadata.keyStore && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            if (mRequestedFlags.backupInternalData()
+                    && mBackupMetadata.keyStore
+                    && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                 Path[] keyStoreFiles = mBackupItem.getKeyStoreFiles();
                 if (keyStoreFiles.length == 0) {
                     throw new BackupException("KeyStore files should've existed but they didn't");
@@ -488,7 +490,8 @@ class RestoreOp implements Closeable {
             String dataDir = dataDirs[i];
             boolean isAdb = dataDir.equals(BackupManager.DATA_BACKUP_SPECIAL_ADB);
             boolean isSystem = !isAdb && SystemDataBackup.isSystemDataToken(dataDir);
-            boolean isRestored = isAdb || (isSystem ? mRequestedFlags.backupSystemData()
+            boolean isRestored = isAdb ? mRequestedFlags.backupAdbData()
+                    : (isSystem ? mRequestedFlags.backupSystemData()
                     : isRequestedDataDirectory(dataDir));
             Path[] dataFiles = mBackupItem.getDataFiles(i);
             if (dataFiles.length == 0) {
@@ -496,14 +499,17 @@ class RestoreOp implements Closeable {
                     throw new BackupException("Data restore is requested but there are no data files for index " + i + ".");
                 }
                 if (isAdb) {
-                    throw new BackupException("ADB restore is requested but there are no .ab files.");
+                    if (isRestored) {
+                        throw new BackupException("ADB restore is requested but there are no .ab files.");
+                    }
+                    continue;
                 }
                 if (isRestored) {
                     throw new BackupException("System data restore is requested but there are no data files for index " + i + ".");
                 }
                 continue;
             }
-            if (isAdb && dataFiles.length != 1) {
+            if (isAdb && isRestored && dataFiles.length != 1) {
                 throw new BackupException("ADB restore is requested but there are no .ab files.");
             }
             String failurePrefix = "Data file verification failed for index " + i + ".";
@@ -727,7 +733,7 @@ class RestoreOp implements Closeable {
             throw new BackupException("Data restore is requested but the app isn't installed.");
         }
         boolean hasSystemData = SystemDataBackup.hasSystemDataToken(mBackupMetadata.dataDirs);
-        boolean hasAdbData = hasAdbDataToken(mBackupMetadata.dataDirs);
+        boolean restoreAdbData = mRequestedFlags.backupAdbData() && hasAdbDataToken(mBackupMetadata.dataDirs);
         // The archives were checked when stageInputs() copied them
         StagedDataDirectoryRestore[] stagedDataRestores = null;
         if (!hasSystemData) {
@@ -737,7 +743,7 @@ class RestoreOp implements Closeable {
             // OBB/media-only, and ADB-data restores must not wipe private internal data up front
             // (Android's ADB restore confirmation can be refused or time out), and global
             // system-data restores must never clear the framework package.
-            if (!hasAdbData
+            if (!restoreAdbData
                     && hasStagedInternalDataRestore(stagedDataRestores)
                     && !PackageManagerCompat.clearApplicationUserData(mPackageName, mUserId)) {
                 throw new BackupException("Could not clear app data before committing staged restore for "
@@ -747,7 +753,7 @@ class RestoreOp implements Closeable {
         try {
             // Run ADB restore before committing any companion staged directories (such as OBB or
             // media) so a refused or timed-out Android restore prompt leaves the app untouched.
-            if (hasAdbData) {
+            if (restoreAdbData) {
                 for (int i = 0; i < mBackupMetadata.dataDirs.length; ++i) {
                     if (mBackupMetadata.dataDirs[i].equals(BackupManager.DATA_BACKUP_SPECIAL_ADB)) {
                         restoreAdb(i);

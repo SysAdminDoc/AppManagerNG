@@ -150,6 +150,34 @@ public class RestorePartialDataClearTest {
     }
 
     @Test
+    @org.robolectric.annotation.Config(sdk = android.os.Build.VERSION_CODES.R)
+    public void externalOnlyRestoreWithKeyStoreBackupSkipsMasterKeyAndKeyStoreRestore() throws Exception {
+        String backupId = createBackup(
+                new String[]{INTERNAL_DIR, EXTERNAL_DATA_DIR},
+                new String[]{"internal-from-backup", "external-from-backup"},
+                BackupFlags.BACKUP_INT_DATA | BackupFlags.BACKUP_EXT_DATA,
+                true);
+        Path existingInternalFile = writeLiveFile(INTERNAL_DIR, "session.txt", "live-private-session");
+        List<String> restoredDirs = Collections.synchronizedList(new ArrayList<>());
+        RestoreOp.setDirectoryCommandHook(command -> {
+            if ("chown".equals(command[0])) {
+                restoredDirs.add(command[command.length - 1].replace('\\', '/'));
+            }
+            return true;
+        });
+
+        // Backup has keyStore=true and no keystore archive/master key on host; external-only
+        // restore must not check the master key or attempt to stage/restore KeyStore files.
+        new BackupManager().restore(new RestoreOpOptions(PACKAGE, 0, backupId, BackupFlags.BACKUP_EXT_DATA), null);
+
+        assertEquals(0, ShadowPackageManagerCompat.getClearApplicationUserDataCalls());
+        assertEquals("live-private-session", existingInternalFile.getContentAsString());
+        assertEquals(1, restoredDirs.size());
+        assertEquals("external-from-backup",
+                Paths.get(restoredDirs.get(0)).findFile("payload.txt").getContentAsString());
+    }
+
+    @Test
     public void restoringInternalAndExternalDataStillClearsAppDataBeforeCommit() throws Exception {
         String backupId = createBackup(
                 new String[]{INTERNAL_DIR, EXTERNAL_DATA_DIR},
@@ -202,6 +230,12 @@ public class RestorePartialDataClearTest {
 
     @NonNull
     private String createBackup(@NonNull String[] dataDirs, @NonNull String[] payloads, int flags) throws Exception {
+        return createBackup(dataDirs, payloads, flags, false);
+    }
+
+    @NonNull
+    private String createBackup(@NonNull String[] dataDirs, @NonNull String[] payloads, int flags, boolean keyStore)
+            throws Exception {
         String uuid = "11111111-1111-1111-1111-111111111111";
         Path backupPath = Prefs.Storage.getAppManagerDirectory()
                 .findOrCreateDirectory(BackupItems.BACKUP_DIRECTORY)
@@ -245,7 +279,7 @@ public class RestorePartialDataClearTest {
         meta.put("has_rules", false);
         meta.put("apk_name", "base.apk");
         meta.put("instruction_set", "arm64");
-        meta.put("key_store", false);
+        meta.put("key_store", keyStore);
         meta.put("installer", JSONObject.NULL);
         meta.put("default_roles", new JSONArray());
         meta.put("verification_status", "verified");

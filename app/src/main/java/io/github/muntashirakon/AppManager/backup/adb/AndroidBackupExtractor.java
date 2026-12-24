@@ -73,7 +73,17 @@ public class AndroidBackupExtractor implements AutoCloseable {
             }
             byte[] buf = new byte[IoUtils.DEFAULT_BUFFER_SIZE];
             int matchingEntries = 0;
-            try (TarArchiveInputStream tis = new TarArchiveInputStream(payload)) {
+            final boolean[] sawZeroEof = {false};
+            try (TarArchiveInputStream tis = new TarArchiveInputStream(payload) {
+                @Override
+                protected byte[] readRecord() throws IOException {
+                    byte[] record = super.readRecord();
+                    if (record != null && isEOFRecord(record)) {
+                        sawZeroEof[0] = true;
+                    }
+                    return record;
+                }
+            }) {
                 TarArchiveEntry entry;
                 while ((entry = tis.getNextTarEntry()) != null) {
                     long entryRead = 0;
@@ -95,6 +105,9 @@ public class AndroidBackupExtractor implements AutoCloseable {
                 while (payload.read(buf) != -1) {
                     // Drain
                 }
+            }
+            if (!sawZeroEof[0]) {
+                throw new IOException("Truncated ADB backup archive (missing TAR end-of-archive marker).");
             }
             if (matchingEntries == 0) {
                 if (expectedPackageName != null) {

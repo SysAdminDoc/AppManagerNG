@@ -141,7 +141,11 @@ final class AndroidBackupHeader {
         if (!ENCRYPTION_ALGORITHM_NAME.equals(encryption)) {
             throw new IOException("Unsupported encryption method: " + encryption);
         }
-        // Validate the 5 AES-256 header lines and check non-empty AES-CBC block-aligned ciphertext
+        // Validate the 5 AES-256 header lines and check non-empty AES-CBC block-aligned ciphertext.
+        // An uncompressed empty TAR (1024 zero bytes) encrypts to 1040 bytes under AES/CBC/PKCS5,
+        // whereas at least one 512-byte entry header + 1024-byte EOF encrypts to >= 1552 bytes.
+        // A compressed empty TAR (1024 zero bytes) deflates to ~17 bytes -> 32 ciphertext bytes,
+        // whereas any real compressed TAR entry + EOF produces >= 48 ciphertext bytes.
         validateAesHeaderLines(backupStream);
         long ciphertextBytes = 0;
         byte[] buf = new byte[8192];
@@ -149,7 +153,8 @@ final class AndroidBackupHeader {
         while ((n = backupStream.read(buf)) != -1) {
             ciphertextBytes += n;
         }
-        if (ciphertextBytes <= 0 || (ciphertextBytes % 16) != 0) {
+        long minCiphertextBytes = compress ? 48L : 1552L;
+        if (ciphertextBytes < minCiphertextBytes || (ciphertextBytes % 16) != 0) {
             throw new IOException("Encrypted ADB backup archive is empty or truncated.");
         }
         return null;

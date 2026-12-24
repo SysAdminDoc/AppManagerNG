@@ -249,6 +249,69 @@ public class AdbBackupValidationTest {
         byte[] valid = buildValidAbBytes(PACKAGE, "valid-content-to-truncate");
         assertVerifyFailsForAbPayload(Arrays.copyOf(valid, valid.length / 2));
         assertVerifyFailsForAbPayload(buildValidAbBytes("com.other.package", "wrong-package"));
+
+        // Uncompressed .ab (the format BackupOp.backupAdb produces): cutting off the TAR EOF
+        // blocks right on a 512-byte boundary or mid-header must also fail verification.
+        byte[] validUncompressed = buildValidAbBytes(PACKAGE, "uncompressed-valid-content", false);
+        assertVerifyFailsForAbPayload(Arrays.copyOf(validUncompressed, validUncompressed.length - 1024));
+        assertVerifyFailsForAbPayload(Arrays.copyOf(validUncompressed, validUncompressed.length - 800));
+
+        // Encrypted AES-256 uncompressed empty TAR (1040 ciphertext bytes) must be rejected,
+        // while a non-empty encrypted archive (>= 1552 bytes) passes header/length verification.
+        assertVerifyFailsForAbPayload(buildEncryptedAbBytes(false, 1040));
+        assertVerifyFailsForAbPayload(buildEncryptedAbBytes(true, 32));
+        Path validEncrypted = mTmpRoot.createNewFile("valid-enc.ab", null);
+        writeBytes(validEncrypted, buildEncryptedAbBytes(false, 1552));
+        AndroidBackupExtractor.verifyReadable(validEncrypted, PACKAGE);
+    }
+
+    @Test
+    public void adbBackupThrowingExceptionJoinsTransferThreadBeforeReturning() throws Exception {
+        java.util.concurrent.atomic.AtomicBoolean outputClosed = new java.util.concurrent.atomic.AtomicBoolean();
+        BackupCompat.setTestBackend(new BackupCompat.TestBackend() {
+            @Override
+            public boolean isAppEligibleForBackupForUser(int userId, @NonNull String packageName) {
+                return true;
+            }
+
+            @Override
+            public void adbBackup(int userId, @NonNull OutputStream outputStream, boolean includeApks,
+                                  boolean includeObbs, boolean includeShared, boolean doWidgets, boolean allApps,
+                                  boolean allIncludesSystem, boolean doCompress, boolean doKeyValue,
+                                  @NonNull String[] packageNames) throws IOException {
+                outputStream.write(new byte[1024]);
+                outputStream.flush();
+                throw new IOException("Simulated adbBackup failure");
+            }
+
+            @Override
+            public void adbRestore(int userId, @NonNull InputStream inputStream) {
+            }
+        });
+        OutputStream slowSink = new OutputStream() {
+            @Override
+            public void write(int b) {
+            }
+
+            @Override
+            public void write(@NonNull byte[] b, int off, int len) {
+                try {
+                    Thread.sleep(60);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+
+            @Override
+            public void close() {
+                outputClosed.set(true);
+            }
+        };
+
+        assertThrows(IOException.class, () -> BackupCompat.adbBackupToStream(
+                0, slowSink, false, false, false, false, false, false, false, false, new String[]{PACKAGE}));
+        assertTrue("TransferThread must finish and close outputStream before adbBackupToStream unwinds",
+                outputClosed.get());
     }
 
     private void assertVerifyFailsForAbPayload(@NonNull byte[] payload) throws Exception {
@@ -387,6 +450,12 @@ public class AdbBackupValidationTest {
 
     @NonNull
     private byte[] buildValidAbBytes(@NonNull String packageName, @NonNull String content) throws IOException {
+        return buildValidAbBytes(packageName, content, true);
+    }
+
+    @NonNull
+    private byte[] buildValidAbBytes(@NonNull String packageName, @NonNull String content, boolean compress)
+            throws IOException {
         Path workDir = mTmpRoot.createNewDirectory("ab-build-" + System.nanoTime());
         Path tarFile = workDir.createNewFile("data.tar", null);
         Path abFile = workDir.createNewFile("data.ab", null);
@@ -400,10 +469,26 @@ public class AdbBackupValidationTest {
             tos.closeArchiveEntry();
             tos.finish();
         }
-        AndroidBackupCreator.fromTar(tarFile, abFile, null, Build.VERSION_CODES.R, true);
+        AndroidBackupCreator.fromTar(tarFile, abFile, null, Build.VERSION_CODES.R, compress);
         byte[] result = abFile.getContentAsBinary();
         workDir.delete();
         return result;
+    }
+
+    @NonNull
+    private static byte[] buildEncryptedAbBytes(boolean compress, int ciphertextLength) throws IOException {
+        String header = "ANDROID BACKUP\n5\n" + (compress ? "1" : "0") + "\nAES-256\n"
+                + "00112233445566778899aabbccddeeff\n"
+                + "ffeeddccbbaa99887766554433221100\n"
+                + "10000\n"
+                + "0102030405060708090a0b0c0d0e0f10\n"
+                + "aabbccddeeff00112233445566778899\n";
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        baos.write(header.getBytes(StandardCharsets.UTF_8));
+        byte[] ciphertext = new byte[ciphertextLength];
+        Arrays.fill(ciphertext, (byte) 0x5A);
+        baos.write(ciphertext);
+        return baos.toByteArray();
     }
 
     @NonNull

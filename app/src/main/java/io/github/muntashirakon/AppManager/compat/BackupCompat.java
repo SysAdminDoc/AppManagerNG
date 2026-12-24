@@ -129,6 +129,7 @@ public final class BackupCompat {
                     pipedOut.close();
                 } catch (IOException ignored) {
                 }
+                joinQuietly(t, 5000);
             }
             joinTransferAndCheck(t);
             return;
@@ -138,7 +139,8 @@ public final class BackupCompat {
         ParcelFileDescriptor writeSide = pipe[1];
         // The transfer thread drains readSide into outputStream. We must close our copy of
         // writeSide after handing it to adbBackup so the reader sees EOF, then join the transfer
-        // thread before returning — otherwise the tail of the .ab stream is lost and descriptors leak.
+        // thread (even when adbBackup throws) before returning — otherwise the tail of the .ab
+        // stream is lost, descriptors leak, or cleanup deletes the staging file while t still writes.
         ParcelFileDescriptorUtil.TransferThread t = ParcelFileDescriptorUtil.pipeTo(outputStream, readSide);
         try {
             adbBackup(userId, writeSide, includeApks, includeObbs, includeShared, doWidgets,
@@ -148,6 +150,7 @@ public final class BackupCompat {
                 writeSide.close();
             } catch (IOException ignored) {
             }
+            joinQuietly(t, 5000);
         }
         joinTransferAndCheck(t);
     }
@@ -235,14 +238,14 @@ public final class BackupCompat {
             throw new IOException("ADB restore did not transfer any backup data to Android.");
         }
         // TransferThread has exited and closed writeSide, so reading from the read end will not
-        // block: any unread byte means Android returned without consuming the backup (e.g. a small
-        // .ab that fit inside the kernel pipe buffer while the prompt was denied or timed out).
+        // block. For uncompressed .ab archives, AOSP's TarBackupReader stops on the first 512-byte
+        // zero EOF block, legitimately leaving the second 512-byte zero block (or up to a standard
+        // 10 KiB TAR zero-padding record) unread in the pipe. Any non-zero unread byte or unread
+        // stream spanning the full archive means Android did not consume the backup (refused,
+        // timed out, or aborted).
         if (directReadStream != null) {
             try {
-                if (directReadStream.read() != -1) {
-                    throw new IOException(
-                            "ADB restore was refused or timed out (Android did not read the backup data).");
-                }
+                assertNoSubstantiveUnreadData(directReadStream, t.getBytesTransferred());
             } finally {
                 try {
                     directReadStream.close();
@@ -253,12 +256,36 @@ public final class BackupCompat {
         }
         ParcelFileDescriptor readPfd = (ParcelFileDescriptor) readEndCloseable;
         try (InputStream probe = new ParcelFileDescriptor.AutoCloseInputStream(readPfd)) {
-            if (probe.read() != -1) {
-                throw new IOException(
-                        "ADB restore was refused or timed out (Android did not read the backup data).");
-            }
+            assertNoSubstantiveUnreadData(probe, t.getBytesTransferred());
         }
         return true;
+    }
+
+    private static final int MAX_TRAILING_TAR_ZERO_PADDING_BYTES = 10240;
+
+    private static void assertNoSubstantiveUnreadData(@NonNull InputStream probe, long bytesTransferred)
+            throws IOException {
+        byte[] buf = new byte[4096];
+        long unreadBytes = 0;
+        boolean sawNonZero = false;
+        int n;
+        while ((n = probe.read(buf)) != -1) {
+            for (int i = 0; i < n; ++i) {
+                if (buf[i] != 0) {
+                    sawNonZero = true;
+                    break;
+                }
+            }
+            unreadBytes += n;
+            if (sawNonZero || unreadBytes > MAX_TRAILING_TAR_ZERO_PADDING_BYTES || unreadBytes >= bytesTransferred) {
+                break;
+            }
+        }
+        if (unreadBytes > 0
+                && (sawNonZero || unreadBytes > MAX_TRAILING_TAR_ZERO_PADDING_BYTES || unreadBytes >= bytesTransferred)) {
+            throw new IOException(
+                    "ADB restore was refused or timed out (Android did not read the backup data).");
+        }
     }
 
     private static void joinQuietly(@NonNull Thread thread, long timeoutMs) {

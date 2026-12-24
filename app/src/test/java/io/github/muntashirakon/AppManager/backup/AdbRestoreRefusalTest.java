@@ -179,6 +179,63 @@ public class AdbRestoreRefusalTest {
         assertEquals("backup-obb-content", restoredObb.getContentAsString());
     }
 
+    @Test
+    public void acceptedUncompressedAdbRestoreStoppingAtFirstTarZeroBlockSucceeds() throws Exception {
+        // Mirrors AOSP PerformAdbRestoreTask / TarBackupReader, which stops reading immediately
+        // after the first 512-byte zero EOF block, leaving the second 512-byte zero block unread
+        // in the pipe.
+        byte[] abBytes = buildAbBytes("uncompressed-restore-payload".getBytes(StandardCharsets.UTF_8), false);
+        String backupId = createAdbBackup(abBytes, true);
+        RestoreOp.setDirectoryCommandHook(command -> true);
+        int stopAt = abBytes.length - 512;
+        assertTrue(stopAt > 0);
+        AtomicLong bytesRead = new AtomicLong();
+
+        stubAdbRestore(inputStream -> {
+            byte[] buf = new byte[512];
+            long remaining = stopAt;
+            while (remaining > 0) {
+                int toRead = (int) Math.min(buf.length, remaining);
+                int n = inputStream.read(buf, 0, toRead);
+                if (n == -1) {
+                    break;
+                }
+                bytesRead.addAndGet(n);
+                remaining -= n;
+            }
+        });
+
+        new BackupManager().restore(new RestoreOpOptions(PACKAGE, 0, backupId,
+                BackupFlags.BACKUP_ADB_DATA | BackupFlags.BACKUP_EXT_OBB_MEDIA), null);
+
+        assertEquals(stopAt, bytesRead.get());
+        assertEquals(0, ShadowPackageManagerCompat.getClearApplicationUserDataCalls());
+        Path restoredObb = BackupDataDirectoryInfo.getInfo(
+                BackupUtils.getWritableDataDirectory(OBB_DIR, 0, 0), 0).getDirectory().findFile("main.obb");
+        assertEquals("backup-obb-content", restoredObb.getContentAsString());
+    }
+
+    @Test
+    public void obbOnlyRestoreFromAdbPlusObbBackupSkipsAdbRestore() throws Exception {
+        byte[] abBytes = buildAbBytes("adb-data-should-not-run".getBytes(StandardCharsets.UTF_8), false);
+        String backupId = createAdbBackup(abBytes, true);
+        Path liveInternal = writeLiveFile(INTERNAL_DIR, "account.json", "signed-in-state");
+        RestoreOp.setDirectoryCommandHook(command -> true);
+        AtomicLong adbRestoreCalls = new AtomicLong();
+
+        stubAdbRestore(inputStream -> adbRestoreCalls.incrementAndGet());
+
+        new BackupManager().restore(new RestoreOpOptions(PACKAGE, 0, backupId,
+                BackupFlags.BACKUP_EXT_OBB_MEDIA), null);
+
+        assertEquals(0, adbRestoreCalls.get());
+        assertEquals(0, ShadowPackageManagerCompat.getClearApplicationUserDataCalls());
+        assertEquals("signed-in-state", liveInternal.getContentAsString());
+        Path restoredObb = BackupDataDirectoryInfo.getInfo(
+                BackupUtils.getWritableDataDirectory(OBB_DIR, 0, 0), 0).getDirectory().findFile("main.obb");
+        assertEquals("backup-obb-content", restoredObb.getContentAsString());
+    }
+
     private interface AdbRestoreConsumer {
         void accept(@NonNull InputStream inputStream) throws IOException;
     }
