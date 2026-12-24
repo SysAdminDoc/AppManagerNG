@@ -722,15 +722,15 @@ public class RunningAppsViewModel extends AndroidViewModel {
 
     @NonNull
     public ArrayList<UserPackagePair> getSelectedPackagesWithUsers() {
-        ArrayList<UserPackagePair> userPackagePairs = new ArrayList<>();
+        java.util.LinkedHashSet<UserPackagePair> uniquePairs = new java.util.LinkedHashSet<>();
         for (ProcessItem processItem : mSelectedItems) {
             if (processItem instanceof AppProcessItem) {
                 ApplicationInfo applicationInfo = ((AppProcessItem) processItem).packageInfo.applicationInfo;
-                userPackagePairs.add(new UserPackagePair(applicationInfo.packageName,
+                uniquePairs.add(new UserPackagePair(applicationInfo.packageName,
                         UserHandleHidden.getUserId(applicationInfo.uid)));
             }
         }
-        return userPackagePairs;
+        return new ArrayList<>(uniquePairs);
     }
 
     public void clearSelections() {

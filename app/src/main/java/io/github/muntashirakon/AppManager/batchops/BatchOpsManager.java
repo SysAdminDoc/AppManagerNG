@@ -1157,6 +1157,15 @@ public class BatchOpsManager {
                     uninstalled = outcome.success;
                     refusedByPlatform = outcome.refusedByPlatform;
                     pmOutput = outcome.output;
+                } else if (PackageInstallerCompat.requiresPrivilegeForCrossUserUninstall(
+                        pair.getUserId(),
+                        android.os.UserHandleHidden.myUserId(),
+                        SelfPermissions.checkCrossUserPermission(pair.getUserId(), true))) {
+                    uninstalled = false;
+                    pmOutput = ContextUtils.getContext().getString(
+                            R.string.batch_uninstall_other_user_requires_privilege,
+                            pair.getPackageName(), pair.getUserId());
+                    warnings.add(pmOutput);
                 } else {
                     PackageInstallerCompat installer = PackageInstallerCompat.getNewInstance();
                     uninstalled = installer.uninstall(pair.getPackageName(), pair.getUserId(), keepData);

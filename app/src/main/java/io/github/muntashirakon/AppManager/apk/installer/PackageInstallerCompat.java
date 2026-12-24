@@ -1659,6 +1659,19 @@ public final class PackageInstallerCompat {
         Log.e(TAG, "%s: %s", operation, statusMessage);
     }
 
+    /**
+     * Uninstalling another user's copy of an app requires cross-user privilege (Root, Shizuku,
+     * or ADB with {@code INTERACT_ACROSS_USERS_FULL}); Android refuses unprivileged cross-user
+     * {@code PackageInstaller.uninstall} calls with a {@link SecurityException}.
+     */
+    public static boolean requiresPrivilegeForCrossUserUninstall(@UserIdInt int targetUserId,
+                                                                 @UserIdInt int selfUserId,
+                                                                 boolean hasCrossUserPermission) {
+        return targetUserId != UserHandleHidden.USER_ALL
+                && targetUserId != selfUserId
+                && !hasCrossUserPermission;
+    }
+
     @SuppressWarnings("deprecation")
     public boolean uninstall(String packageName, @UserIdInt int userId, boolean keepData) {
         ThreadUtils.ensureWorkerThread();
@@ -1671,6 +1684,14 @@ public final class PackageInstallerCompat {
                     && !SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.INTERACT_ACROSS_USERS_FULL)) {
                 installCompleted(mSessionId, STATUS_FAILURE_BLOCKED, "android", "STATUS_FAILURE_BLOCKED: Insufficient permission.");
                 Log.d(TAG, "Uninstall: Requires INTERACT_ACROSS_USERS and INTERACT_ACROSS_USERS_FULL permissions.");
+                return false;
+            }
+            if (requiresPrivilegeForCrossUserUninstall(userId, UserHandleHidden.myUserId(),
+                    SelfPermissions.checkCrossUserPermission(userId, true))) {
+                String message = mContext.getString(
+                        R.string.batch_uninstall_other_user_requires_privilege, packageName, userId);
+                installCompleted(mSessionId, STATUS_FAILURE_BLOCKED, "android", message);
+                Log.w(TAG, "Uninstall: %s", message);
                 return false;
             }
             if (userId != UserHandleHidden.USER_ALL && !factoryResetUpdatedSystemApp(packageName, userId, keepData)) {

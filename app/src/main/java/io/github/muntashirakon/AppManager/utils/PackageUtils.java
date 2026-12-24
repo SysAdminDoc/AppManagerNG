@@ -103,17 +103,18 @@ public final class PackageUtils {
 
     @NonNull
     public static ArrayList<UserPackagePair> getUserPackagePairs(@NonNull List<ApplicationItem> applicationItems) {
-        ArrayList<UserPackagePair> userPackagePairList = new ArrayList<>();
+        java.util.LinkedHashSet<UserPackagePair> uniquePairs = new java.util.LinkedHashSet<>();
         int currentUser = UserHandleHidden.myUserId();
         for (ApplicationItem item : applicationItems) {
             if (item.userIds.length > 0) {
-                for (int userId : item.userIds)
-                    userPackagePairList.add(new UserPackagePair(item.packageName, userId));
+                for (int userId : item.userIds) {
+                    uniquePairs.add(new UserPackagePair(item.packageName, userId));
+                }
             } else {
-                userPackagePairList.add(new UserPackagePair(item.packageName, currentUser));
+                uniquePairs.add(new UserPackagePair(item.packageName, currentUser));
             }
         }
-        return userPackagePairList;
+        return new ArrayList<>(uniquePairs);
     }
 
     /**
@@ -565,15 +566,63 @@ public final class PackageUtils {
     public static ArrayList<CharSequence> packagesToAppLabels(@NonNull PackageManager pm, @Nullable List<String> packages, @Nullable List<Integer> userHandles) {
         if (packages == null) return null;
         int currentUser = UserHandleHidden.myUserId();
-        ArrayList<CharSequence> appLabels = new ArrayList<>();
-        int i = 0;
-        for (String packageName : packages) {
-            // userHandles is expected to be parallel to packages, but never assume it:
-            // a shorter/null list would otherwise throw IndexOutOfBoundsException/NPE and
-            // crash the results screen. Fall back to the current user when it doesn't line up.
-            int userHandle = userHandles != null && i < userHandles.size() ? userHandles.get(i) : currentUser;
-            appLabels.add(PackageUtils.getPackageLabel(pm, packageName, userHandle).toString());
-            ++i;
+        Map<Integer, String> userNames = new HashMap<>();
+        Context ctx = ContextUtils.getContext();
+        if (ctx != null) {
+            try {
+                for (io.github.muntashirakon.AppManager.users.UserInfo userInfo : Users.getAllUsers()) {
+                    userNames.put(userInfo.id, userInfo.toLocalizedString(ctx).toString());
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        return packagesToAppLabels(pm, packages, userHandles, userNames, currentUser);
+    }
+
+    @VisibleForTesting
+    @NonNull
+    public static ArrayList<CharSequence> packagesToAppLabels(@NonNull PackageManager pm,
+                                                              @NonNull List<String> packages,
+                                                              @Nullable List<Integer> userHandles,
+                                                              @NonNull Map<Integer, String> userNames,
+                                                              int currentUser) {
+        boolean showUserLabel = false;
+        if (userHandles != null) {
+            Integer firstUser = null;
+            for (int idx = 0; idx < packages.size(); ++idx) {
+                int userHandle = idx < userHandles.size() && userHandles.get(idx) != null
+                        ? userHandles.get(idx) : currentUser;
+                if (userHandle != currentUser) {
+                    showUserLabel = true;
+                    break;
+                }
+                if (firstUser == null) {
+                    firstUser = userHandle;
+                } else if (firstUser != userHandle) {
+                    showUserLabel = true;
+                    break;
+                }
+            }
+        }
+        Context ctx = ContextUtils.getContext();
+        ArrayList<CharSequence> appLabels = new ArrayList<>(packages.size());
+        for (int i = 0; i < packages.size(); ++i) {
+            String packageName = packages.get(i);
+            int userHandle = userHandles != null && i < userHandles.size() && userHandles.get(i) != null
+                    ? userHandles.get(i) : currentUser;
+            String label = PackageUtils.getPackageLabel(pm, packageName, userHandle).toString();
+            if (showUserLabel) {
+                String userName = userNames.get(userHandle);
+                if (userName == null || userName.isEmpty()) {
+                    userName = "User " + userHandle;
+                }
+                if (ctx != null) {
+                    label = ctx.getString(R.string.batch_app_label_with_user, label, userName);
+                } else {
+                    label = label + " (" + userName + ")";
+                }
+            }
+            appLabels.add(label);
         }
         return appLabels;
     }

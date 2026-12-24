@@ -286,7 +286,7 @@ public class DebloaterViewModel extends AndroidViewModel {
 
     @NonNull
     public ArrayList<UserPackagePair> getPackagesWithUsers(@NonNull List<DebloatObject> debloatObjects) {
-        ArrayList<UserPackagePair> userPackagePairs = new ArrayList<>();
+        java.util.LinkedHashSet<UserPackagePair> uniquePairs = new java.util.LinkedHashSet<>();
         int myUserId = UserHandleHidden.myUserId();
         int[] userIds = Users.getUsersIds();
         for (DebloatObject debloatObject : debloatObjects) {
@@ -294,15 +294,15 @@ public class DebloaterViewModel extends AndroidViewModel {
             int[] userHandles = debloatObject.getUsers();
             if (userHandles == null || userHandles.length == 0) {
                 // Assign current user in it
-                userPackagePairs.add(new UserPackagePair(packageName, myUserId));
+                uniquePairs.add(new UserPackagePair(packageName, myUserId));
             } else {
                 for (int userHandle : userHandles) {
                     if (!ArrayUtils.contains(userIds, userHandle)) continue;
-                    userPackagePairs.add(new UserPackagePair(packageName, userHandle));
+                    uniquePairs.add(new UserPackagePair(packageName, userHandle));
                 }
             }
         }
-        return userPackagePairs;
+        return new ArrayList<>(uniquePairs);
     }
 
     @AnyThread

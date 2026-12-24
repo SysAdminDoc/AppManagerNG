@@ -284,23 +284,48 @@ public class MainViewModel extends AndroidViewModel implements ListOptions.ListO
 
     @NonNull
     public ArrayList<UserPackagePair> getSelectedPackagesWithUsers() {
-        ArrayList<UserPackagePair> userPackagePairs = new ArrayList<>();
-        int myUserId = UserHandleHidden.myUserId();
-        int[] userIds = Users.getUsersIds();
-        for (String packageName : mSelectedPackageApplicationItemMap.keySet()) {
-            int[] userIds1 = Objects.requireNonNull(mSelectedPackageApplicationItemMap.get(packageName)).userIds;
-            if (userIds1.length == 0) {
-                // Could be a backup only item
-                // Assign current user in it
-                userPackagePairs.add(new UserPackagePair(packageName, myUserId));
+        return buildSelectedPackagesWithUsers(
+                mSelectedPackageApplicationItemMap.values(),
+                mSelectedUsers,
+                Users.getUsersIds(),
+                UserHandleHidden.myUserId());
+    }
+
+    /**
+     * Builds deduplicated {@code (packageName, userId)} targets for a batch operation, honoring
+     * any active user filter ({@code selectedUsers}) so an app installed in multiple profiles is
+     * queued once per matching user rather than duplicated or leaked from unselected profiles.
+     */
+    @VisibleForTesting
+    @NonNull
+    static ArrayList<UserPackagePair> buildSelectedPackagesWithUsers(
+            @NonNull Collection<ApplicationItem> selectedItems,
+            @Nullable int[] selectedUsers,
+            @NonNull int[] availableUsers,
+            int myUserId) {
+        java.util.LinkedHashSet<UserPackagePair> uniquePairs = new java.util.LinkedHashSet<>();
+        for (ApplicationItem item : selectedItems) {
+            if (item == null || item.packageName == null) {
+                continue;
+            }
+            int[] itemUsers = item.userIds;
+            if (itemUsers == null || itemUsers.length == 0) {
+                // Could be a backup-only item; assign current user
+                uniquePairs.add(new UserPackagePair(item.packageName, myUserId));
             } else {
-                for (int userHandle : userIds1) {
-                    if (!ArrayUtils.contains(userIds, userHandle)) continue;
-                    userPackagePairs.add(new UserPackagePair(packageName, userHandle));
+                for (int userHandle : itemUsers) {
+                    if (!ArrayUtils.contains(availableUsers, userHandle)) {
+                        continue;
+                    }
+                    if (selectedUsers != null && selectedUsers.length > 0
+                            && !ArrayUtils.contains(selectedUsers, userHandle)) {
+                        continue;
+                    }
+                    uniquePairs.add(new UserPackagePair(item.packageName, userHandle));
                 }
             }
         }
-        return userPackagePairs;
+        return new ArrayList<>(uniquePairs);
     }
 
     public Collection<ApplicationItem> getSelectedApplicationItems() {

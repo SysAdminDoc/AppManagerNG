@@ -1016,12 +1016,6 @@ Sources and reasoning: RESEARCH.md (2026-11-14).
 
 ## Found During Device Pass 3 (2026-12-05)
 
-- [ ] P2: Batch operations list apps from a second user twice, and uninstalling the second user's copy fails in No-root
-  Why: on a Samsung phone (Android 16, No-root, apps also installed in user 10) the batch list showed each user-10 app twice, and a batch uninstall of the user-10 copy failed.
-  Touches: the batch selection's user/package pairs, `BatchOpsManager` uninstall in No-root (find out why the user-10 uninstall fails before choosing the fix).
-  Acceptance: each app/user pair shows once with its user named, and a No-root uninstall of another user's copy either works or says clearly that it needs root, Shizuku or ADB, with a test for the pairing.
-  Complexity: M
-
 - [ ] P3: `am://app/<pkg>` keeps showing the previous app when App Details is already open
   Why: opening the deep link while App Details was on top brought that screen forward with the old package instead of loading the new one.
   Touches: `AppDetailsActivity` `onNewIntent` (launch mode and intent handling).
