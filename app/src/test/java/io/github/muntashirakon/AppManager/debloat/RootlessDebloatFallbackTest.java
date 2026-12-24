@@ -243,6 +243,10 @@ public class RootlessDebloatFallbackTest {
                         37, true, true, "Failure [DELETE_FAILED_ABORTED]"));
         assertEquals(RootlessDebloat.FailureReason.OTHER,
                 RootlessDebloat.classifyUninstallFailure(37, true, true, "com.example.sys", "Failure"));
+        assertEquals("Package name containing 'oem' in shell refusal must classify as PLATFORM_COMMAND_REFUSED, not OEM_PROTECTED",
+                RootlessDebloat.FailureReason.PLATFORM_COMMAND_REFUSED,
+                RootlessDebloat.classifyUninstallFailure(37, true, true, "com.oem.preinstalled",
+                        "SecurityException: Shell cannot uninstall system package com.oem.preinstalled"));
     }
 
     @Test

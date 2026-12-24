@@ -31,9 +31,12 @@ import io.github.muntashirakon.AppManager.db.AppsDb;
 import io.github.muntashirakon.AppManager.db.entity.App;
 import io.github.muntashirakon.AppManager.db.entity.FreezeType;
 import io.github.muntashirakon.AppManager.db.entity.OpHistory;
+import io.github.muntashirakon.AppManager.dhizuku.DhizukuCapabilities;
+import io.github.muntashirakon.AppManager.dhizuku.DhizukuOps;
 import io.github.muntashirakon.AppManager.history.ops.OpHistoryManager;
 import io.github.muntashirakon.AppManager.history.ops.SingleAppActionHistoryItem;
 import io.github.muntashirakon.AppManager.logs.Log;
+import io.github.muntashirakon.AppManager.settings.Ops;
 import io.github.muntashirakon.AppManager.settings.Prefs;
 import io.github.muntashirakon.AppManager.users.Users;
 
@@ -100,6 +103,15 @@ public final class OwnSuspensionStore {
      */
     @WorkerThread
     public static void migratePreTrackingSuspensionsIfNeeded(@NonNull Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || isLegacyMigrationCompleted(context)) {
+            return;
+        }
+        // Wait until a privileged mode (or Dhizuku) is active so Users.getAllUserIds()
+        // and cross-user checks include work-profile and secondary-user apps.
+        if (!Ops.isPrivileged()
+                && !DhizukuOps.canRun(DhizukuCapabilities.Operation.SUSPEND_APPS, UserHandleHidden.myUserId())) {
+            return;
+        }
         Context appContext = context.getApplicationContext();
         migratePreTrackingSuspensionsIfNeeded(appContext, (pkg, userId) -> {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
@@ -142,6 +154,7 @@ public final class OwnSuspensionStore {
         if (knownUsers == null || knownUsers.length == 0) {
             knownUsers = new int[]{UserHandleHidden.myUserId()};
         }
+        boolean hadReadFailure = false;
         try {
             AppsDb db = AppsDb.getInstance();
             // 1. Packages with a saved Suspend / Advanced Suspend freeze method.
@@ -216,10 +229,10 @@ public final class OwnSuspensionStore {
             }
         } catch (Throwable e) {
             Log.w(TAG, "Could not inspect database for pre-tracking suspensions.", e);
+            hadReadFailure = true;
         }
 
         Set<String> confirmedSuspended = new HashSet<>();
-        boolean hadReadFailure = false;
         for (String candidate : candidates) {
             int sep = candidate.indexOf(':');
             if (sep <= 0 || sep + 1 >= candidate.length()) {

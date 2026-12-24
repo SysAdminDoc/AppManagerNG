@@ -275,7 +275,7 @@ public final class FreezeUtils {
                 }
             }
             OwnSuspensionStore.clearSuspended(ContextUtils.getContext(), packageName, userId);
-            if (!DhizukuOps.isHidden(packageName, userId)) {
+            if (!DhizukuOps.isHidden(packageName, userId) && !isPackageDisabledForUser(packageName, userId)) {
                 OsRevertMonitor.watchFreeze(ContextUtils.getContext(), packageName, userId, false);
             }
             return;
@@ -290,8 +290,27 @@ public final class FreezeUtils {
         }
         OwnSuspensionStore.clearSuspended(ContextUtils.getContext(), packageName, userId);
         if (!b.isHidden(packageName, userId)
-                && b.getEnabledSetting(packageName, userId) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                && !isDisabledSetting(b.getEnabledSetting(packageName, userId))) {
             OsRevertMonitor.watchFreeze(ContextUtils.getContext(), packageName, userId, false);
+        }
+    }
+
+    private static boolean isDisabledSetting(int enabledSetting) {
+        return enabledSetting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                || enabledSetting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
+                || enabledSetting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED;
+    }
+
+    private static boolean isPackageDisabledForUser(@NonNull String packageName, @UserIdInt int userId) {
+        try {
+            return isDisabledSetting(PackageManagerCompat.getApplicationEnabledSetting(packageName, userId));
+        } catch (Throwable ignored) {
+            try {
+                return isDisabledSetting(ContextUtils.getContext().getPackageManager()
+                        .getApplicationEnabledSetting(packageName));
+            } catch (Throwable ignored2) {
+                return false;
+            }
         }
     }
 

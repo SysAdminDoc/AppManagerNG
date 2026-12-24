@@ -137,14 +137,11 @@ public class ServerStatusChangeReceiver extends BroadcastReceiver {
                                                       boolean activeDirectRoot,
                                                       boolean activeShizuku,
                                                       boolean serverStartCancelled) {
-        if (activeDirectRoot || activeShizuku) {
+        if (activeDirectRoot || activeShizuku || serverStartCancelled) {
             return false;
         }
         if (activeAdb) {
             return true;
-        }
-        if (serverStartCancelled) {
-            return false;
         }
         return Ops.MODE_AUTO.equals(configuredMode)
                 || Ops.MODE_ADB_WIFI.equals(configuredMode)

@@ -69,6 +69,8 @@ public class OpsModeSwitchTeardownTest {
     static boolean sShizukuSupportsUserService;
     static boolean sShizukuHasPermission;
     static boolean sAdbdRunning;
+    static boolean sHasRoot;
+    static boolean sWifiConnected;
     static SelfPermissions.ShellAccessState sShellAccessState = SelfPermissions.ShellAccessState.FULL;
 
     private final Context mContext = ApplicationProvider.getApplicationContext();
@@ -98,8 +100,11 @@ public class OpsModeSwitchTeardownTest {
         sShizukuSupportsUserService = false;
         sShizukuHasPermission = false;
         sAdbdRunning = true;
+        sHasRoot = false;
+        sWifiConnected = true;
         sShellAccessState = SelfPermissions.ShellAccessState.FULL;
         setOpsFlag("sDirectRoot", false);
+        setOpsFlag("sPendingSwitchFromRoot", false);
         setOpsFlag("sIsRoot", false);
         setOpsFlag("sIsAdb", false);
         setOpsFlag("sIsShizuku", false);
@@ -265,6 +270,71 @@ public class OpsModeSwitchTeardownTest {
                 Ops.ROOT_UID, Ops.getWorkingUid());
     }
 
+    @Test
+    public void serverStartCancelledRejectsBroadcastEvenWhileActiveAdbIsTrue() {
+        assertFalse("Cancelled start must reject broadcast even during teardown while activeAdb is still true",
+                ServerStatusChangeReceiver.shouldAcceptServerBroadcast(
+                        Ops.MODE_ADB_OVER_TCP, true, false, false, true));
+    }
+
+    @Test
+    public void modeRootFailsAndTearsDownWhenRetryStillBindsShellUid() throws Exception {
+        sHasRoot = true;
+        sServicesAlive = true;
+        sNonShizukuAlive = true;
+        sBoundUid = Ops.SHELL_UID;
+        sNextBindUids.add(Ops.SHELL_UID);
+        sNextBindUids.add(Ops.SHELL_UID);
+
+        int status = Ops.init(mContext, true, Ops.MODE_ROOT);
+
+        assertEquals(Ops.STATUS_FAILURE, status);
+        assertNoPrivilegedFlags();
+        assertFalse("Services must be stopped when root bind only reaches shell UID", LocalServices.alive());
+    }
+
+    @Test
+    public void rootToWirelessDebuggingAfterPairingStillRequiresShellUid() throws Exception {
+        setOpsFlag("sDirectRoot", true);
+        setOpsFlag("sIsRoot", true);
+        sServicesAlive = true;
+        sNonShizukuAlive = true;
+        sBoundUid = Ops.ROOT_UID;
+        sRestartThrowsPairing = true;
+
+        int autoStatus = Ops.autoConnectWirelessDebugging(mContext);
+        assertEquals(Ops.STATUS_ADB_PAIRING_REQUIRED, autoStatus);
+        assertTrue("Root :priv cleanup must have run during pairing transition",
+                sEvents.contains("RootService.terminateLingeringPrivProcessAsRoot"));
+
+        // Now pairing finished and connectAdb runs; if a lingering root service still answers, it must fail.
+        sRestartThrowsPairing = false;
+        sNextBindUids.add(Ops.ROOT_UID);
+        sNextBindUids.add(Ops.ROOT_UID);
+
+        int connectStatus = Ops.connectAdb(mContext, 37123, Ops.STATUS_FAILURE);
+        assertEquals(Ops.STATUS_FAILURE, connectStatus);
+        assertNoPrivilegedFlags();
+    }
+
+    @Test
+    public void shizukuToWirelessDebuggingWithWifiOffRestoresShizuku() throws Exception {
+        setOpsFlag("sIsShizuku", true);
+        sServicesAlive = true;
+        sShizukuAlive = true;
+        sBoundUid = Ops.SHELL_UID;
+        sShizukuSupportsUserService = true;
+        sShizukuHasPermission = true;
+        sWifiConnected = false;
+
+        int status = Ops.init(mContext, true, Ops.MODE_ADB_WIFI);
+
+        assertEquals(Ops.STATUS_FAILURE, status);
+        assertTrue("Active Shizuku must stay/restore when Wireless debugging fails with Wi-Fi off",
+                Ops.isShizuku());
+        assertTrue(LocalServices.alive());
+    }
+
     private static void setOpsFlag(@NonNull String name, boolean value) throws ReflectiveOperationException {
         Field field = Ops.class.getDeclaredField(name);
         field.setAccessible(true);
@@ -283,7 +353,7 @@ public class OpsModeSwitchTeardownTest {
     public static class FakeRunnerUtils {
         @Implementation
         protected static Boolean isAppGrantedRoot() {
-            return false;
+            return sHasRoot;
         }
     }
 
@@ -392,6 +462,14 @@ public class OpsModeSwitchTeardownTest {
     public static class FakeRootService {
         @Implementation
         protected static void terminateLingeringPrivProcessAsRoot() {
+            terminateLingeringPrivProcessAsRoot(false);
+        }
+
+        @Implementation
+        protected static void terminateLingeringPrivProcessAsRoot(boolean forceRootShell) {
+            if (!forceRootShell && !Ops.isDirectRoot()) {
+                return;
+            }
             sEvents.add("RootService.terminateLingeringPrivProcessAsRoot");
         }
     }
@@ -409,6 +487,11 @@ public class OpsModeSwitchTeardownTest {
         @Implementation
         protected static boolean isAdbdRunning() {
             return sAdbdRunning;
+        }
+
+        @Implementation
+        protected static boolean isWifiConnected(@NonNull Context context) {
+            return sWifiConnected;
         }
 
         @Implementation

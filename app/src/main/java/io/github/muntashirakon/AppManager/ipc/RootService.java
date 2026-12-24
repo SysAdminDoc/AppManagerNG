@@ -195,17 +195,22 @@ public abstract class RootService extends ContextWrapper {
     }
 
     /**
-     * Best-effort root cleanup for a shell-owned {@code :priv:<user>} process left running by an
-     * earlier ADB session that ignored {@code RootService.stop}. Only runs when direct root is active.
+     * Best-effort root cleanup for a {@code :priv:<user>} process left running by an earlier
+     * session that ignored {@code RootService.stop}. Only runs when direct root is active unless
+     * {@code forceRootShell} is passed by a Root-to-ADB switch that already cleared the direct-root flag.
      */
     public static void terminateLingeringPrivProcessAsRoot() {
-        if (!Ops.isDirectRoot()) {
+        terminateLingeringPrivProcessAsRoot(false);
+    }
+
+    public static void terminateLingeringPrivProcessAsRoot(boolean forceRootShell) {
+        if (!forceRootShell && !Ops.isDirectRoot()) {
             return;
         }
         String processName = String.format(java.util.Locale.ROOT, "%s:priv:%d",
                 BuildConfig.APPLICATION_ID, android.os.Process.myUid() / 100000);
         try {
-            Runner.runCommand(new String[]{"pkill", "-f", processName});
+            Runner.runRootCommand(new String[]{"pkill", "-f", processName});
         } catch (Throwable e) {
             Log.w(TAG, "Could not terminate lingering priv process " + processName, e);
         }

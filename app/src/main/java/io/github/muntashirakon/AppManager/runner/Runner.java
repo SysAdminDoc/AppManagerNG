@@ -138,6 +138,11 @@ public abstract class Runner {
     }
 
     @NonNull
+    synchronized public static Result runRootCommand(@NonNull String[] command) {
+        return runCommand(getRootInstance(), command, null);
+    }
+
+    @NonNull
     synchronized public static Result runCommand(@NonNull String command, @Nullable InputStream inputStream) {
         return runCommand(getInstance(), command, inputStream);
     }

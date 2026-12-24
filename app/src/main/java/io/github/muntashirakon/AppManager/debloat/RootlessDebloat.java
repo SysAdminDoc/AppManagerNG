@@ -4,6 +4,7 @@ package io.github.muntashirakon.AppManager.debloat;
 
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.RemoteException;
 
@@ -124,10 +125,14 @@ public final class RootlessDebloat {
     };
     private static final PackageInstalledChecker DEFAULT_INSTALLED_CHECKER = (packageName, userId) -> {
         try {
-            PackageManagerCompat.getApplicationInfo(packageName, 0, userId);
-            return true;
-        } catch (Throwable ignore) {
+            ApplicationInfo info = PackageManagerCompat.getApplicationInfo(
+                    packageName, PackageManagerCompat.MATCH_UNINSTALLED_PACKAGES, userId);
+            return ApplicationInfoCompat.isInstalled(info);
+        } catch (PackageManager.NameNotFoundException notFound) {
             return false;
+        } catch (Throwable readError) {
+            // Cannot confirm removal when the package manager read fails.
+            return true;
         }
     };
     private static final FactoryResetter DEFAULT_FACTORY_RESETTER =
@@ -354,7 +359,11 @@ public final class RootlessDebloat {
                 || normalized.contains("cannot be uninstalled")
                 || normalized.contains("protected")
                 || normalized.contains("device policy")
-                || normalized.contains("oem");
+                || normalized.contains("oem protected")
+                || normalized.contains("oem_protected")
+                || normalized.contains("oem-protected")
+                || normalized.contains("oem blocked")
+                || normalized.contains("vendor protected");
     }
 
     /**
