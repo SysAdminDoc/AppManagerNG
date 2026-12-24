@@ -32,6 +32,9 @@ public class ServerStatusChangeReceiver extends BroadcastReceiver {
     private static final String TAG = ServerStatusChangeReceiver.class.getSimpleName();
     private static final long SERVER_START_TIMEOUT_MILLIS = TimeUnit.SECONDS.toMillis(30);
     private static final AtomicInteger sServerStartGeneration = new AtomicInteger();
+    // Set when a start fails or the user switches away from an ADB mode; prevents a delayed
+    // ACTION_SERVER_STARTED broadcast from that canceled start from re-attaching ADB mode.
+    private static volatile boolean sServerStartCancelled;
 
     @Override
     public void onReceive(Context context, @NonNull Intent intent) {
@@ -82,6 +85,10 @@ public class ServerStatusChangeReceiver extends BroadcastReceiver {
                 startServerIfNotAlready(context);
                 break;
             case ServerActions.ACTION_SERVER_STOPPED:
+                if (!shouldAcceptServerBroadcast()) {
+                    Log.w(TAG, "Ignoring %s for uid %d in mode %s.", action, uid, Ops.getMode());
+                    return;
+                }
                 // Server was stopped. die() waits for any connect in progress, which can take a
                 // minute, so it can't run here on the main thread.
                 sServerStartGeneration.incrementAndGet();
@@ -97,6 +104,10 @@ public class ServerStatusChangeReceiver extends BroadcastReceiver {
                 Ops.setWorkingUid(uid);
                 break;
             case ServerActions.ACTION_SERVER_DISCONNECTED:
+                if (!shouldAcceptServerBroadcast()) {
+                    Log.w(TAG, "Ignoring %s for uid %d in mode %s.", action, uid, Ops.getMode());
+                    return;
+                }
                 // Exited from App Manager
                 Ops.setWorkingUid(Process.myUid());
                 break;
@@ -104,7 +115,8 @@ public class ServerStatusChangeReceiver extends BroadcastReceiver {
     }
 
     private static boolean shouldAcceptServerBroadcast() {
-        return shouldAcceptServerBroadcast(Ops.getMode(), Ops.isAdb(), Ops.isDirectRoot(), Ops.isShizuku());
+        return shouldAcceptServerBroadcast(Ops.getMode(), Ops.isAdb(), Ops.isDirectRoot(), Ops.isShizuku(),
+                sServerStartCancelled);
     }
 
     /**
@@ -116,11 +128,23 @@ public class ServerStatusChangeReceiver extends BroadcastReceiver {
                                                       boolean activeAdb,
                                                       boolean activeDirectRoot,
                                                       boolean activeShizuku) {
+        return shouldAcceptServerBroadcast(configuredMode, activeAdb, activeDirectRoot, activeShizuku, false);
+    }
+
+    @VisibleForTesting
+    public static boolean shouldAcceptServerBroadcast(@NonNull String configuredMode,
+                                                      boolean activeAdb,
+                                                      boolean activeDirectRoot,
+                                                      boolean activeShizuku,
+                                                      boolean serverStartCancelled) {
         if (activeDirectRoot || activeShizuku) {
             return false;
         }
         if (activeAdb) {
             return true;
+        }
+        if (serverStartCancelled) {
+            return false;
         }
         return Ops.MODE_AUTO.equals(configuredMode)
                 || Ops.MODE_ADB_WIFI.equals(configuredMode)
@@ -189,10 +213,19 @@ public class ServerStatusChangeReceiver extends BroadcastReceiver {
 
     /**
      * Drop the work a SERVER_STARTED broadcast began, so it can't bind services after the mode
-     * was switched away or rolled back.
+     * was switched away or rolled back, and reject any late broadcast from that canceled start.
      */
     @AnyThread
     public static void cancelPendingServerStart() {
+        sServerStartCancelled = true;
         sServerStartGeneration.incrementAndGet();
+    }
+
+    /**
+     * Re-allow incoming SERVER_STARTED broadcasts when a fresh ADB/Auto server start begins.
+     */
+    @AnyThread
+    public static void allowPendingServerStart() {
+        sServerStartCancelled = false;
     }
 }

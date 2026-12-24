@@ -122,6 +122,18 @@ public class RootServiceManagerTest {
     }
 
     @Test
+    public void staleRemoteBroadcastWithNoPendingBindIsIgnored() throws RemoteException {
+        RootServiceManager manager = new RootServiceManager();
+        FakeRemote staleRemote = new FakeRemote();
+        // No bind was requested (or dropAllRemoteProcesses already cleared pending tasks).
+        manager.onRemoteAnswered(staleRemote, false);
+
+        // A subsequent bind must still launch a fresh process instead of reusing staleRemote.
+        assertNotNull(manager.createBindTask(serviceIntent(), Runnable::run, new RecordingConnection()));
+        assertEquals(0, staleRemote.binds);
+    }
+
+    @Test
     public void theBinderHandoffReachesAnAppInTheBackground() {
         Context saved = ContextUtils.rootContext;
         ContextUtils.rootContext = ApplicationProvider.getApplicationContext();

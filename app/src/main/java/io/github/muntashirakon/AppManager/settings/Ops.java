@@ -570,11 +570,15 @@ public class Ops {
                         }
                     } // else fallback to ADB over TCP
                 case MODE_ADB_OVER_TCP:
+                    boolean wasRoot = sDirectRoot || sIsRoot
+                            || (LocalServices.alive() && LocalServices.getBoundUid() == ROOT_UID);
+                    boolean wasShizuku = sIsShizuku;
                     sDirectRoot = false;
                     sIsRoot = sIsSystem = false;
                     sIsAdb = true;
                     sIsShizuku = false;
-                    connectAdbFull(findAdbPort(context, 10, AdbUtils.getAdbPortOrDefault(), false));
+                    connectAdbFull(findAdbPort(context, 10, AdbUtils.getAdbPortOrDefault(), false),
+                            wasRoot, wasShizuku);
                     AdbFailure.clear();
                     return checkRootOrIncompleteUsbDebuggingInAdb();
             }
@@ -673,9 +677,18 @@ public class Ops {
             try {
                 // Service is confirmed dead
                 LocalServices.bindServices();
+                if (LocalServices.alive() && LocalServices.getBoundUid() != ROOT_UID) {
+                    // A lingering shell-owned :priv process answered the bind; tear it down and rebind as root.
+                    LocalServices.stopServices();
+                    io.github.muntashirakon.AppManager.ipc.RootService.terminateLingeringPrivProcessAsRoot();
+                    LocalServices.bindServices();
+                }
                 if (LocalServices.alive() && LocalServices.getBoundUid() == ROOT_UID) {
                     // Service is running in root
                     return;
+                }
+                if (LocalServices.alive()) {
+                    LocalServices.stopServices();
                 }
             } catch (RemoteException e) {
                 Log.e(TAG, e);
@@ -699,6 +712,12 @@ public class Ops {
         // Root was not working/granted; Shizuku/Sui is the next best rootless privileged path.
         if (shizukuUsable && !skipRootBackedShizuku) {
             setDetectedMode(MODE_SHIZUKU, persistDetectedMode);
+            ServerStatusChangeReceiver.cancelPendingServerStart();
+            ExUtils.exceptionAsIgnored(() -> {
+                if (LocalServer.alive(context)) {
+                    LocalServer.getInstance().closeBgServer();
+                }
+            });
             sDirectRoot = false;
             sIsRoot = sIsSystem = sIsAdb = false;
             sIsShizuku = true;
@@ -715,6 +734,9 @@ public class Ops {
                 }
             } catch (RemoteException e) {
                 Log.e(TAG, e);
+            }
+            if (LocalServices.alive()) {
+                LocalServices.stopServices();
             }
             sIsShizuku = false;
         }
@@ -745,19 +767,19 @@ public class Ops {
             // INTERNET permission is not granted
             setDetectedMode(MODE_NO_ROOT, persistDetectedMode);
             // Skip checking for ADB
-            sIsAdb = sIsShizuku = false;
+            tearDownToNoRoot();
             return;
         }
         // Check for ADB
         if (!adbAvailableForAutoMode) {
             // ADB not running. In auto mode, we do not attempt to enable it either
             setDetectedMode(MODE_NO_ROOT, persistDetectedMode);
-            sIsAdb = sIsSystem = sIsRoot = sIsShizuku = false;
+            tearDownToNoRoot();
             return;
         }
         sIsAdb = true; // First enable ADB if not already
         try {
-            connectAdbFull(findAdbPort(context, 7, ServerConfig.getAdbPort(), false));
+            connectAdbFull(findAdbPort(context, 7, ServerConfig.getAdbPort(), false), false, false);
         } catch (Throwable e) {
             Log.e(TAG, e);
         }
@@ -766,6 +788,8 @@ public class Ops {
             // No need to return anything here because we're in auto-mode.
             // Any message produced by the method below is just a helpful message.
             checkRootOrIncompleteUsbDebuggingInAdb();
+        } else {
+            tearDownToNoRoot();
         }
         setDetectedMode(getWorkingUid() != Process.myUid() ? MODE_ADB_OVER_TCP : MODE_NO_ROOT,
                 persistDetectedMode);
@@ -866,20 +890,31 @@ public class Ops {
         boolean lastAdb = sIsAdb;
         boolean lastSystem = sIsSystem;
         boolean lastRoot = sIsRoot;
+        boolean lastShizuku = sIsShizuku;
+        boolean lastDirectRoot = sDirectRoot;
+        boolean hadShizuku = lastShizuku && LocalServices.alive();
+        boolean wasRoot = lastDirectRoot || lastRoot
+                || (!lastShizuku && LocalServices.alive() && LocalServices.getBoundUid() == ROOT_UID);
+        sDirectRoot = false;
         sIsAdb = true;
-        sIsSystem = sIsRoot = false;
+        sIsSystem = sIsRoot = sIsShizuku = false;
         try {
-            connectAdbFull(findAdbPort(context, 5, ServerConfig.getAdbPort(), true));
+            connectAdbFull(findAdbPort(context, 5, ServerConfig.getAdbPort(), true), wasRoot, lastShizuku);
             AdbFailure.clear();
-            return checkRootOrIncompleteUsbDebuggingInAdb();
+            int status = checkRootOrIncompleteUsbDebuggingInAdb();
+            if (status != STATUS_SUCCESS && hadShizuku) {
+                restoreShizukuOrTearDown(lastAdb, lastRoot, lastSystem);
+            }
+            return status;
         } catch (RemoteException | IOException | AdbPairingRequiredException | RuntimeException e) {
             // RuntimeException: a port mDNS reported as 0 fails in setAdbPort, and the flags above
             // must still go back
             Log.e(TAG, "Could not auto-connect to adbd", e);
-            // Go back to the last mode
-            sIsAdb = lastAdb;
-            sIsSystem = lastSystem;
-            sIsRoot = lastRoot;
+            if (hadShizuku) {
+                restoreShizukuOrTearDown(lastAdb, lastRoot, lastSystem);
+            } else {
+                tearDownToNoRoot();
+            }
             recordAdbFailure(context, e, true);
             if (e instanceof AdbPairingRequiredException) {
                 // Only pairing is required
@@ -911,23 +946,71 @@ public class Ops {
         boolean lastAdb = sIsAdb;
         boolean lastSystem = sIsSystem;
         boolean lastRoot = sIsRoot;
+        boolean lastShizuku = sIsShizuku;
+        boolean lastDirectRoot = sDirectRoot;
+        boolean hadShizuku = lastShizuku && LocalServices.alive();
+        boolean wasRoot = lastDirectRoot || lastRoot
+                || (!lastShizuku && LocalServices.alive() && LocalServices.getBoundUid() == ROOT_UID);
+        sDirectRoot = false;
         sIsAdb = true;
-        sIsSystem = sIsRoot = false;
+        sIsSystem = sIsRoot = sIsShizuku = false;
         try {
-            connectAdbFull(port);
+            connectAdbFull(port, wasRoot, lastShizuku);
             AdbFailure.clear();
-            return checkRootOrIncompleteUsbDebuggingInAdb();
+            int status = checkRootOrIncompleteUsbDebuggingInAdb();
+            if (status != STATUS_SUCCESS && hadShizuku) {
+                restoreShizukuOrTearDown(lastAdb, lastRoot, lastSystem);
+            }
+            return status;
         } catch (RemoteException | IOException | AdbPairingRequiredException | RuntimeException e) {
             Log.e(TAG, "Could not connect to adbd using port " + port, e);
-            // Go back to the last mode
-            sIsAdb = lastAdb;
-            sIsSystem = lastSystem;
-            sIsRoot = lastRoot;
+            if (hadShizuku) {
+                restoreShizukuOrTearDown(lastAdb, lastRoot, lastSystem);
+            } else {
+                tearDownToNoRoot();
+            }
             // Onboarding's ADB over TCP setup connects to the fixed TCP port, the Wireless
             // debugging dialogs to the port Wireless debugging picked
             recordAdbFailure(ContextUtils.getContext(), e, port != ServerConfig.DEFAULT_ADB_PORT);
             return reportServerFailure(e, returnCodeOnFailure);
         }
+    }
+
+    @WorkerThread
+    private static void restoreShizukuOrTearDown(boolean lastAdb, boolean lastRoot, boolean lastSystem) {
+        ServerStatusChangeReceiver.cancelPendingServerStart();
+        LocalServer.closeIfConnected();
+        sDirectRoot = false;
+        sIsShizuku = true;
+        sIsAdb = lastAdb;
+        sIsRoot = lastRoot;
+        sIsSystem = lastSystem;
+        if (!LocalServices.alive()) {
+            try {
+                LocalServices.bindServices();
+            } catch (Throwable e) {
+                Log.w(TAG, "Could not restore Shizuku after failed ADB switch", e);
+            }
+        }
+        if (LocalServices.alive()) {
+            setWorkingUid(LocalServices.getBoundUid());
+            SelfPermissions.init();
+            return;
+        }
+        tearDownToNoRoot();
+    }
+
+    @WorkerThread
+    private static void tearDownToNoRoot() {
+        ServerStatusChangeReceiver.cancelPendingServerStart();
+        if (LocalServices.alive()) {
+            LocalServices.stopServices();
+        }
+        LocalServer.closeIfConnected();
+        sDirectRoot = false;
+        sIsAdb = sIsSystem = sIsRoot = sIsShizuku = false;
+        setWorkingUid(Process.myUid());
+        Users.clearCache();
     }
 
     /**
@@ -1010,14 +1093,33 @@ public class Ops {
     }
 
     /**
-     * Restart the local server against this adbd port, then bind both remote services.
+     * Restart the local server against this adbd port, tear down any lingering service from a
+     * prior mode (e.g. Root or Shizuku), then bind both remote services fresh.
      */
     @WorkerThread
-    private static void connectAdbFull(int adbPort)
+    private static void connectAdbFull(int adbPort, boolean switchingFromRoot, boolean switchingFromShizuku)
             throws IOException, AdbPairingRequiredException, RemoteException {
+        ServerStatusChangeReceiver.allowPendingServerStart();
         ServerConfig.setAdbPort(adbPort);
         LocalServer.restart();
-        LocalServices.bindServicesIfNotAlready();
+        if (LocalServices.alive()
+                && (switchingFromRoot || switchingFromShizuku || LocalServices.getBoundUid() != SHELL_UID)) {
+            LocalServices.stopServices();
+            if (switchingFromRoot) {
+                io.github.muntashirakon.AppManager.ipc.RootService.terminateLingeringPrivProcessAsRoot();
+            }
+        }
+        LocalServices.bindServices();
+        if (switchingFromRoot && LocalServices.alive() && LocalServices.getBoundUid() != SHELL_UID) {
+            LocalServices.stopServices();
+            io.github.muntashirakon.AppManager.ipc.RootService.terminateLingeringPrivProcessAsRoot();
+            LocalServices.bindServices();
+        }
+        if (switchingFromRoot && (!LocalServices.alive() || LocalServices.getBoundUid() != SHELL_UID)) {
+            LocalServices.stopServices();
+            throw new RemoteException("ADB switch did not bind shell service (bound UID "
+                    + LocalServices.getBoundUid() + ").");
+        }
     }
 
     @UiThread
@@ -1207,7 +1309,7 @@ public class Ops {
         sIsAdb = MODE_ADB_OVER_TCP.equals(mode) || MODE_ADB_WIFI.equals(mode);
         sIsSystem = false;
         if (sIsShizuku) {
-            if (LocalServices.alive()) {
+            if (LocalServices.isShizukuAlive()) {
                 return checkRootSystemOrShellInShizuku() == STATUS_SUCCESS;
             }
             sIsAdb = lastAdb;
@@ -1226,7 +1328,7 @@ public class Ops {
                 // fall-through, because the remote service may still be alive
             }
         }
-        if (LocalServices.alive()) {
+        if (LocalServices.isNonShizukuAlive()) {
             // AM service is running
             int uid = Users.getSelfOrRemoteUid();
             if (sIsRoot && uid == ROOT_UID) {
@@ -1239,8 +1341,8 @@ public class Ops {
                 sIsRoot = sIsAdb = false;
                 return true;
             }
-            if (sIsAdb) {
-                // AM service is running as ADB
+            if (sIsAdb && uid == SHELL_UID) {
+                // AM service is running as ADB shell
                 return checkRootOrIncompleteUsbDebuggingInAdb() == STATUS_SUCCESS;
             }
             // All checks are failed, stop services
@@ -1273,7 +1375,7 @@ public class Ops {
             SelfPermissions.ShellAccessState shellAccess = SelfPermissions.evaluateShellAccess();
             if (shellAccess == SelfPermissions.ShellAccessState.INCOMPLETE) {
                 // USB debugging is incomplete, revert back to no-root
-                sIsAdb = sIsSystem = sIsRoot = false;
+                tearDownToNoRoot();
                 return STATUS_FAILURE_ADB_NEED_MORE_PERMS;
             }
             if (shellAccess == SelfPermissions.ShellAccessState.RESTRICTED_PERMISSIONS) {
@@ -1283,7 +1385,7 @@ public class Ops {
             ModeAnnouncer.announce(R.string.working_on_adb_mode, false);
         } else {
             // No-root mode
-            sIsAdb = sIsSystem = sIsRoot = false;
+            tearDownToNoRoot();
             return STATUS_FAILURE;
         }
         return initPermissionsWithSuccess();
@@ -1305,7 +1407,7 @@ public class Ops {
         } else if (uid == SHELL_UID) {
             SelfPermissions.ShellAccessState shellAccess = SelfPermissions.evaluateShellAccess();
             if (shellAccess == SelfPermissions.ShellAccessState.INCOMPLETE) {
-                sIsAdb = sIsSystem = sIsRoot = sIsShizuku = false;
+                tearDownToNoRoot();
                 return STATUS_FAILURE_ADB_NEED_MORE_PERMS;
             }
             if (shellAccess == SelfPermissions.ShellAccessState.RESTRICTED_PERMISSIONS) {
@@ -1316,7 +1418,7 @@ public class Ops {
             sIsRoot = sIsSystem = false;
             ModeAnnouncer.announce(R.string.working_on_shizuku_mode, false);
         } else {
-            sIsAdb = sIsSystem = sIsRoot = sIsShizuku = false;
+            tearDownToNoRoot();
             return STATUS_FAILURE;
         }
         return initPermissionsWithSuccess();
@@ -1332,7 +1434,7 @@ public class Ops {
             return initShizuku(context);
         } catch (Throwable e) {
             Log.e(TAG, "Could not connect to Shizuku", e);
-            sIsAdb = sIsSystem = sIsRoot = sIsShizuku = false;
+            tearDownToNoRoot();
             return STATUS_FAILURE;
         } finally {
             sTransitionLock.unlock();
@@ -1342,21 +1444,27 @@ public class Ops {
     @WorkerThread
     @Status
     private static int initShizuku(@NonNull Context context) throws Exception {
-        sDirectRoot = false;
-        sIsShizuku = true;
-        sIsAdb = sIsSystem = sIsRoot = false;
+        ServerStatusChangeReceiver.cancelPendingServerStart();
+        if (LocalServices.alive() && !sIsShizuku) {
+            LocalServices.stopServices();
+        }
         ExUtils.exceptionAsIgnored(() -> {
             if (LocalServer.alive(context)) {
                 LocalServer.getInstance().closeBgServer();
             }
         });
+        sDirectRoot = false;
+        sIsAdb = sIsSystem = sIsRoot = false;
         if (!ShizukuBridge.supportsUserService()) {
+            sIsShizuku = false;
             throw new Exception("Shizuku UserService is unavailable.");
         }
         if (!ShizukuBridge.hasPermission()) {
+            tearDownToNoRoot();
             return STATUS_SHIZUKU_PERMISSION_REQUIRED;
         }
-        LocalServices.bindServicesIfNotAlready();
+        sIsShizuku = true;
+        LocalServices.bindServices();
         return checkRootSystemOrShellInShizuku();
     }
 

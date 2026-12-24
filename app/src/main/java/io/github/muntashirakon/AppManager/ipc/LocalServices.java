@@ -96,6 +96,16 @@ public class LocalServices {
                 && sShizukuFileSystemServiceConnectionWrapper.isBinderActive());
     }
 
+    public static boolean isShizukuAlive() {
+        return sShizukuAMServiceConnectionWrapper.isBinderActive()
+                && sShizukuFileSystemServiceConnectionWrapper.isBinderActive();
+    }
+
+    public static boolean isNonShizukuAlive() {
+        return sAMServiceConnectionWrapper.isBinderActive()
+                && sFileSystemServiceConnectionWrapper.isBinderActive();
+    }
+
     /**
      * Returns the UID of the currently bound {@link IAMService}, or {@link Process#myUid()} when
      * no service is bound. Used internally by {@link Ops} during mode transitions before privilege
@@ -136,7 +146,7 @@ public class LocalServices {
     @NonNull
     @NoOps(used = true)
     public static FileSystemManager getFileSystemManager() throws RemoteException {
-        if (Ops.isShizuku() && sShizukuFileSystemServiceConnectionWrapper.isBinderActive()) {
+        if (Ops.isShizuku()) {
             synchronized (sShizukuFileSystemServiceConnectionWrapper) {
                 try {
                     return FileSystemManager.getRemote(sShizukuFileSystemServiceConnectionWrapper.getService());
@@ -178,7 +188,7 @@ public class LocalServices {
     @NonNull
     @NoOps(used = true)
     public static IAMService getAmService() throws RemoteException {
-        if (Ops.isShizuku() && sShizukuAMServiceConnectionWrapper.isBinderActive()) {
+        if (Ops.isShizuku()) {
             synchronized (sShizukuAMServiceConnectionWrapper) {
                 try {
                     return IAMService.Stub.asInterface(sShizukuAMServiceConnectionWrapper.getService());

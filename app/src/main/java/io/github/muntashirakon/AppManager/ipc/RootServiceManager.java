@@ -381,6 +381,11 @@ public class RootServiceManager implements Handler.Callback {
      */
     @VisibleForTesting
     void onRemoteAnswered(@NonNull IRootServiceManager mgr, boolean isDaemon) throws RemoteException {
+        int enRouteFlag = isDaemon ? DAEMON_EN_ROUTE : REMOTE_EN_ROUTE;
+        if ((mFlags & enRouteFlag) == 0 && mPendingTasks.isEmpty()) {
+            Log.w(TAG, "Ignoring unexpected remote binder broadcast (no bind en route).");
+            return;
+        }
         mgr.connect(mMessenger.getBinder());
         RemoteProcess p = new RemoteProcess(mgr);
         if (isDaemon) {

@@ -1271,13 +1271,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
   Acceptance: WHEN a notification arrives blanked and its rule would make a copy, the app SHALL leave the original in the shade and record it as hidden by Android. WHEN a privileged mode is active and the user turns on "Let rules read one-time codes" (off by default), the app SHALL allow the app op for itself, read it back, and reset it when the switch goes off. The switch SHALL say whether history stores those codes.
   Complexity: M
 
-- [ ] P1 — Finish the teardown when the access mode changes
-  Why: the first pass (`aae7ccebe`) closed some paths, and four are left. Root to ADB can keep running as root, a failed switch can leave the old server bound, a late server-started broadcast can attach a mode that already failed, and Shizuku to Wireless debugging fails with "Could not create session".
-  Evidence: verified in code. `settings/Ops.java:572-579`, `:862-874`, `:1262-1287`, `:1307-1336`, `:1356`; `servermanager/ServerStatusChangeReceiver.java:106-128`; `servermanager/LocalServerManager.java:111`; `ipc/ProxyBinder.java:109`.
-  Touches: `settings/Ops.java`, `servermanager/ServerStatusChangeReceiver.java`, `ipc/LocalServices.java`, mode-switch tests.
-  Acceptance: WHEN the user switches from Root to ADB, the bound service SHALL run as UID 2000 before the switch reports success. WHEN a switch fails on any path, no service from the old mode SHALL stay bound and the mode flags SHALL match what is bound. WHEN a server-started broadcast arrives from a canceled start, the app SHALL ignore it. WHEN Shizuku is active and Wireless debugging is picked, the switch SHALL connect or restore Shizuku.
-  Complexity: M
-
 - [ ] P1 — Recognize suspensions made before the app kept a record, and check that a lift worked
   Why: `fd246aac6` started recording NG's own suspensions, so apps suspended by an older version now read as another tool's and Unfreeze leaves them paused. A lift is also never read back, and three shortcut paths ignore its result.
   Evidence: verified in code. `utils/OwnSuspensionStore.java` has no migration. `utils/FreezeUtils.java:273-300`, `compat/PackageManagerCompat.java:699-731`, `apk/behavior/FreezeUnfreezeActivity.java:160`, `details/ActivityLauncherShortcutActivity.java:150`, `assistant/AssistActionActivity.java:347`.
