@@ -1152,11 +1152,13 @@ public class BatchOpsManager {
                 pair = info.getPair(i);
                 boolean uninstalled;
                 boolean refusedByPlatform = false;
+                RootlessDebloat.FailureReason failureReason = RootlessDebloat.FailureReason.NONE;
                 String pmOutput = null;
                 if (canUsePmUninstall) {
                     RootlessDebloat.UninstallOutcome outcome = RootlessDebloat.uninstallForUserDetailed(pair, keepData);
                     uninstalled = outcome.success;
                     refusedByPlatform = outcome.refusedByPlatform;
+                    failureReason = outcome.failureReason;
                     pmOutput = outcome.output;
                 } else if (PackageInstallerCompat.requiresPrivilegeForCrossUserUninstall(
                         pair.getUserId(),
@@ -1174,10 +1176,13 @@ public class BatchOpsManager {
                 if (!uninstalled) {
                     if (refusedByPlatform) {
                         freezeFallbackTargets.add(pair);
+                        int warningRes = failureReason == RootlessDebloat.FailureReason.OEM_PROTECTED
+                                ? R.string.rootless_debloat_oem_protected_freeze_warning
+                                : R.string.rootless_debloat_refused_freeze_warning;
                         warnings.add(ContextUtils.getContext().getString(
-                                R.string.rootless_debloat_refused_freeze_warning,
-                                pair.getPackageName(), pair.getUserId()));
-                        log("====> op=UNINSTALL, pkg=" + pair + ", refusedByPlatform=true, output=" + pmOutput);
+                                warningRes, pair.getPackageName(), pair.getUserId()));
+                        log("====> op=UNINSTALL, pkg=" + pair + ", refusedByPlatform=true, reason="
+                                + failureReason + ", output=" + pmOutput);
                     } else {
                         log("====> op=UNINSTALL, pkg=" + pair
                                 + (pmOutput != null && !pmOutput.isEmpty() ? ", output=" + pmOutput : ""));

@@ -4409,8 +4409,9 @@
     <string name="rootless_debloat_confirmation_risky_examples">Review first: %1$s.</string>
     <string name="rootless_debloat_confirmation_footer">This removes apps from the selected user profile. System packages can usually be restored later with Install existing if the base APK remains on the device.</string>
     <string name="rootless_debloat_confirmation_oem_footer">OEM-safe actions remove eligible apps and freeze OEM-protected apps instead. Choose Remove for user only if you explicitly want to bypass the safer fallback.</string>
-    <string name="rootless_debloat_android17_note">Android 17 may refuse shell removal for system apps without root. Any refused apps will stay failed (not counted as removed) with a Freeze fallback offered on the result.</string>
+    <string name="rootless_debloat_android17_note">On Android 17, AppManagerNG removes system apps through Android\'s package service without root. If removal is refused or protected by the device maker, updates are kept and a Freeze fallback is offered on the result.</string>
     <string name="rootless_debloat_refused_freeze_warning">%1$s (user %2$d): Android refused shell removal of this system app. Use Freeze instead.</string>
+    <string name="rootless_debloat_oem_protected_freeze_warning">%1$s (user %2$d): This package is protected by the device maker and cannot be removed. Use Freeze instead.</string>
     <string name="rootless_debloat_disable_fallback_suspend_warning">%1$s (user %2$d): Android refused Disable in shell mode, so Suspend was applied instead.</string>
     <string name="paused_by_another_app">Paused by another app</string>
     <string name="lift_external_pause">Lift external pause</string>

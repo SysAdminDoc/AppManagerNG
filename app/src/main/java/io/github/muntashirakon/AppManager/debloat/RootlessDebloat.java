@@ -31,15 +31,45 @@ public final class RootlessDebloat {
     /** Android 17 (API 37) refuses shell {@code pm uninstall --user} on system apps. */
     public static final int ANDROID_17_API_LEVEL = 37;
 
+    public enum FailureReason {
+        NONE,
+        PLATFORM_COMMAND_REFUSED,
+        OEM_PROTECTED,
+        OTHER
+    }
+
+    public static final class ServiceUninstallResult {
+        public final boolean success;
+        @NonNull
+        public final String statusMessage;
+
+        public ServiceUninstallResult(boolean success, @Nullable String statusMessage) {
+            this.success = success;
+            this.statusMessage = statusMessage != null ? statusMessage : "";
+        }
+    }
+
     public static final class UninstallOutcome {
         public final boolean success;
         public final boolean refusedByPlatform;
         @NonNull
+        public final FailureReason failureReason;
+        @NonNull
         public final String output;
 
         public UninstallOutcome(boolean success, boolean refusedByPlatform, @NonNull String output) {
+            this(success, refusedByPlatform,
+                    refusedByPlatform ? FailureReason.PLATFORM_COMMAND_REFUSED : FailureReason.NONE,
+                    output);
+        }
+
+        public UninstallOutcome(boolean success,
+                                boolean refusedByPlatform,
+                                @NonNull FailureReason failureReason,
+                                @NonNull String output) {
             this.success = success;
             this.refusedByPlatform = refusedByPlatform;
+            this.failureReason = failureReason;
             this.output = output;
         }
     }
@@ -53,6 +83,22 @@ public final class RootlessDebloat {
     @VisibleForTesting
     public interface SystemAppChecker {
         boolean isSystemApp(@NonNull String packageName, int userId);
+    }
+
+    @VisibleForTesting
+    public interface PackageServiceUninstaller {
+        @NonNull
+        ServiceUninstallResult uninstallViaService(@NonNull String packageName, int userId, boolean keepData);
+    }
+
+    @VisibleForTesting
+    public interface PackageInstalledChecker {
+        boolean isInstalledForUser(@NonNull String packageName, int userId);
+    }
+
+    @VisibleForTesting
+    public interface FactoryResetter {
+        boolean factoryResetUpdatedSystemApp(@NonNull String packageName, int userId, boolean keepData);
     }
 
     @VisibleForTesting
@@ -71,10 +117,28 @@ public final class RootlessDebloat {
             return false;
         }
     };
+    private static final PackageServiceUninstaller DEFAULT_SERVICE_UNINSTALLER = (packageName, userId, keepData) -> {
+        PackageInstallerCompat installer = PackageInstallerCompat.getNewInstance();
+        boolean ok = installer.uninstall(packageName, userId, keepData, false);
+        return new ServiceUninstallResult(ok, installer.getStatusMessage());
+    };
+    private static final PackageInstalledChecker DEFAULT_INSTALLED_CHECKER = (packageName, userId) -> {
+        try {
+            PackageManagerCompat.getApplicationInfo(packageName, 0, userId);
+            return true;
+        } catch (Throwable ignore) {
+            return false;
+        }
+    };
+    private static final FactoryResetter DEFAULT_FACTORY_RESETTER =
+            PackageInstallerCompat::factoryResetUpdatedSystemApp;
     private static final FreezeApplier DEFAULT_FREEZE_APPLIER = FreezeUtils::freeze;
 
     private static volatile ShellCommandExecutor sExecutor = DEFAULT_EXECUTOR;
     private static volatile SystemAppChecker sSystemAppChecker = DEFAULT_SYSTEM_APP_CHECKER;
+    private static volatile PackageServiceUninstaller sServiceUninstaller = DEFAULT_SERVICE_UNINSTALLER;
+    private static volatile PackageInstalledChecker sInstalledChecker = DEFAULT_INSTALLED_CHECKER;
+    private static volatile FactoryResetter sFactoryResetter = DEFAULT_FACTORY_RESETTER;
     @Nullable
     private static volatile Integer sSdkIntOverride;
     @Nullable
@@ -88,15 +152,30 @@ public final class RootlessDebloat {
                                        @Nullable SystemAppChecker systemAppChecker,
                                        @Nullable Integer sdkIntOverride,
                                        @Nullable Boolean canUsePmUninstallOverride) {
+        setTestingHooks(executor, systemAppChecker, sdkIntOverride, canUsePmUninstallOverride,
+                null, null, null);
+    }
+
+    @VisibleForTesting
+    public static void setTestingHooks(@Nullable ShellCommandExecutor executor,
+                                       @Nullable SystemAppChecker systemAppChecker,
+                                       @Nullable Integer sdkIntOverride,
+                                       @Nullable Boolean canUsePmUninstallOverride,
+                                       @Nullable PackageServiceUninstaller serviceUninstaller,
+                                       @Nullable PackageInstalledChecker installedChecker,
+                                       @Nullable FactoryResetter factoryResetter) {
         sExecutor = executor != null ? executor : DEFAULT_EXECUTOR;
         sSystemAppChecker = systemAppChecker != null ? systemAppChecker : DEFAULT_SYSTEM_APP_CHECKER;
         sSdkIntOverride = sdkIntOverride;
         sCanUsePmUninstallOverride = canUsePmUninstallOverride;
+        sServiceUninstaller = serviceUninstaller != null ? serviceUninstaller : DEFAULT_SERVICE_UNINSTALLER;
+        sInstalledChecker = installedChecker != null ? installedChecker : DEFAULT_INSTALLED_CHECKER;
+        sFactoryResetter = factoryResetter != null ? factoryResetter : DEFAULT_FACTORY_RESETTER;
     }
 
     @VisibleForTesting
     public static void resetTestingHooks() {
-        setTestingHooks(null, null, null, null);
+        setTestingHooks(null, null, null, null, null, null, null);
     }
 
     public static int effectiveSdkInt() {
@@ -132,7 +211,7 @@ public final class RootlessDebloat {
     @NonNull
     public static UninstallOutcome uninstallForUserDetailed(@NonNull UserPackagePair pair, boolean keepData) {
         return uninstallForUserDetailed(pair, keepData, effectiveSdkInt(), isShellCaller(),
-                sExecutor, sSystemAppChecker);
+                sExecutor, sSystemAppChecker, sServiceUninstaller, sInstalledChecker, sFactoryResetter);
     }
 
     @VisibleForTesting
@@ -143,9 +222,68 @@ public final class RootlessDebloat {
                                                      boolean isShellCaller,
                                                      @NonNull ShellCommandExecutor executor,
                                                      @NonNull SystemAppChecker systemAppChecker) {
-        boolean isSystemApp = systemAppChecker.isSystemApp(pair.getPackageName(), pair.getUserId());
-        if (!PackageInstallerCompat.factoryResetUpdatedSystemApp(pair.getPackageName(), pair.getUserId(), keepData)) {
-            return new UninstallOutcome(false, false, "Factory reset of updated system app failed");
+        return uninstallForUserDetailed(pair, keepData, sdkInt, isShellCaller, executor,
+                systemAppChecker, sServiceUninstaller, sInstalledChecker, sFactoryResetter);
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static UninstallOutcome uninstallForUserDetailed(@NonNull UserPackagePair pair,
+                                                     boolean keepData,
+                                                     int sdkInt,
+                                                     boolean isShellCaller,
+                                                     @NonNull ShellCommandExecutor executor,
+                                                     @NonNull SystemAppChecker systemAppChecker,
+                                                     @NonNull PackageServiceUninstaller serviceUninstaller,
+                                                     @NonNull PackageInstalledChecker installedChecker,
+                                                     @NonNull FactoryResetter factoryResetter) {
+        String pkg = pair.getPackageName();
+        int userId = pair.getUserId();
+        boolean isSystemApp = systemAppChecker.isSystemApp(pkg, userId);
+
+        // Android 17+ refuses `pm uninstall` of a system app for shell (UID 2000), while the
+        // PackageInstaller service path (DeletePackageHelper) has no such shell-command guard.
+        // Do NOT factory-reset updated system apps before calling the service, so a refused
+        // removal never strips the user's app updates.
+        if (sdkInt >= ANDROID_17_API_LEVEL && isSystemApp && isShellCaller) {
+            ServiceUninstallResult first = serviceUninstaller.uninstallViaService(pkg, userId, keepData);
+            if (first.success) {
+                if (!installedChecker.isInstalledForUser(pkg, userId)) {
+                    BroadcastUtils.sendPackageAltered(ContextUtils.getContext(), new String[]{pkg});
+                    return new UninstallOutcome(true, false, FailureReason.NONE, first.statusMessage);
+                }
+                // For an updated system app, the first service uninstall may only revert the update;
+                // attempt one more service uninstall to remove the base system package for this user.
+                ServiceUninstallResult second = serviceUninstaller.uninstallViaService(pkg, userId, keepData);
+                if (second.success && !installedChecker.isInstalledForUser(pkg, userId)) {
+                    BroadcastUtils.sendPackageAltered(ContextUtils.getContext(), new String[]{pkg});
+                    return new UninstallOutcome(true, false, FailureReason.NONE, second.statusMessage);
+                }
+                String msg = !second.statusMessage.isEmpty() ? second.statusMessage : first.statusMessage;
+                FailureReason reason = classifyUninstallFailure(sdkInt, true, true, pkg, msg);
+                if (reason == FailureReason.NONE || reason == FailureReason.OTHER) {
+                    // Package service returned without removing the system package for this user.
+                    reason = OemBloatRiskTable.getUninstallFallback(pkg) != null
+                            ? FailureReason.OEM_PROTECTED
+                            : FailureReason.PLATFORM_COMMAND_REFUSED;
+                }
+                return new UninstallOutcome(false,
+                        reason == FailureReason.PLATFORM_COMMAND_REFUSED || reason == FailureReason.OEM_PROTECTED,
+                        reason,
+                        msg);
+            }
+            FailureReason reason = classifyUninstallFailure(sdkInt, true, true, pkg, first.statusMessage);
+            boolean offersFreeze = reason == FailureReason.PLATFORM_COMMAND_REFUSED
+                    || reason == FailureReason.OEM_PROTECTED;
+            return new UninstallOutcome(false, offersFreeze, reason, first.statusMessage);
+        }
+
+        if (!factoryResetter.factoryResetUpdatedSystemApp(pkg, userId, keepData)) {
+            String msg = "Factory reset of updated system app failed";
+            FailureReason reason = classifyUninstallFailure(sdkInt, isSystemApp, isShellCaller, pkg, msg);
+            boolean offersFreeze = reason == FailureReason.PLATFORM_COMMAND_REFUSED
+                    || reason == FailureReason.OEM_PROTECTED;
+            return new UninstallOutcome(false, offersFreeze, reason, msg);
         }
 
         ArrayList<String> command = new ArrayList<>();
@@ -155,8 +293,8 @@ public final class RootlessDebloat {
             command.add("-k");
         }
         command.add("--user");
-        command.add(String.valueOf(pair.getUserId()));
-        command.add(pair.getPackageName());
+        command.add(String.valueOf(userId));
+        command.add(pkg);
 
         Runner.Result result = executor.run(command.toArray(new String[0]));
         String stdout = result.getOutput().trim();
@@ -171,17 +309,58 @@ public final class RootlessDebloat {
                 && stdout.endsWith("Success")
                 && !stdout.contains("Failure");
         if (success) {
-            BroadcastUtils.sendPackageAltered(ContextUtils.getContext(), new String[]{pair.getPackageName()});
-            return new UninstallOutcome(true, false, stdout);
+            BroadcastUtils.sendPackageAltered(ContextUtils.getContext(), new String[]{pkg});
+            return new UninstallOutcome(true, false, FailureReason.NONE, stdout);
         }
-        boolean refusedByPlatform = isSystemUninstallRefusedByPlatform(
-                sdkInt, isSystemApp, isShellCaller, combinedOutput);
-        return new UninstallOutcome(false, refusedByPlatform, combinedOutput);
+        FailureReason reason = classifyUninstallFailure(sdkInt, isSystemApp, isShellCaller, pkg, combinedOutput);
+        boolean refusedByPlatform = reason == FailureReason.PLATFORM_COMMAND_REFUSED
+                || reason == FailureReason.OEM_PROTECTED;
+        return new UninstallOutcome(false, refusedByPlatform, reason, combinedOutput);
     }
 
     /**
-     * Classifies whether {@code pm uninstall --user} failed because Android 17+ refused shell
-     * removal of a system app. API 36 and below and root callers always return {@code false}.
+     * Distinguishes a platform/shell-command refusal on Android 17+ from a package protected by
+     * the device maker or device policy, and avoids misclassifying generic failures.
+     */
+    @NonNull
+    public static FailureReason classifyUninstallFailure(int sdkInt,
+                                                         boolean isSystemApp,
+                                                         boolean isShellCaller,
+                                                         @Nullable String packageName,
+                                                         @Nullable String commandOutput) {
+        String normalized = commandOutput != null ? commandOutput.trim().toLowerCase(Locale.ROOT) : "";
+        if (normalized.endsWith("success") && !normalized.contains("failure")) {
+            return FailureReason.NONE;
+        }
+        if (normalized.contains("not installed")) {
+            return FailureReason.OTHER;
+        }
+        boolean oemProtectedPackage = packageName != null
+                && OemBloatRiskTable.getUninstallFallback(packageName) != null;
+        if (isSystemApp && (oemProtectedPackage || isOemProtectedMessage(normalized))) {
+            return FailureReason.OEM_PROTECTED;
+        }
+        if (isSystemUninstallRefusedByPlatform(sdkInt, isSystemApp, isShellCaller, commandOutput)) {
+            return FailureReason.PLATFORM_COMMAND_REFUSED;
+        }
+        return FailureReason.OTHER;
+    }
+
+    private static boolean isOemProtectedMessage(@NonNull String normalized) {
+        return normalized.contains("delete_failed_owner_blocked")
+                || normalized.contains("delete_failed_device_policy_manager")
+                || normalized.contains("delete_failed_user_restricted")
+                || normalized.contains("uninstall blocked")
+                || normalized.contains("cannot be uninstalled")
+                || normalized.contains("protected")
+                || normalized.contains("device policy")
+                || normalized.contains("oem");
+    }
+
+    /**
+     * Classifies whether system-app removal failed because Android 17+ refused shell removal.
+     * API 36 and below and root callers always return {@code false}. Generic "Failure" lines
+     * without a refusal reason are NOT treated as platform refusals.
      */
     public static boolean isSystemUninstallRefusedByPlatform(int sdkInt,
                                                              boolean isSystemApp,
@@ -200,16 +379,17 @@ public final class RootlessDebloat {
         if (normalized.contains("not installed")) {
             return false;
         }
-        return normalized.contains("delete_failed")
+        return normalized.contains("delete_failed_internal_error")
+                || normalized.contains("status_failure_blocked")
                 || normalized.contains("securityexception")
                 || normalized.contains("permission denial")
                 || normalized.contains("not allowed")
                 || normalized.contains("cannot uninstall")
                 || normalized.contains("can't uninstall")
+                || normalized.contains("shell cannot")
                 || normalized.contains("requires root")
                 || normalized.contains("only root")
-                || normalized.contains("operation not permitted")
-                || normalized.contains("failure");
+                || normalized.contains("operation not permitted");
     }
 
     /**

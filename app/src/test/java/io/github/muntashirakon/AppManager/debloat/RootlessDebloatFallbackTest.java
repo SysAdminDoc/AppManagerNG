@@ -61,14 +61,23 @@ public class RootlessDebloatFallbackTest {
     @Test
     public void api37ShellRefusalOfSystemAppUninstallRecordsFailureAndOffersFreezeFallback() {
         UserPackagePair systemApp = new UserPackagePair("com.android.bloatware", 0);
+        java.util.concurrent.atomic.AtomicInteger factoryResetCalls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger pmCalls = new java.util.concurrent.atomic.AtomicInteger();
         RootlessDebloat.setTestingHooks(
-                command -> new Runner.Result(
-                        Collections.singletonList("Failure [DELETE_FAILED_INTERNAL_ERROR]"),
-                        Collections.emptyList(),
-                        1),
+                command -> {
+                    pmCalls.incrementAndGet();
+                    return new Runner.Result(Collections.emptyList(), Collections.emptyList(), 1);
+                },
                 (pkg, userId) -> "com.android.bloatware".equals(pkg),
                 37,
-                true);
+                true,
+                (pkg, userId, keepData) -> new RootlessDebloat.ServiceUninstallResult(
+                        false, "STATUS_FAILURE_BLOCKED: Shell cannot uninstall system package"),
+                (pkg, userId) -> true,
+                (pkg, userId, keepData) -> {
+                    factoryResetCalls.incrementAndGet();
+                    return true;
+                });
 
         BatchOpsManager manager = new BatchOpsManager();
         BatchOpsManager.Result result = manager.performOp(
@@ -78,6 +87,8 @@ public class RootlessDebloatFallbackTest {
                         null),
                 null);
 
+        assertEquals("API 37 system-app removal must use package service, not pm", 0, pmCalls.get());
+        assertEquals("Refused removal must never factory-reset updates first", 0, factoryResetCalls.get());
         assertFalse("Refused uninstall must never count as a successful removal", result.isSuccessful());
         assertEquals(Collections.singletonList("com.android.bloatware"), result.getFailedPackages());
         assertTrue("Refused system app on API 37 shell must offer freeze fallback",
@@ -85,6 +96,88 @@ public class RootlessDebloatFallbackTest {
         assertEquals(Collections.singletonList("com.android.bloatware"), result.getFreezeFallbackPackages());
         assertEquals(Collections.singletonList(0), result.getFreezeFallbackUsers());
         assertFalse("Refusal warning must be recorded", result.getWarnings().isEmpty());
+        assertTrue(result.getWarnings().get(0),
+                result.getWarnings().get(0).contains("Android refused shell removal"));
+    }
+
+    @Test
+    public void api37SystemAppUsesPackageServiceConfirmsRemovedAndSkipsPmAndFactoryReset() {
+        UserPackagePair systemApp = new UserPackagePair("com.oem.preinstalled", 0);
+        java.util.concurrent.atomic.AtomicInteger serviceCalls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger pmCalls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger factoryResetCalls = new java.util.concurrent.atomic.AtomicInteger();
+
+        RootlessDebloat.UninstallOutcome outcome = RootlessDebloat.uninstallForUserDetailed(
+                systemApp, false, 37, true,
+                command -> {
+                    pmCalls.incrementAndGet();
+                    return new Runner.Result(Collections.emptyList(), Collections.emptyList(), 1);
+                },
+                (pkg, userId) -> true,
+                (pkg, userId, keepData) -> {
+                    serviceCalls.incrementAndGet();
+                    return new RootlessDebloat.ServiceUninstallResult(true, "Success");
+                },
+                (pkg, userId) -> false,
+                (pkg, userId, keepData) -> {
+                    factoryResetCalls.incrementAndGet();
+                    return true;
+                });
+
+        assertTrue("Package service removal confirmed absent must succeed", outcome.success);
+        assertFalse(outcome.refusedByPlatform);
+        assertEquals(RootlessDebloat.FailureReason.NONE, outcome.failureReason);
+        assertEquals(1, serviceCalls.get());
+        assertEquals(0, pmCalls.get());
+        assertEquals(0, factoryResetCalls.get());
+    }
+
+    @Test
+    public void api37ServiceSuccessWhenAppRemainsInstalledRetriesOnceThenFailsWithFreezeFallback() {
+        UserPackagePair systemApp = new UserPackagePair("com.oem.stubborn", 0);
+        java.util.concurrent.atomic.AtomicInteger serviceCalls = new java.util.concurrent.atomic.AtomicInteger();
+
+        RootlessDebloat.UninstallOutcome outcome = RootlessDebloat.uninstallForUserDetailed(
+                systemApp, false, 37, true,
+                command -> new Runner.Result(Collections.emptyList(), Collections.emptyList(), 1),
+                (pkg, userId) -> true,
+                (pkg, userId, keepData) -> {
+                    serviceCalls.incrementAndGet();
+                    return new RootlessDebloat.ServiceUninstallResult(true, "Success");
+                },
+                (pkg, userId) -> true,
+                (pkg, userId, keepData) -> true);
+
+        assertEquals("Should retry once when package remains installed for user", 2, serviceCalls.get());
+        assertFalse("Must not count as removed when package is still installed for user", outcome.success);
+        assertTrue(outcome.refusedByPlatform);
+    }
+
+    @Test
+    public void api37OemProtectedPackageDistinguishesFromCommandRefusal() {
+        UserPackagePair oemApp = new UserPackagePair("com.oem.locked", 0);
+        RootlessDebloat.setTestingHooks(
+                command -> new Runner.Result(Collections.emptyList(), Collections.emptyList(), 1),
+                (pkg, userId) -> true,
+                37,
+                true,
+                (pkg, userId, keepData) -> new RootlessDebloat.ServiceUninstallResult(
+                        false, "DELETE_FAILED_OWNER_BLOCKED: protected by OEM"),
+                (pkg, userId) -> true,
+                (pkg, userId, keepData) -> true);
+
+        BatchOpsManager.Result result = new BatchOpsManager().performOp(
+                BatchOpsManager.BatchOpsInfo.fromUserPackagePair(
+                        BatchOpsManager.OP_UNINSTALL,
+                        Collections.singletonList(oemApp),
+                        null),
+                null);
+
+        assertFalse(result.isSuccessful());
+        assertTrue(result.hasFreezeFallbackTargets());
+        assertEquals(1, result.getWarnings().size());
+        assertTrue("Warning must name OEM protection separately from shell command refusal: " + result.getWarnings(),
+                result.getWarnings().get(0).contains("protected by the device maker"));
     }
 
     @Test
@@ -92,16 +185,17 @@ public class RootlessDebloatFallbackTest {
         UserPackagePair systemApp = new UserPackagePair("com.oem.preinstalled", 0);
         RootlessDebloat.UninstallOutcome outcome = RootlessDebloat.uninstallForUserDetailed(
                 systemApp, false, 37, true,
-                command -> new Runner.Result(
-                        Collections.emptyList(),
-                        Collections.singletonList(
-                                "Exception occurred while executing 'uninstall': java.lang.SecurityException: Shell cannot uninstall system package"),
-                        255),
-                (pkg, userId) -> true);
+                command -> new Runner.Result(Collections.emptyList(), Collections.emptyList(), 1),
+                (pkg, userId) -> true,
+                (pkg, userId, keepData) -> new RootlessDebloat.ServiceUninstallResult(
+                        false, "java.lang.SecurityException: Shell cannot uninstall system package"),
+                (pkg, userId) -> true,
+                (pkg, userId, keepData) -> true);
 
         assertFalse(outcome.success);
-        assertTrue("Stderr SecurityException on API 37 shell must classify as platform refusal",
+        assertTrue("SecurityException on API 37 shell must classify as platform refusal",
                 outcome.refusedByPlatform);
+        assertEquals(RootlessDebloat.FailureReason.PLATFORM_COMMAND_REFUSED, outcome.failureReason);
     }
 
     @Test
@@ -141,6 +235,14 @@ public class RootlessDebloatFallbackTest {
         assertFalse("Root mode must not classify as shell refusal",
                 RootlessDebloat.isSystemUninstallRefusedByPlatform(
                         37, true, false, "Failure [DELETE_FAILED_INTERNAL_ERROR]"));
+        assertFalse("Bare Failure without a refusal reason must not classify as platform refusal",
+                RootlessDebloat.isSystemUninstallRefusedByPlatform(
+                        37, true, true, "Failure"));
+        assertFalse("Generic DELETE_FAILED_ABORTED must not classify as platform refusal",
+                RootlessDebloat.isSystemUninstallRefusedByPlatform(
+                        37, true, true, "Failure [DELETE_FAILED_ABORTED]"));
+        assertEquals(RootlessDebloat.FailureReason.OTHER,
+                RootlessDebloat.classifyUninstallFailure(37, true, true, "com.example.sys", "Failure"));
     }
 
     @Test
@@ -221,13 +323,14 @@ public class RootlessDebloatFallbackTest {
     @Test
     public void batchUninstallPreservesFreezeFallbackTargetsWhenBatchAlsoContainsCriticalPackage() {
         RootlessDebloat.setTestingHooks(
-                command -> new Runner.Result(
-                        Collections.singletonList("Failure [DELETE_FAILED_INTERNAL_ERROR]"),
-                        Collections.emptyList(),
-                        1),
+                command -> new Runner.Result(Collections.emptyList(), Collections.emptyList(), 1),
                 (pkg, userId) -> true,
                 37,
-                true);
+                true,
+                (pkg, userId, keepData) -> new RootlessDebloat.ServiceUninstallResult(
+                        false, "Failure [DELETE_FAILED_INTERNAL_ERROR]"),
+                (pkg, userId) -> true,
+                (pkg, userId, keepData) -> true);
 
         BatchOpsManager manager = new BatchOpsManager();
         BatchOpsManager.Result result = manager.performOp(

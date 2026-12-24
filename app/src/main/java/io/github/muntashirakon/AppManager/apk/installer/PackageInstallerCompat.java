@@ -1672,8 +1672,19 @@ public final class PackageInstallerCompat {
                 && !hasCrossUserPermission;
     }
 
+    @Nullable
+    public String getStatusMessage() {
+        return mStatusMessage;
+    }
+
     @SuppressWarnings("deprecation")
     public boolean uninstall(String packageName, @UserIdInt int userId, boolean keepData) {
+        return uninstall(packageName, userId, keepData, true);
+    }
+
+    @SuppressWarnings("deprecation")
+    public boolean uninstall(String packageName, @UserIdInt int userId, boolean keepData,
+                             boolean resetUpdatedSystemAppFirst) {
         ThreadUtils.ensureWorkerThread();
         boolean hasDeletePackagesPermission = SelfPermissions.checkSelfOrRemotePermission(Manifest.permission.DELETE_PACKAGES);
         mPackageName = Objects.requireNonNull(packageName);
@@ -1694,7 +1705,8 @@ public final class PackageInstallerCompat {
                 Log.w(TAG, "Uninstall: %s", message);
                 return false;
             }
-            if (userId != UserHandleHidden.USER_ALL && !factoryResetUpdatedSystemApp(packageName, userId, keepData)) {
+            if (resetUpdatedSystemAppFirst && userId != UserHandleHidden.USER_ALL
+                    && !factoryResetUpdatedSystemApp(packageName, userId, keepData)) {
                 callFinish(STATUS_FAILURE_SESSION_CREATE,
                         "STATUS_FAILURE_SESSION_CREATE: Could not reset the updated system app.");
                 Log.e(TAG, "Uninstall: Could not factory-reset updated system app %s", packageName);

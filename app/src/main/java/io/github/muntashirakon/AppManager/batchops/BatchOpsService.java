@@ -20,6 +20,7 @@ import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -384,9 +385,26 @@ public class BatchOpsService extends ForegroundService {
                 int successCount = queueItem != null ? queueItem.getPackages().size() : 0;
                 int successOp = queueItem != null ? queueItem.getOp() : BatchOpsManager.OP_NONE;
                 String successMessage = getDesiredSuccessString(this, successOp, successCount);
-                notificationInfo.setBody(successMessage != null
+                String body = successMessage != null
                         ? successMessage
-                        : getString(R.string.the_operation_was_successful));
+                        : getString(R.string.the_operation_was_successful);
+                if (opResult != null && !opResult.getWarnings().isEmpty() && queueItem != null) {
+                    ArrayList<String> successWarnings = opResult.getWarnings();
+                    queueItem.setTargets(Collections.emptyList(), Collections.emptyList());
+                    Intent warnIntent = new Intent(this, BatchOpsResultsActivity.class);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        warnIntent.setIdentifier(String.valueOf(System.currentTimeMillis()));
+                    }
+                    warnIntent.putExtra(EXTRA_FAILURE_MESSAGE, body);
+                    warnIntent.putStringArrayListExtra(EXTRA_WARNINGS, successWarnings);
+                    IntentCompat.putWrappedParcelableExtra(warnIntent, EXTRA_QUEUE_ITEM, queueItem);
+                    PendingIntent warnPendingIntent = PendingIntentCompat.getActivity(this, 0, warnIntent,
+                            PendingIntent.FLAG_ONE_SHOT, false);
+                    notificationInfo.setDefaultAction(warnPendingIntent);
+                    notificationInfo.setBody(body + getString(R.string.full_stop_tap_to_see_details));
+                } else {
+                    notificationInfo.setBody(body);
+                }
                 break;
             case Activity.RESULT_FIRST_USER:  // Failed
                 Objects.requireNonNull(opResult);
