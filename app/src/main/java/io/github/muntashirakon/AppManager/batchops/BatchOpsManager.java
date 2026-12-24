@@ -439,6 +439,7 @@ public class BatchOpsManager {
         result.setRequiresRestart(allowedResult.requiresRestart());
         result.addPendingDefaultRoleRebindRequests(allowedResult.getPendingDefaultRoleRebindRequests());
         result.addWarnings(allowedResult.getWarnings());
+        result.addFreezeFallbackTargets(allowedResult.getFreezeFallbackTargets());
         return result;
     }
 

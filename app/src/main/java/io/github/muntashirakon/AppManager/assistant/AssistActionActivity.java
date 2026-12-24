@@ -46,6 +46,7 @@ import io.github.muntashirakon.AppManager.compat.ActivityManagerCompat;
 import io.github.muntashirakon.AppManager.compat.ManifestCompat;
 import io.github.muntashirakon.AppManager.compat.PackageManagerCompat;
 import io.github.muntashirakon.AppManager.compat.UsageStatsManagerCompat;
+import io.github.muntashirakon.AppManager.debloat.RootlessDebloat;
 import io.github.muntashirakon.AppManager.details.AppDetailsActivity;
 import io.github.muntashirakon.AppManager.history.ops.OpHistoryManager;
 import io.github.muntashirakon.AppManager.history.ops.OperationJournalMetadata;
@@ -348,7 +349,8 @@ public class AssistActionActivity extends BaseActivity {
                     } else {
                         int freezeType = Optional.ofNullable(FreezeUtils.loadFreezeMethod(targetInfo.target.packageName))
                                 .orElse(Prefs.Blocking.getDefaultFreezingMethod());
-                        FreezeUtils.freeze(targetInfo.target.packageName, targetInfo.target.userId, freezeType);
+                        RootlessDebloat.freezeWithDisableToSuspendFallback(
+                                targetInfo.target.packageName, targetInfo.target.userId, freezeType);
                     }
                     return R.string.done;
                 default:

@@ -217,4 +217,31 @@ public class RootlessDebloatFallbackTest {
             controller.pause().stop().destroy();
         }
     }
+
+    @Test
+    public void batchUninstallPreservesFreezeFallbackTargetsWhenBatchAlsoContainsCriticalPackage() {
+        RootlessDebloat.setTestingHooks(
+                command -> new Runner.Result(
+                        Collections.singletonList("Failure [DELETE_FAILED_INTERNAL_ERROR]"),
+                        Collections.emptyList(),
+                        1),
+                (pkg, userId) -> true,
+                37,
+                true);
+
+        BatchOpsManager manager = new BatchOpsManager();
+        BatchOpsManager.Result result = manager.performOp(
+                BatchOpsManager.BatchOpsInfo.fromUserPackagePair(
+                        BatchOpsManager.OP_UNINSTALL,
+                        Arrays.asList(
+                                new UserPackagePair("com.android.systemui", 0),
+                                new UserPackagePair("com.oem.bloat", 0)),
+                        null),
+                null);
+
+        assertFalse(result.isSuccessful());
+        assertTrue(result.hasFreezeFallbackTargets());
+        assertEquals(Collections.singletonList("com.oem.bloat"), result.getFreezeFallbackPackages());
+        assertEquals(Collections.singletonList(0), result.getFreezeFallbackUsers());
+    }
 }

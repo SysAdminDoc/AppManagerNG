@@ -27,6 +27,7 @@ import java.util.Map;
 
 import io.github.muntashirakon.AppManager.apk.installer.PackageInstallerCompat;
 import io.github.muntashirakon.AppManager.batchops.BatchOpsManager;
+import io.github.muntashirakon.AppManager.batchops.SystemUninstallFallback;
 import io.github.muntashirakon.AppManager.debloat.RootlessDebloat;
 import io.github.muntashirakon.AppManager.settings.Ops;
 import io.github.muntashirakon.AppManager.types.UserPackagePair;
@@ -152,5 +153,11 @@ public class MultiUserBatchSelectionAndUninstallTest {
         String warning = result.getWarnings().get(0);
         assertTrue("Warning must clearly state Root, Shizuku, or ADB is required: " + warning,
                 warning.contains("Root") && warning.contains("Shizuku") && warning.contains("ADB"));
+        assertFalse("SystemUninstallFallback must not be offered when every failure is cross-user No-root",
+                SystemUninstallFallback.isOffered(BatchOpsManager.OP_UNINSTALL, 1, Collections.singletonList(10)));
+        assertTrue("SystemUninstallFallback stays offered when a current-user target failed",
+                SystemUninstallFallback.isOffered(BatchOpsManager.OP_UNINSTALL, 2, Arrays.asList(0, 10)));
+        assertFalse("SystemUninstallFallback.launch must refuse cross-user No-root cleanly",
+                SystemUninstallFallback.launch(mApp, "com.example.workonly", 10));
     }
 }

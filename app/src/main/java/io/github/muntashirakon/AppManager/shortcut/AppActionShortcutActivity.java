@@ -14,6 +14,7 @@ import io.github.muntashirakon.AppManager.BaseActivity;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.compat.ManifestCompat;
 import io.github.muntashirakon.AppManager.compat.PackageManagerCompat;
+import io.github.muntashirakon.AppManager.debloat.RootlessDebloat;
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.self.SelfPermissions;
 import io.github.muntashirakon.AppManager.settings.Prefs;
@@ -77,7 +78,7 @@ public class AppActionShortcutActivity extends BaseActivity {
                     }
                     int freezeType = java.util.Optional.ofNullable(FreezeUtils.loadFreezeMethod(packageName))
                             .orElse(Prefs.Blocking.getDefaultFreezingMethod());
-                    FreezeUtils.freeze(packageName, userId, freezeType);
+                    RootlessDebloat.freezeWithDisableToSuspendFallback(packageName, userId, freezeType);
                     return R.string.done;
                 case AppActionShortcutInfo.ACTION_FORCE_STOP:
                     if (!SelfPermissions.checkSelfOrRemotePermission(ManifestCompat.permission.FORCE_STOP_PACKAGES)) {

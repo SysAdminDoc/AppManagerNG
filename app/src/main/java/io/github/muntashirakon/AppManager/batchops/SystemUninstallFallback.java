@@ -10,10 +10,15 @@ import android.os.UserHandleHidden;
 
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import java.util.List;
 
 import io.github.muntashirakon.AppManager.R;
+import io.github.muntashirakon.AppManager.apk.installer.PackageInstallerCompat;
 import io.github.muntashirakon.AppManager.compat.ActivityManagerCompat;
 import io.github.muntashirakon.AppManager.logs.Log;
+import io.github.muntashirakon.AppManager.self.SelfPermissions;
 import io.github.muntashirakon.AppManager.utils.UIUtils;
 
 /**
@@ -33,6 +38,30 @@ public final class SystemUninstallFallback {
         return op == BatchOpsManager.OP_UNINSTALL && failedCount > 0;
     }
 
+    /**
+     * Whether Android's uninstaller can be launched for at least one failed target in the current
+     * privilege mode (skipping cross-user targets in No-root mode, which Android always refuses).
+     */
+    public static boolean isOffered(@BatchOpsManager.OpType int op,
+                                    int failedCount,
+                                    @Nullable List<Integer> failedUsers) {
+        if (!isOffered(op, failedCount)) {
+            return false;
+        }
+        if (failedUsers == null || failedUsers.isEmpty()) {
+            return true;
+        }
+        int selfUserId = UserHandleHidden.myUserId();
+        for (Integer userId : failedUsers) {
+            int targetUserId = userId != null ? userId : selfUserId;
+            if (!PackageInstallerCompat.requiresPrivilegeForCrossUserUninstall(
+                    targetUserId, selfUserId, SelfPermissions.checkCrossUserPermission(targetUserId, true))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @NonNull
     public static Intent getIntent(@NonNull String packageName) {
         return new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + packageName));
@@ -43,6 +72,12 @@ public final class SystemUninstallFallback {
      */
     @MainThread
     public static boolean launch(@NonNull Context context, @NonNull String packageName, @UserIdInt int userId) {
+        if (PackageInstallerCompat.requiresPrivilegeForCrossUserUninstall(
+                userId, UserHandleHidden.myUserId(), SelfPermissions.checkCrossUserPermission(userId, true))) {
+            UIUtils.displayLongToast(context.getString(
+                    R.string.batch_uninstall_other_user_requires_privilege, packageName, userId));
+            return false;
+        }
         Intent intent = getIntent(packageName);
         try {
             if (userId == UserHandleHidden.myUserId()) {

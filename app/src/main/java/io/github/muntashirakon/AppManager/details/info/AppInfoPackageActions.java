@@ -18,6 +18,7 @@ import java.util.Locale;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.compat.InstallSourceInfoCompat;
 import io.github.muntashirakon.AppManager.compat.PackageManagerCompat;
+import io.github.muntashirakon.AppManager.debloat.RootlessDebloat;
 import io.github.muntashirakon.AppManager.history.ops.MutationRecorder;
 import io.github.muntashirakon.AppManager.history.ops.MutationState;
 import io.github.muntashirakon.AppManager.history.ops.OpHistoryManager;
@@ -52,7 +53,9 @@ final class AppInfoPackageActions {
             } else {
                 FreezeUtils.deleteFreezeMethod(packageName);
             }
-            FreezeUtils.freeze(packageName, userId, freezeType);
+            int appliedMethod = RootlessDebloat.freezeWithDisableToSuspendFallback(
+                    packageName, userId, freezeType);
+            image.setRequestedValue(MutationState.requestedFreezeValue(appliedMethod));
             image.finish(true);
             recordFreezeHistory(context, packageName, userId, true, true, null, recorder.getExecutionId());
             return true;

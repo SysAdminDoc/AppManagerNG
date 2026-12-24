@@ -2254,6 +2254,12 @@ public class AppInfoFragment extends Fragment implements SwipeRefreshLayout.OnRe
                     R.string.uninstall, R.drawable.ic_trash_can);
             actionItems.add(uninstallAction);
             uninstallAction.setOnClickListener(v -> {
+                if (PackageInstallerCompat.requiresPrivilegeForCrossUserUninstall(
+                        mUserId, UserHandleHidden.myUserId(), SelfPermissions.checkCrossUserPermission(mUserId, true))) {
+                    UIUtils.displayLongToast(getString(
+                            R.string.batch_uninstall_other_user_requires_privilege, mPackageName, mUserId));
+                    return;
+                }
                 if (mUserId != UserHandleHidden.myUserId() && !SelfPermissions.checkSelfOrRemotePermission(Manifest.permission.DELETE_PACKAGES)) {
                     // Could be for work profile
                     ActionAuthGate.authenticate(mActivity, R.string.authenticate_to_uninstall, () -> {

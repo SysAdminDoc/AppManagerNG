@@ -35,6 +35,7 @@ import java.util.Queue;
 import io.github.muntashirakon.AppManager.BaseActivity;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.compat.PackageManagerCompat;
+import io.github.muntashirakon.AppManager.debloat.RootlessDebloat;
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.self.SelfPermissions;
 import io.github.muntashirakon.AppManager.settings.Prefs;
@@ -170,7 +171,8 @@ public class FreezeUnfreezeActivity extends BaseActivity {
                         }
                         int freezeType = Optional.ofNullable(FreezeUtils.loadFreezeMethod(shortcutInfo.packageName))
                                         .orElse(Prefs.Blocking.getDefaultFreezingMethod());
-                        FreezeUtils.freeze(shortcutInfo.packageName, shortcutInfo.userId, freezeType);
+                        RootlessDebloat.freezeWithDisableToSuspendFallback(
+                                shortcutInfo.packageName, shortcutInfo.userId, freezeType);
                     }
                     mIsFrozenLiveData.postValue(new Pair<>(shortcutInfo, !isFrozen));
                 } catch (RemoteException | PackageManager.NameNotFoundException e) {
@@ -186,7 +188,8 @@ public class FreezeUnfreezeActivity extends BaseActivity {
                 try {
                     int freezeType = Optional.ofNullable(FreezeUtils.loadFreezeMethod(shortcutInfo.packageName))
                             .orElse(Prefs.Blocking.getDefaultFreezingMethod());
-                    FreezeUtils.freeze(shortcutInfo.packageName, shortcutInfo.userId, freezeType);
+                    RootlessDebloat.freezeWithDisableToSuspendFallback(
+                            shortcutInfo.packageName, shortcutInfo.userId, freezeType);
                     mIsFrozenLiveData.postValue(new Pair<>(shortcutInfo, true));
                 } catch (RemoteException e) {
                     Log.e(TAG, "Could not finish freezing %s.", e, shortcutInfo.packageName);

@@ -43,6 +43,7 @@ import io.github.muntashirakon.AppManager.BuildConfig;
 import io.github.muntashirakon.AppManager.DummyActivity;
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.compat.PackageManagerCompat;
+import io.github.muntashirakon.AppManager.debloat.RootlessDebloat;
 import io.github.muntashirakon.AppManager.i18n.LanguagePackCompat;
 import io.github.muntashirakon.AppManager.logs.Log;
 import io.github.muntashirakon.AppManager.misc.ScreenLockChecker;
@@ -243,7 +244,8 @@ public class FreezeUnfreezeService extends Service {
                     shortcutInfo.setName(applicationInfo.loadLabel(getApplication().getPackageManager()));
                     int freezeType = Optional.ofNullable(FreezeUtils.loadFreezeMethod(shortcutInfo.packageName))
                             .orElse(Prefs.Blocking.getDefaultFreezingMethod());
-                    FreezeUtils.freeze(shortcutInfo.packageName, shortcutInfo.userId, freezeType);
+                    RootlessDebloat.freezeWithDisableToSuspendFallback(
+                            shortcutInfo.packageName, shortcutInfo.userId, freezeType);
                     shortcutInfo.setIcon(getDimmedBitmap(icon));
                     updateShortcuts(shortcutInfo);
                 } catch (RemoteException | PackageManager.NameNotFoundException e) {

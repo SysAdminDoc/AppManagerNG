@@ -191,7 +191,8 @@ public class BatchOpsResultsActivity extends BaseActivity {
         mStatusMeta.setText(getString(R.string.batch_results_meta, mFailedAppsSummary, mQueueTitle));
         int op = mBatchQueueItem != null ? mBatchQueueItem.getOp() : BatchOpsManager.OP_NONE;
         mGuidanceMessage.setText(BatchOpsResultGuidance.getMessageRes(op, failedAppCount));
-        mSystemUninstallButton.setVisibility(SystemUninstallFallback.isOffered(op, failedAppCount)
+        List<Integer> failedUsers = mBatchQueueItem != null ? mBatchQueueItem.getUsers() : null;
+        mSystemUninstallButton.setVisibility(SystemUninstallFallback.isOffered(op, failedAppCount, failedUsers)
                 ? View.VISIBLE : View.GONE);
         updateFreezeFallbackButtonState(op);
         mFailedAppsTitle.setText(mFailedAppsSummary);
