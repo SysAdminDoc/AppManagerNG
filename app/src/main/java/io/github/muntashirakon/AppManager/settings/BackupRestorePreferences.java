@@ -423,19 +423,47 @@ public class BackupRestorePreferences extends PreferenceFragment {
                         R.string.backup_retention_prune_disabled);
                 return true;
             }
-            new MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(R.string.pref_backup_retention_prune_now)
-                    .setMessage(R.string.backup_retention_prune_now_confirm)
-                    .setPositiveButton(R.string.action_continue, (d, w) ->
-                            io.github.muntashirakon.AppManager.utils.ThreadUtils.postOnBackgroundThread(() -> {
-                                int deleted = io.github.muntashirakon.AppManager.backup
-                                        .BackupRetentionPolicy.pruneAll();
-                                io.github.muntashirakon.AppManager.utils.ThreadUtils.postOnMainThread(() ->
-                                        io.github.muntashirakon.AppManager.utils.UIUtils.displayLongToast(
-                                                getResources().getQuantityString(R.plurals.backup_retention_prune_done, deleted, deleted)));
-                            }))
-                    .setNegativeButton(R.string.cancel, null)
-                    .show();
+            io.github.muntashirakon.AppManager.utils.ThreadUtils.postOnBackgroundThread(() -> {
+                io.github.muntashirakon.AppManager.backup.BackupRetentionPolicy.PrunePlan plan =
+                        io.github.muntashirakon.AppManager.backup.BackupRetentionPolicy.planPrune(maxCount, maxAge);
+                io.github.muntashirakon.AppManager.utils.ThreadUtils.postOnMainThread(() -> {
+                    if (!isAdded()) {
+                        return;
+                    }
+                    if (plan == null) {
+                        io.github.muntashirakon.AppManager.utils.UIUtils.displayLongToast(
+                                R.string.backup_retention_scan_failed);
+                        return;
+                    }
+                    if (plan.isEmpty()) {
+                        io.github.muntashirakon.AppManager.utils.UIUtils.displayLongToast(
+                                R.string.backup_retention_nothing_to_delete);
+                        return;
+                    }
+                    new MaterialAlertDialogBuilder(requireContext())
+                            .setTitle(R.string.pref_backup_retention_prune_now)
+                            .setMessage(io.github.muntashirakon.AppManager.backup.BackupRetentionPolicy
+                                    .formatPrunePlanMessage(requireContext(), plan))
+                            .setPositiveButton(R.string.delete, (d, w) ->
+                                    io.github.muntashirakon.AppManager.crypto.auth.ActionAuthGate.authenticate(
+                                            requireActivity(), R.string.authenticate_to_delete_backups, () ->
+                                                    io.github.muntashirakon.AppManager.utils.ThreadUtils.postOnBackgroundThread(() -> {
+                                                        io.github.muntashirakon.AppManager.backup.BackupRetentionPolicy.PruneResult result =
+                                                                io.github.muntashirakon.AppManager.backup.BackupRetentionPolicy
+                                                                        .executePrunePlan(plan);
+                                                        io.github.muntashirakon.AppManager.utils.ThreadUtils.postOnMainThread(() -> {
+                                                            if (!isAdded()) {
+                                                                return;
+                                                            }
+                                                            io.github.muntashirakon.AppManager.utils.UIUtils.displayLongToast(
+                                                                    io.github.muntashirakon.AppManager.backup.BackupRetentionPolicy
+                                                                            .formatPruneResultMessage(requireContext(), result));
+                                                        });
+                                                    })))
+                            .setNegativeButton(R.string.cancel, null)
+                            .show();
+                });
+            });
             return true;
         });
     }

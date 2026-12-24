@@ -1187,13 +1187,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
 
 ### P1
 
-- [ ] P1 — Keep each app's last good backup through every cleanup, and list what goes
-  Why: retention and "Delete old backups" can remove an app's only backup, or the last one that holds data while a newer APK-only one stays. The one-click version shows no list, count or size, and ignores "Require authentication for app changes".
-  Evidence: verified in code. `backup/BackupRetentionPolicy.java:178-213` has no floor and doesn't look at contents. `oneclickops/OneClickOpsActivity.java:299-333` deletes without `ActionAuthGate`, which the other backup deletes call (`:736`), and `strings.xml:885` promises a review list. Neo Backup #792 (3 upvotes) reports the same loss there, and VD-Backup #54 keeps at least one backup.
-  Touches: `backup/BackupRetentionPolicy.java`, `oneclickops/OneClickOpsActivity.java`, `settings/BackupRestorePreferences.java`, strings, `BackupRetentionPolicyTest`.
-  Acceptance: WHEN retention or one-click cleanup runs, the app SHALL keep the newest backup of each app and user, plus the newest one holding data, whatever the count and age rules say. WHEN the user starts a cleanup, the app SHALL first list the backups it will delete with a count and total size, honor the authentication setting, and report failures as failures.
-  Complexity: M
-
 - [ ] P1 — Say what an `am://` link will do, and never let it turn off backup checks
   Why: any web page or app can open these links, and the confirm box is the only guard. It titles a restore "Backup/restore", shows only "N packages" for more than one app, and says nothing about backup options. A link can set the flag that skips signature and checksum checks.
   Evidence: verified in code. `automation/AutomationUriActivity.java:117-130` takes its title from `BatchOpsService.getDesiredOpTitle` (`batchops/BatchOpsService.java:460-463`). `automation/AutomationRequest.java:183-184` reads `backup_flags`, and flag 32 is `BACKUP_NO_SIGNATURE_CHECK` (`backup/BackupFlags.java:59`, used at `backup/RestoreOp.java:206-210`). Obtainium had a published flaw of the same kind, CVE-2026-136409 (2026-11-24).

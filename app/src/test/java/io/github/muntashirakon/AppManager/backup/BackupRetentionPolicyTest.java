@@ -356,4 +356,93 @@ public class BackupRetentionPolicyTest {
         assertEquals(1, stale.size());
         assertEquals(NOW - DAY, stale.get(0).backupTime);
     }
+
+    @Test
+    public void ageCapAlwaysKeepsAppsNewestBackupPerUser() {
+        Backup soleUser0 = backup("com.foo", 0, "auto", NOW - 90 * DAY);
+        Backup soleUser10 = backup("com.foo", 10, "auto", NOW - 120 * DAY);
+        Backup olderUser0 = backup("com.foo", 0, "auto", NOW - 100 * DAY);
+
+        List<Backup> stale = BackupRetentionPolicy.selectStaleBackups(
+                Arrays.asList(soleUser0, soleUser10, olderUser0), 0, 30, NOW);
+
+        assertEquals(1, stale.size());
+        assertEquals(olderUser0.backupTime, stale.get(0).backupTime);
+        assertEquals(0, stale.get(0).userId);
+    }
+
+    @Test
+    public void retentionKeepsNewestDataBackupEvenWhenNewerApkOnlyBackupExists() {
+        Backup newestApkOnly = backup("com.foo", 0, "auto", NOW - DAY);
+        newestApkOnly.flags = BackupFlags.BACKUP_APK_FILES;
+
+        Backup newestWithData = backup("com.foo", 0, "auto", NOW - 40 * DAY);
+        newestWithData.flags = BackupFlags.BACKUP_APK_FILES | BackupFlags.BACKUP_INT_DATA;
+
+        Backup olderWithData = backup("com.foo", 0, "auto", NOW - 60 * DAY);
+        olderWithData.flags = BackupFlags.BACKUP_APK_FILES | BackupFlags.BACKUP_INT_DATA;
+
+        Backup olderApkOnly = backup("com.foo", 0, "auto", NOW - 50 * DAY);
+        olderApkOnly.flags = BackupFlags.BACKUP_APK_FILES;
+
+        // Both count=1 and age=30d would normally drop newestWithData, but the safety floor keeps it.
+        List<Backup> stale = BackupRetentionPolicy.selectStaleBackups(
+                Arrays.asList(newestApkOnly, newestWithData, olderWithData, olderApkOnly), 1, 30, NOW);
+
+        assertEquals(2, stale.size());
+        Set<Long> staleTimes = new HashSet<>();
+        for (Backup s : stale) staleTimes.add(s.backupTime);
+        assertTrue(staleTimes.contains(olderWithData.backupTime));
+        assertTrue(staleTimes.contains(olderApkOnly.backupTime));
+    }
+
+    @Test
+    public void retentionKeepsNewestAdbOrExternalDataBackupAcrossNames() {
+        Backup namedApkOnly = backup("com.bar", 0, "apk-only", NOW - DAY);
+        namedApkOnly.flags = BackupFlags.BACKUP_APK_FILES;
+
+        Backup oldAdbData = backup("com.bar", 0, "adb-snap", NOW - 100 * DAY);
+        oldAdbData.flags = BackupFlags.BACKUP_ADB_DATA;
+
+        List<Backup> stale = BackupRetentionPolicy.selectStaleBackups(
+                Arrays.asList(namedApkOnly, oldAdbData), 1, 30, NOW);
+
+        assertTrue("Newest backup and newest data backup must both survive", stale.isEmpty());
+    }
+
+    @Test
+    public void duplicateSelectorProtectsNewestDataBackupWhenKeeperHasNoData() {
+        Backup apkOnlyNewer = versionedBackup("com.foo", 0, "apk-only", 100L, NOW);
+        apkOnlyNewer.flags = BackupFlags.BACKUP_APK_FILES;
+        Backup dataOlder = versionedBackup("com.foo", 0, "with-data", 100L, NOW - 5 * DAY);
+        dataOlder.flags = BackupFlags.BACKUP_APK_FILES | BackupFlags.BACKUP_INT_DATA;
+
+        List<Backup> dupes = BackupRetentionPolicy.selectVersionDuplicates(
+                Arrays.asList(apkOnlyNewer, dataOlder), BackupRetentionPolicy.DuplicateKeepStrategy.NEWEST);
+
+        assertTrue("Must not drop the only data-holding backup in favor of an APK-only duplicate", dupes.isEmpty());
+    }
+
+    @Test
+    public void executePruneEntriesReportsDeletedAndFailedCounts() {
+        Backup ok = backup("com.ok", 0, "old", NOW - 10 * DAY);
+        Backup returnsFalse = backup("com.false", 0, "old", NOW - 11 * DAY);
+        Backup throwsError = backup("com.err", 0, "old", NOW - 12 * DAY);
+
+        List<BackupRetentionPolicy.PruneEntry> entries = Arrays.asList(
+                new BackupRetentionPolicy.PruneEntry(ok, 1_024L),
+                new BackupRetentionPolicy.PruneEntry(returnsFalse, 2_048L),
+                new BackupRetentionPolicy.PruneEntry(throwsError, 4_096L));
+
+        BackupRetentionPolicy.PruneResult result = BackupRetentionPolicy.executePruneEntries(entries, row -> {
+            if (row == ok) return true;
+            if (row == returnsFalse) return false;
+            throw new java.io.IOException("disk error");
+        });
+
+        assertEquals(1, result.deleted);
+        assertEquals(2, result.failed);
+        assertEquals(1_024L, result.reclaimedBytes);
+        assertTrue(result.hasFailures());
+    }
 }

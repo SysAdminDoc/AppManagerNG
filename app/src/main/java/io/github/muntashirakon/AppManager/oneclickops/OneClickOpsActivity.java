@@ -314,19 +314,50 @@ public class OneClickOpsActivity extends BaseActivity {
                             .setTitle(R.string.delete_old_backups)
                             .setItems(labels, (dialog, which) -> {
                                 final int[] policy = policies[which];
-                                new MaterialAlertDialogBuilder(this)
-                                        .setTitle(R.string.delete_old_backups)
-                                        .setMessage(R.string.delete_old_backups_confirm)
-                                        .setPositiveButton(R.string.action_continue, (d, w) ->
-                                                io.github.muntashirakon.AppManager.utils.ThreadUtils.postOnBackgroundThread(() -> {
-                                                    int deleted = io.github.muntashirakon.AppManager.backup
-                                                            .BackupRetentionPolicy.pruneWithPolicy(policy[0], policy[1]);
-                                                    io.github.muntashirakon.AppManager.utils.ThreadUtils.postOnMainThread(() ->
-                                                            UIUtils.displayLongToast(getResources().getQuantityString(
-                                                                    R.plurals.backup_retention_prune_done, deleted, deleted)));
-                                                }))
-                                        .setNegativeButton(R.string.cancel, null)
-                                        .show();
+                                setBusy(true);
+                                io.github.muntashirakon.AppManager.utils.ThreadUtils.postOnBackgroundThread(() -> {
+                                    BackupRetentionPolicy.PrunePlan plan =
+                                            BackupRetentionPolicy.planPrune(policy[0], policy[1]);
+                                    io.github.muntashirakon.AppManager.utils.ThreadUtils.postOnMainThread(() -> {
+                                        if (isFinishing() || isDestroyed()) {
+                                            return;
+                                        }
+                                        setBusy(false);
+                                        if (plan == null) {
+                                            showInfoDialog(R.string.delete_old_backups, R.string.backup_retention_scan_failed);
+                                            return;
+                                        }
+                                        if (plan.isEmpty()) {
+                                            showInfoDialog(R.string.delete_old_backups, R.string.backup_retention_nothing_to_delete);
+                                            return;
+                                        }
+                                        new MaterialAlertDialogBuilder(this)
+                                                .setTitle(R.string.delete_old_backups)
+                                                .setMessage(BackupRetentionPolicy.formatPrunePlanMessage(this, plan))
+                                                .setPositiveButton(R.string.delete, (d, w) ->
+                                                        ActionAuthGate.authenticate(this, R.string.authenticate_to_delete_backups, () -> {
+                                                            setBusy(true);
+                                                            if (!wakeLock.isHeld()) {
+                                                                wakeLock.acquire();
+                                                            }
+                                                            io.github.muntashirakon.AppManager.utils.ThreadUtils.postOnBackgroundThread(() -> {
+                                                                BackupRetentionPolicy.PruneResult result =
+                                                                        BackupRetentionPolicy.executePrunePlan(plan);
+                                                                io.github.muntashirakon.AppManager.utils.ThreadUtils.postOnMainThread(() -> {
+                                                                    CpuUtils.releaseWakeLock(wakeLock);
+                                                                    if (isFinishing() || isDestroyed()) {
+                                                                        return;
+                                                                    }
+                                                                    setBusy(false);
+                                                                    UIUtils.displayLongToast(BackupRetentionPolicy
+                                                                            .formatPruneResultMessage(this, result));
+                                                                });
+                                                            });
+                                                        }))
+                                                .setNegativeButton(R.string.cancel, null)
+                                                .show();
+                                    });
+                                });
                             })
                             .setNegativeButton(R.string.cancel, null)
                             .show();

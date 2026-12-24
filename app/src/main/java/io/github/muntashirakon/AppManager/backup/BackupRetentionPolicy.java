@@ -2,6 +2,10 @@
 
 package io.github.muntashirakon.AppManager.backup;
 
+import android.content.Context;
+import android.text.TextUtils;
+import android.text.format.Formatter;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
@@ -10,8 +14,13 @@ import androidx.annotation.WorkerThread;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
+import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.backup.struct.BackupMetadataV5;
 import io.github.muntashirakon.AppManager.db.AppsDb;
 import io.github.muntashirakon.AppManager.db.entity.Backup;
@@ -166,12 +175,195 @@ public final class BackupRetentionPolicy {
         }
     }
 
+    public static final class PruneEntry {
+        @NonNull
+        public final Backup backup;
+        public final long sizeBytes;
+
+        public PruneEntry(@NonNull Backup backup, long sizeBytes) {
+            this.backup = backup;
+            this.sizeBytes = sizeBytes;
+        }
+    }
+
+    public static final class PrunePlan {
+        @NonNull
+        public final List<PruneEntry> entries;
+        public final long totalBytes;
+        public final boolean hasUnknownSize;
+
+        public PrunePlan(@NonNull List<PruneEntry> entries, long totalBytes, boolean hasUnknownSize) {
+            this.entries = Collections.unmodifiableList(new ArrayList<>(entries));
+            this.totalBytes = totalBytes;
+            this.hasUnknownSize = hasUnknownSize;
+        }
+
+        public boolean isEmpty() {
+            return entries.isEmpty();
+        }
+    }
+
+    public static final class PruneResult {
+        public final int deleted;
+        public final int failed;
+        public final long reclaimedBytes;
+
+        public PruneResult(int deleted, int failed, long reclaimedBytes) {
+            this.deleted = deleted;
+            this.failed = failed;
+            this.reclaimedBytes = reclaimedBytes;
+        }
+
+        public boolean hasFailures() {
+            return failed > 0;
+        }
+    }
+
+    /**
+     * Build a preview plan of every deletable backup that matches the given retention policy,
+     * excluding frozen and keep-forever backups and computing total reclaimable size.
+     *
+     * @return {@code null} if reading the backup database failed
+     */
+    @WorkerThread
+    @Nullable
+    public static PrunePlan planPrune(int maxCount, int maxAgeDays) {
+        if (maxCount <= 0 && maxAgeDays <= 0) {
+            return new PrunePlan(Collections.emptyList(), 0L, false);
+        }
+        try {
+            List<Backup> all = AppsDb.getInstance().backupDao().getAll();
+            return buildPrunePlanFromList(all, maxCount, maxAgeDays, System.currentTimeMillis());
+        } catch (Exception t) {
+            Log.w(TAG, "Backup retention planPrune failed", t);
+            return null;
+        }
+    }
+
+    @WorkerThread
+    @Nullable
+    public static PrunePlan planPruneAll() {
+        return planPrune(Prefs.BackupRestore.getMaxBackupsPerApp(), Prefs.BackupRestore.getMaxBackupAgeDays());
+    }
+
+    @WorkerThread
+    @NonNull
+    private static PrunePlan buildPrunePlanFromList(@NonNull List<Backup> all, int maxCount,
+                                                    int maxAgeDays, long nowMillis) {
+        List<Backup> stale = selectStaleBackups(all, maxCount, maxAgeDays, nowMillis);
+        List<PruneEntry> entries = new ArrayList<>(stale.size());
+        long totalBytes = 0L;
+        boolean hasUnknownSize = false;
+        for (Backup backup : stale) {
+            long size = -1L;
+            try (BackupItems.BackupItem item = backup.getItem()) {
+                if (item != null) {
+                    if (item.isFrozen()) {
+                        continue;
+                    }
+                    BackupMetadataV5 metadata = item.getMetadata();
+                    if (metadata.metadata.protectedFromPrune) {
+                        continue;
+                    }
+                    size = item.getTotalSize();
+                }
+            } catch (Exception t) {
+                Log.w(TAG, "Could not inspect backup while planning prune: " + backup.relativeDir, t);
+            }
+            entries.add(new PruneEntry(backup, size));
+            if (size >= 0L) {
+                totalBytes += size;
+            } else {
+                hasUnknownSize = true;
+            }
+        }
+        return new PrunePlan(entries, totalBytes, hasUnknownSize);
+    }
+
+    @WorkerThread
+    @NonNull
+    public static PruneResult executePrunePlan(@NonNull PrunePlan plan) {
+        return executePruneEntries(plan.entries, BackupRetentionPolicy::deletePrunedBackup);
+    }
+
+    @WorkerThread
+    @VisibleForTesting
+    @NonNull
+    static PruneResult executePruneEntries(@NonNull List<PruneEntry> entries,
+                                           @NonNull BackupPruneCallback callback) {
+        int deleted = 0;
+        int failed = 0;
+        long reclaimedBytes = 0L;
+        for (PruneEntry entry : entries) {
+            try {
+                if (callback.delete(entry.backup)) {
+                    ++deleted;
+                    if (entry.sizeBytes > 0L) {
+                        reclaimedBytes += entry.sizeBytes;
+                    }
+                } else {
+                    ++failed;
+                }
+            } catch (Exception t) {
+                ++failed;
+                Log.w(TAG, "Failed to delete pruned backup " + entry.backup.relativeDir, t);
+            }
+        }
+        return new PruneResult(deleted, failed, reclaimedBytes);
+    }
+
+    @NonNull
+    public static String formatPrunePlanMessage(@NonNull Context context, @NonNull PrunePlan plan) {
+        String formattedSize = Formatter.formatShortFileSize(context, plan.totalBytes);
+        int count = plan.entries.size();
+        String header = context.getResources().getQuantityString(
+                plan.hasUnknownSize
+                        ? R.plurals.backup_retention_preview_header_at_least
+                        : R.plurals.backup_retention_preview_header,
+                count, count, formattedSize);
+        StringBuilder sb = new StringBuilder(header).append("\n");
+        for (PruneEntry entry : plan.entries) {
+            Backup b = entry.backup;
+            String title = !TextUtils.isEmpty(b.label) ? b.label : b.packageName;
+            sb.append("\n• ").append(title);
+            if (!TextUtils.isEmpty(b.label) && !b.label.equals(b.packageName)) {
+                sb.append(" (").append(b.packageName).append(")");
+            }
+            if (!TextUtils.isEmpty(b.backupName)) {
+                sb.append(" — ").append(b.backupName);
+            }
+            if (b.userId != 0) {
+                sb.append(" · ").append(context.getString(R.string.backup_retention_entry_user, b.userId));
+            }
+            if (entry.sizeBytes >= 0L) {
+                sb.append(" · ").append(Formatter.formatShortFileSize(context, entry.sizeBytes));
+            }
+        }
+        return sb.toString();
+    }
+
+    @NonNull
+    public static String formatPruneResultMessage(@NonNull Context context, @NonNull PruneResult result) {
+        if (result.failed <= 0) {
+            return context.getResources().getQuantityString(
+                    R.plurals.backup_retention_prune_done, result.deleted, result.deleted);
+        }
+        if (result.deleted <= 0) {
+            return context.getResources().getQuantityString(
+                    R.plurals.backup_retention_prune_failed_only, result.failed, result.failed);
+        }
+        return context.getString(R.string.backup_retention_prune_partial_failure, result.deleted, result.failed);
+    }
+
     /**
      * Pure-function selector — given the full backup list, decide which rows
      * the retention policy would remove. Grouped by
-     * {@code (packageName, userId, backupName)} so user-named "Keep" backups
-     * are tracked independently from per-app daily auto-backups, mirroring the
-     * way upstream's multi-backup mode already separates them.
+     * {@code (packageName, userId, backupName, destination)} so user-named
+     * backups are tracked independently from per-app daily auto-backups.
+     *
+     * <p>Safety floor: for every {@code (packageName, userId)}, the newest
+     * backup overall AND the newest backup that holds app data are always kept,
+     * regardless of count or age limits.
      */
     @VisibleForTesting
     @NonNull
@@ -180,9 +372,10 @@ public final class BackupRetentionPolicy {
         if ((maxCount <= 0 && maxAgeDays <= 0) || all.isEmpty()) {
             return Collections.emptyList();
         }
-        // Group by (package, user, name) so a user-created "preinstall" snapshot is
+        Set<Backup> protectedFloor = buildProtectedFloor(all);
+        // Group by (package, user, name, destination) so a user-created "preinstall" snapshot is
         // pruned independently from the daily auto-backup chain.
-        java.util.Map<String, List<Backup>> groups = new java.util.LinkedHashMap<>();
+        Map<String, List<Backup>> groups = new LinkedHashMap<>();
         for (Backup b : all) {
             if (b == null || b.packageName == null) continue;
             String name = b.backupName == null ? "" : b.backupName;
@@ -199,9 +392,12 @@ public final class BackupRetentionPolicy {
         List<Backup> stale = new ArrayList<>();
         for (List<Backup> bucket : groups.values()) {
             // Newest first so the count cap drops the oldest entries.
-            Collections.sort(bucket, NEWEST_FIRST);
+            Collections.sort(bucket, NEWEST_FIRST_DETERMINISTIC);
             for (int i = 0; i < bucket.size(); ++i) {
                 Backup b = bucket.get(i);
+                if (protectedFloor.contains(b)) {
+                    continue;
+                }
                 boolean tooOld = maxAgeDays > 0 && b.backupTime > 0 && b.backupTime < ageCutoff;
                 boolean overCount = maxCount > 0 && i >= maxCount;
                 if (tooOld || overCount) {
@@ -212,7 +408,38 @@ public final class BackupRetentionPolicy {
         return stale;
     }
 
-    private static final Comparator<Backup> NEWEST_FIRST = (a, b) -> Long.compare(b.backupTime, a.backupTime);
+    @NonNull
+    private static Set<Backup> buildProtectedFloor(@NonNull List<Backup> all) {
+        Map<String, List<Backup>> byAppUser = new LinkedHashMap<>();
+        for (Backup b : all) {
+            if (b == null || b.packageName == null) continue;
+            String key = b.packageName + "\0" + b.userId;
+            List<Backup> list = byAppUser.get(key);
+            if (list == null) {
+                list = new ArrayList<>();
+                byAppUser.put(key, list);
+            }
+            list.add(b);
+        }
+        Set<Backup> protectedBackups = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (List<Backup> list : byAppUser.values()) {
+            Collections.sort(list, NEWEST_FIRST_DETERMINISTIC);
+            // Always protect the newest backup for this (package, user).
+            protectedBackups.add(list.get(0));
+            // Also protect the newest backup for this (package, user) that holds app data.
+            for (Backup b : list) {
+                if (hasBackupData(b)) {
+                    protectedBackups.add(b);
+                    break;
+                }
+            }
+        }
+        return protectedBackups;
+    }
+
+    private static boolean hasBackupData(@NonNull Backup backup) {
+        return backup.getFlags().backupData();
+    }
 
     /**
      * Pure-function selector for the backup-duplicate-cleaner row (T19-D).
@@ -279,16 +506,44 @@ public final class BackupRetentionPolicy {
             bucket.add(b);
         }
         Comparator<Backup> keeperFirst = comparatorFor(strategy, sizeResolver);
+        Set<Backup> newestDataFloor = buildNewestDataFloor(all);
         List<Backup> duplicates = new ArrayList<>();
         for (List<Backup> bucket : groups.values()) {
             if (bucket.size() < 2) continue;
             Collections.sort(bucket, keeperFirst);
-            // The first entry survives; everything after is a duplicate.
+            // The first entry survives; everything after is a duplicate unless it is
+            // the app+user's newest data-holding backup and the chosen keeper has no data.
+            boolean keeperHasData = hasBackupData(bucket.get(0));
             for (int i = 1; i < bucket.size(); ++i) {
-                duplicates.add(bucket.get(i));
+                Backup candidate = bucket.get(i);
+                if (!keeperHasData && newestDataFloor.contains(candidate)) {
+                    continue;
+                }
+                duplicates.add(candidate);
             }
         }
         return duplicates;
+    }
+
+    @NonNull
+    private static Set<Backup> buildNewestDataFloor(@NonNull List<Backup> all) {
+        Map<String, List<Backup>> byAppUser = new LinkedHashMap<>();
+        for (Backup b : all) {
+            if (b == null || b.packageName == null || !hasBackupData(b)) continue;
+            String key = b.packageName + "\0" + b.userId;
+            List<Backup> list = byAppUser.get(key);
+            if (list == null) {
+                list = new ArrayList<>();
+                byAppUser.put(key, list);
+            }
+            list.add(b);
+        }
+        Set<Backup> newestData = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (List<Backup> list : byAppUser.values()) {
+            Collections.sort(list, NEWEST_FIRST_DETERMINISTIC);
+            newestData.add(list.get(0));
+        }
+        return newestData;
     }
 
     /**

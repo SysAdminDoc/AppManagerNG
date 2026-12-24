@@ -4961,6 +4961,22 @@
         <item quantity="one">Pruned %1$d old backup</item>
         <item quantity="other">Pruned %1$d old backups</item>
     </plurals>
+    <string name="backup_retention_scan_failed">Couldn\'t scan backups for cleanup.</string>
+    <string name="backup_retention_nothing_to_delete">No old backups match this rule. Each app\'s newest backup and newest backup with data are always kept.</string>
+    <plurals name="backup_retention_preview_header">
+        <item quantity="one">Delete %1$d backup (%2$s)? Each app\'s newest backup and newest backup with data are kept. This cannot be undone.</item>
+        <item quantity="other">Delete %1$d backups (%2$s)? Each app\'s newest backup and newest backup with data are kept. This cannot be undone.</item>
+    </plurals>
+    <plurals name="backup_retention_preview_header_at_least">
+        <item quantity="one">Delete %1$d backup (at least %2$s)? Each app\'s newest backup and newest backup with data are kept. This cannot be undone.</item>
+        <item quantity="other">Delete %1$d backups (at least %2$s)? Each app\'s newest backup and newest backup with data are kept. This cannot be undone.</item>
+    </plurals>
+    <plurals name="backup_retention_prune_failed_only">
+        <item quantity="one">Failed to delete %1$d backup.</item>
+        <item quantity="other">Failed to delete %1$d backups.</item>
+    </plurals>
+    <string name="backup_retention_prune_partial_failure">Deleted %1$d, failed to delete %2$d.</string>
+    <string name="backup_retention_entry_user">User %1$d</string>
     <!-- 1-Click Ops: delete old backups (T6/Next, Issue #387) -->
     <string name="delete_old_backups">Delete old backups</string>
     <string name="delete_old_backups_description">Batch-clean oldest backup revisions across all apps in one tap.</string>
