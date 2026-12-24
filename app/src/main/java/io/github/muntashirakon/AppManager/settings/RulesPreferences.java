@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.muntashirakon.AppManager.R;
 import io.github.muntashirakon.AppManager.apk.behavior.AutoFreezeOnLockReceiver;
+import io.github.muntashirakon.AppManager.apk.behavior.AutoFreezeOnLockWorker;
 import io.github.muntashirakon.AppManager.history.ops.OpHistoryManager;
 import io.github.muntashirakon.AppManager.rules.compontents.ComponentRuleResetResult;
 import io.github.muntashirakon.AppManager.utils.MotionUtils;
@@ -128,6 +129,11 @@ public class RulesPreferences extends PreferenceFragment {
                 findPreference("auto_freeze_on_lock"));
         autoFreezeOnLock.setChecked(Prefs.Blocking.isAutoFreezeOnLockEnabled());
         autoFreezeOnLock.setEnabled(SelfPermissions.canFreezeUnfreezePackages());
+        String lastAutoFreezeSummary = AutoFreezeOnLockWorker.getLastRunSummary(requireContext());
+        if (lastAutoFreezeSummary != null) {
+            autoFreezeOnLock.setSummary(getString(R.string.pref_auto_freeze_on_lock_summary)
+                    + "\n" + lastAutoFreezeSummary);
+        }
         autoFreezeOnLock.setOnPreferenceChangeListener((preference, enabled) -> {
             if (!(boolean) enabled) {
                 AutoFreezeOnLockReceiver.cancel(requireContext());

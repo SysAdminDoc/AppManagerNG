@@ -1187,13 +1187,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
 
 ### P1
 
-- [ ] P1 — Make "Auto-freeze on screen lock" freeze something
-  Why: the setting has never frozen an app. People who turned it on believe their apps are frozen.
-  Evidence: verified in code, two faults. `apk/behavior/AutoFreezeOnLockWorker.java:53` passes the freeze method where `utils/FreezeUtils.java:168` expects a user number. The list comes from rule files (`rules/RulesStorageManager.java:76-87`), while the app saves freeze choices in the `freeze_type` table (`details/info/AppInfoPackageActions.java:51`).
-  Touches: `apk/behavior/AutoFreezeOnLockWorker.java`, `db/dao/FreezeTypeDao.java`, `AutoFreezeOnLockWorkerTest`, the changelog entry (it starts working for people who left it on).
-  Acceptance: WHEN the screen has been off for the set delay and the setting is on, the app SHALL freeze every app that has a saved freeze method, with that method, for the current user, and SHALL record the result where the user can see it.
-  Complexity: S
-
 - [ ] P1 — Say "needs root" where component blocking can't work
   Why: since Android 8, shell can only change components of test-only apps. In ADB, Shizuku and No-root mode, "Block trackers" in One-click ops answers "No tracker components were found", which is false, and the main list and batch menus offer a button that can only fail.
   Evidence: verified in code. `oneclickops/OneClickOpsViewModel.java:413-445` and `:462-492`, `main/MainRecyclerAdapter.java:908-909`, `main/MainBatchOpsHandler.java:72`. `details/info/AppInfoCtaCardController.java:89-91` already uses the right check. The quick action also ignores the Tracker blocking intensity setting: `main/MainRecyclerAdapter.java:956-958` calls an overload fixed to strict (`rules/compontents/ComponentUtils.java:137-138`).
