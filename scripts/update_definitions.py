@@ -59,6 +59,39 @@ SUGGESTIONS_JSON = REPO_ROOT / "app/src/main/assets/suggestions.json"
 GENERATED = [LIBS_XML, NATIVE_LIBS_XML, TRACKERS_XML, DEBLOAT_JSON, SUGGESTIONS_JSON]
 MANIFEST = "docs/debloat-definitions/manifest.json"
 REMOVAL_TYPES = {"delete", "replace", "caution", "unsafe"}
+REMOVAL_CAUTION_RANK = {"safe": 0, "delete": 0, "replace": 1, "caution": 2, "unsafe": 3}
+# Local safety overrides applied after reading scripts/android-debloat-list so known
+# lockout and crash hazards survive submodule refreshes.
+DEBLOAT_SAFETY_OVERRIDES: Dict[str, Dict[str, str]] = {
+    "jp.co.omronsoft.iwnnime.ml": {
+        "min_removal": "caution",
+        "warning": (
+            "Removing this keyboard can break the lock screen and lock you out on some "
+            "Kyocera and Sharp phones. Install and enable another keyboard first."
+        ),
+    },
+    "com.samsung.android.app.aodservice": {
+        "min_removal": "caution",
+        "warning": (
+            "Removing Always On Display can crash SystemUI on Samsung One UI 8 and "
+            "breaks the lock-screen clock."
+        ),
+    },
+    "com.bbk.launcher2": {
+        "min_removal": "caution",
+        "warning": (
+            "Removing the stock Vivo launcher breaks the home screen and navigation "
+            "gestures unless a replacement launcher is installed and set as default."
+        ),
+    },
+    "com.android.providers.calendar": {
+        "min_removal": "caution",
+        "warning": (
+            "Removing Calendar Storage breaks calendar storage and syncing for both "
+            "the stock Calendar app and third-party calendar apps."
+        ),
+    },
+}
 LIST_LIMIT = 25
 
 
@@ -382,6 +415,22 @@ def generate_libraries(libs_file: pathlib.Path,
     libs_xml.write_text("".join(out), encoding="utf-8", newline="")
 
 
+def apply_debloat_safety_overrides(item: dict) -> dict:
+    override = DEBLOAT_SAFETY_OVERRIDES.get(item.get("id", ""))
+    if not override:
+        return item
+    min_removal = override.get("min_removal")
+    if min_removal:
+        current_rank = REMOVAL_CAUTION_RANK.get(item.get("removal", ""), -1)
+        target_rank = REMOVAL_CAUTION_RANK[min_removal]
+        if current_rank < target_rank:
+            item["removal"] = min_removal
+    warning = override.get("warning")
+    if warning:
+        item["warning"] = warning
+    return item
+
+
 def generate_debloat_list(repo_dir: pathlib.Path, target_file: pathlib.Path = DEBLOAT_JSON) -> None:
     debloat_list: List[dict] = []
     for entry in sorted(repo_dir.iterdir(), key=lambda p: p.name):
@@ -398,6 +447,7 @@ def generate_debloat_list(repo_dir: pathlib.Path, target_file: pathlib.Path = DE
             cleaned = dict(item)
             cleaned.pop("suppress", None)
             cleaned["type"] = list_type
+            apply_debloat_safety_overrides(cleaned)
             debloat_list.append(cleaned)
     target_file.write_text(
         json.dumps(debloat_list, ensure_ascii=False, separators=(",", ":")),

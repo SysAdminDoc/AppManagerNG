@@ -1285,13 +1285,6 @@ Sources and reasoning: RESEARCH.md (2026-12-22). "Verified in code" means the wh
   Acceptance: WHEN the app is updated with apps it suspended earlier, Unfreeze SHALL lift them. WHEN a suspension is lifted, the app SHALL read the state back and report an app that is still suspended as failed, from every entry point. WHEN a pause was kept on purpose, the app SHALL NOT show the "Android reverted this" alert.
   Complexity: M
 
-- [ ] P1 — Correct four debloat entries that hide a lockout or a crash
-  Why: the list rates a keyboard "delete" although removing it can lock people out at the lock screen, and three other packages carry no warning about what breaks.
-  Evidence: `app/src/main/assets/debloat.json`: `jp.co.omronsoft.iwnnime.ml` is "delete" (UAD-ng #1333, no lock screen on several Kyocera and Sharp phones), `com.samsung.android.app.aodservice` is "replace" (UAD-ng #1561, 2026-12-11, SystemUI crash on One UI 8), `com.bbk.launcher2` and `com.android.providers.calendar` are "caution". None has a warning. The file is generated from the `scripts/android-debloat-list` submodule.
-  Touches: `scripts/update_definitions.py` (an override step, so the next refresh keeps the fixes), `app/src/main/assets/debloat.json`, a data test.
-  Acceptance: WHEN any of the four is shown in the Debloater, the app SHALL show a warning naming what stops working, and `jp.co.omronsoft.iwnnime.ml` SHALL NOT be in the recommended group. WHEN `scripts/update_definitions.py` runs, the four corrections SHALL survive.
-  Complexity: S
-
 ### P2
 
 - [ ] P2 — Keep a routine on when Android refuses one start

@@ -20,6 +20,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - AppManagerNG now records which apps it suspended per user so Unfreeze and batch Unfreeze-all leave pauses set by other tools untouched; externally paused apps show as "Paused by another app" with a separate "Lift external pause" action in App Info.
 
 ### Fixed
+- Debloater definitions now downgrade `jp.co.omronsoft.iwnnime.ml` and `com.samsung.android.app.aodservice` to caution and attach explicit warnings naming what breaks to `jp.co.omronsoft.iwnnime.ml`, `com.samsung.android.app.aodservice`, `com.bbk.launcher2`, and `com.android.providers.calendar` (preserved across `scripts/update_definitions.py` refreshes).
 - ADB-data restores no longer wipe the app's data before Android's restore confirmation prompt, run ADB restore before committing companion OBB/media directories, and fail with a clear reason if Android refuses, times out, or stops reading the archive.
 - ADB-data backups now propagate stream transfer errors, verify that the resulting `.ab` archive is readable and contains entries for the app, keep the previous backup intact on empty/refused/truncated results, and fall back to the normal data path for apps ineligible for ADB backup on Android 12+.
 - Restoring only external files, OBB, or media (or restoring an external-only backup with default options) no longer clears the app's private internal data.
